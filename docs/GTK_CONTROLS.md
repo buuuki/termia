@@ -149,6 +149,7 @@ See [the laboratory record](DOCKER_LABORATORY.md) for the investigations.
 
 Keyboard Shortcuts uses an independent non-modal, resizable `DialogWindow`
 with full-width capture labels; the snippet editor retains compact labels.
+The shortcut list scrolls inside the dialog without an additional frame.
 The settings window closes when its owning main window is destroyed.
 
 `KeybindingCaptureRow` is shared by preferences and the snippet editor. It uses
