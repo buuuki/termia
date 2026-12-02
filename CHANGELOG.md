@@ -24,6 +24,8 @@
 
 ### Changed
 
+- Record the closure of the Notes movement observation (#489).
+
 - Show plugin names without the External suffix in Add-ons (#545).
 
 - Distribute the SFTP explorer separately and apply activation on Save. Keep
@@ -79,7 +81,8 @@
 
 Maintenance since `0.6.3-beta`. Publication status and validation limits are
 tracked in [#532](https://github.com/buuuki/termia/issues/532).
-The GTK/Wayland crash (#499) and Notes observation (#489) remain open.
+At publication, the GTK/Wayland crash (#499) and Notes observation (#489)
+remained open.
 Back up settings before upgrading: older clients reject the new terminal
 status-bar reveal preference and may recover terminal preferences using defaults.
 Restore compatible pre-upgrade settings before downgrading; see
@@ -164,8 +167,9 @@ Publication, annotated tag and fresh public asset checks verified in #508.
 
 Integrated beta delivery prepared in #508. This release includes the paste
 and Notes interaction changes as a release-specific PATCH scope exception.
-The reported GTK/Wayland crash (#499) and broader Notes movement investigation
-(#489) remain open; this delivery does not claim to resolve them.
+At publication, the reported GTK/Wayland crash (#499) and broader Notes
+movement investigation (#489) remained open; this delivery did not claim to
+resolve them.
 
 ### Changed
 

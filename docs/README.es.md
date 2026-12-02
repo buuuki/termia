@@ -153,8 +153,8 @@ Estadísticas conserva su preferencia e historial al desactivarlo o eliminarlo.
 en beta e incluye correcciones de temas, paneles laterales, terminales, Notas
 y lanzadores. Consulta [CHANGELOG.md](../CHANGELOG.md)
 para ver los cambios desde 0.6.3-beta.
-El cierre inesperado de GTK/Wayland (#499) y la investigación general sobre
-el movimiento de Notas (#489) siguen abiertos.
+El cierre inesperado de GTK/Wayland (#499) sigue abierto. La investigación sobre
+el movimiento de Notas (#489) se cerró tras 20 días sin recurrencias comunicadas.
 
 Antes de actualizar, cierra Termia y copia tu perfil como respaldo.
 Antes de volver de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`

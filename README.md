@@ -143,8 +143,8 @@ its saved preference and history when disabled or removed.
 **[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** retains
 beta maturity with theme, sidebar, terminal, Notes and launcher corrections.
 See [CHANGELOG.md](CHANGELOG.md) for changes since 0.6.3-beta.
-The GTK/Wayland crash (#499) and broader Notes movement investigation (#489)
-remain open.
+The GTK/Wayland crash (#499) remains open. The Notes movement investigation
+(#489) was closed after 20 days without a reported recurrence.
 
 Before upgrading, close Termia and back up your profile.
 Before returning from `0.6.4-beta` to `0.6.3-beta`, restore the pre-upgrade

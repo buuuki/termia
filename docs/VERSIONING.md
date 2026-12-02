@@ -65,8 +65,8 @@ terminal reopening and split lifecycle fixes, editable multiline paste,
 Notes/sidebar interactions, release asset validation and diagnostics.
 This is a release-specific exception to PATCH maintenance scope; the general
 versioning rules and beta maturity remain unchanged. Preparation is tracked in
-[#508](https://github.com/buuuki/termia/issues/508). The GTK/Wayland crash
-(#499) and broader Notes movement investigation (#489) remain open.
+[#508](https://github.com/buuuki/termia/issues/508). At publication, the
+GTK/Wayland crash (#499) and Notes movement investigation (#489) remained open.
 
 ### 0.6.4-beta release scope
 
@@ -75,7 +75,8 @@ terminal status-bar/split, Notes, paste-preview, snippet and launcher correction
 Preparation is tracked in [#532](https://github.com/buuuki/termia/issues/532).
 It retains beta maturity. Application and laboratory package checks have passed;
 publication status, remaining gates and validation limits are tracked in #532.
-The GTK/Wayland crash (#499) and Notes observation (#489) remain open.
+At publication, the GTK/Wayland crash (#499) and Notes observation (#489)
+remained open.
 Restore compatible pre-upgrade settings before downgrading because older
 terminal-settings constructors reject the new status-bar reveal preference;
 see [storage compatibility](STORAGE_MIGRATIONS.md#schema-inventory).
