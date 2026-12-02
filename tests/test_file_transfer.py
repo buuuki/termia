@@ -383,6 +383,7 @@ class FileTransferTests(unittest.TestCase):
 
         with (
             patch.object(controller, "refresh_process_identity", return_value=identity),
+            patch("termia.file_transfer.snapshot_terminal_process", return_value=identity),
             patch("termia.file_transfer.signal_terminal_process", return_value=True) as terminate,
             patch("termia.file_transfer.GLib.timeout_add", return_value=77) as timeout_add,
         ):
