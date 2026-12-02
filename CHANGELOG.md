@@ -24,6 +24,8 @@
 
 ### Changed
 
+- Use lightweight CI checks for documentation-only pull requests (#559).
+
 - Record the closure of the Notes movement observation (#489).
 
 - Show plugin names without the External suffix in Add-ons (#545).
