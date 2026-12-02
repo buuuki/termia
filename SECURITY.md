@@ -121,10 +121,11 @@ to files, credentials or other process state. Only install trusted plugins;
 plugin code can crash or block Termia. Compatibility checks and caught Python
 exceptions do not provide isolation.
 
-Install or update plugins manually while Termia is closed. Verify archive
-checksums obtained from the trusted distributor; a SHA-256 checksum alone does
-not authenticate a publisher. Termia does not automatically download, install
-or update plugins. `TERMIA_DISABLE_PLUGINS=1` prevents external code from loading
+The Add-ons window can install the official, version-pinned packages after an
+explicit user action. Termia verifies their checksums against pinned values and
+validates their manifests and archive contents. Replacements apply on restart.
+Other plugins may be installed manually while Termia is closed. A checksum
+alone does not authenticate a publisher. `TERMIA_DISABLE_PLUGINS=1` prevents external code from loading
 without deleting the installed files or saved choices. See
 [ADR-0002](docs/architecture/decisions/ADR-0002-trusted-external-plugins.md).
 

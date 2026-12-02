@@ -3,15 +3,17 @@
 ## Component types and lifecycle
 
 SFTP is distributed as an external explorer.
-Diagnostics, Statistics, SCP and SFTP are trusted external plugins installed manually.
+Diagnostics, Statistics, SCP and SFTP are trusted external plugins. The Add-ons
+window can install the pinned official packages when requested by the user.
 Restart Termia after installing or replacing their code. Activation changes
 apply on Save and Cancel discards pending choices.
 See [ADR-0002](decisions/ADR-0002-trusted-external-plugins.md), which amends the
 built-in-only policy in ADR-0001.
 
 Disabling a component stops its optional behavior without deleting its data.
-External plugin removal also retains saved enablement choices. Modules remain
-loaded until process exit; installing or updating plugin code requires restart.
+External plugin removal also retains saved enablement choices. New official
+plugins installed through the window are registered immediately. Modules remain
+loaded until process exit; replacing installed plugin code requires restart.
 Save applies external changes sequentially and can partially succeed.
 
 This is an application composition boundary, not a security boundary: all
@@ -92,7 +94,7 @@ available contributions and dispatches callbacks. Plugin discovery belongs to
 theme refresh and deferred activation.
 
 Under the experimental API 2 decision (#536), Diagnostics is distributed
-separately and installed manually. `diagnostics_contract.py` retains the Core's
+separately. `diagnostics_contract.py` retains the Core's
 immutable counts and process identities. `app.py` passes a fresh dictionary
 snapshot, window attachment and styling callbacks through `PluginRuntime`.
 The plugin converts the snapshot to its own data classes; its worker receives

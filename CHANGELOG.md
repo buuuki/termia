@@ -4,6 +4,9 @@
 
 ### Added
 
+- Discover, download and install official add-ons from a resizable, non-modal
+  Add-ons window, with checksum verification (#554).
+
 - Swap live split panes through configurable directional shortcuts or by
   dragging the pane name in its status bar, using a preview of that bar (#316).
 

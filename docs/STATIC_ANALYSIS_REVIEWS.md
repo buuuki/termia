@@ -91,6 +91,15 @@ startup services. Preserve the original 17 reviews, rule eligibility, analyzer
 pins and comparison base. The release comparison against `main` must show all
 21 reviews and zero blocking findings; this does not authorize publication.
 
+## Context review for #554
+
+The updater's download client accepts an explicit URL validation callback for
+the add-on installer. Its default remains the existing updater allowlist, and
+the same callback governs initial URLs and redirects. The add-on allowlist
+accepts HTTPS GitHub release assets for the pinned official release. The
+installer also verifies the pinned SHA-256 digest before extracting a package.
+The existing findings and their review records are unchanged.
+
 ## Validation
 
 ```bash

@@ -116,34 +116,15 @@ compartits de Notes, snippets, SFTP, preferències i registres de l’actualitza
 colors de l’editor de Notes són independents; els diàlegs del portal de l’escriptori
 poden conservar el tema del sistema.
 
-En aquesta branca de desenvolupament, Diagnòstic es distribueix com a plugin
-separat. Els usuaris actuals l'han d'instal·lar manualment per continuar
-utilitzant-lo després d'actualitzar. Termia no el descarrega ni l'instal·la
-automàticament. Aquest canvi no modifica les versions ja publicades.
+En aquesta branca de desenvolupament, Diagnòstics, Estadístiques, SCP i SFTP
+es distribueixen per separat. Obre **Complements** i prem **Descarrega i
+instal·la** per al complement oficial que vulguis. Termia verifica la suma i el
+registra a la sessió. Activa'l i prem **Desa** per utilitzar-lo sense reiniciar.
+La reinstal·lació d'un complement existent s'aplica en reiniciar.
 
-Obtén l'arxiu de Diagnòstic compatible i el seu fitxer `.sha256` del
-distribuïdor de plugins de confiança. Encara no hi ha cap descàrrega pública
-d'aquest paquet de desenvolupament. Tanca Termia i, des del directori que
-conté tots dos fitxers, executa:
-
-```bash
-sha256sum -c termia-plugin-diagnostics-0.1.0.dev0.tar.gz.sha256 &&
-plugin_root="${XDG_DATA_HOME:-$HOME/.local/share}/termia/plugins" &&
-test ! -e "$plugin_root/diagnostics" &&
-mkdir -p "$plugin_root" &&
-tar -xzf termia-plugin-diagnostics-0.1.0.dev0.tar.gz -C "$plugin_root"
-```
-
-Aquestes ordres són per a una primera instal·lació i s'aturen si Diagnòstic
-ja existeix. Si has definit `TERMIA_PLUGINS_DIR`, utilitza aquell directori.
-El paquet requereix l'API de plugins 2; la seva versió és independent de Termia.
-Els plugins s'executen amb els permisos de Termia, sense aïllament. La suma
-de comprovació verifica la integritat, no l'autenticitat del distribuïdor.
-
-Reinicia Termia. Diagnòstic s'activa per defecte en la primera instal·lació;
-les preferències desades tenen prioritat. Gestiona'n l'activació des del diàleg
-d'eines opcionals; Desa aplica els canvis. Eliminar el plugin no esborra la
-preferència desada.
+La finestra es pot redimensionar i es manté disponible mentre fas servir els
+terminals. Els plugins s'executen amb els permisos de Termia. Instal·la només
+plugins de confiança.
 
 Amb el plugin instal·lat i activat, **Eines** obre
 **Diagnòstic de Termia**, una finestra independent compartida
@@ -160,21 +141,10 @@ la supervisió; no cobreix tots els processos històrics. Les mesures no disponi
 apareixen com un guió. No recull ordres, variables d’entorn ni credencials,
 i no acaba processos.
 
-L’enviament per SCP s’instal·la per separat. Per a la primera instal·lació,
-fes servir les ordres anteriors substituint `diagnostics` per `scp` al nom
-de l’arxiu i al directori de destinació. Reinicia Termia. El plugin s’activa
-per defecte tret que hagis desat una altra preferència. **Enviar fitxers al servidor**
-apareix als menús del servidor i del terminal SSH. Desactivar SCP i desar
-cancel·la les seleccions i els enviaments pendents. El navegador SFTP funciona
-per separat.
-
-Estadístiques també es distribueix per separat a [termia-plugins](https://github.com/buuuki/termia-plugins).
-Per instal·lar-lo, fes servir les ordres anteriors substituint `diagnostics` per
-`statistics` tant al nom de l’arxiu com a la comprovació del directori de
-destinació. Reinicia Termia després d’instal·lar o actualitzar el plugin. En la
-primera instal·lació es respecta la preferència anterior del perfil. En un perfil
-nou, Estadístiques comença desactivat. Desactivar-lo o treure’l conserva la
-preferència desada i l’historial de `statistics.json`.
+Amb SCP activat, **Enviar fitxers al servidor** apareix als menús del servidor
+i del terminal SSH. Desactivar-lo cancel·la les seleccions i els enviaments
+pendents. Estadístiques conserva la preferència i l'historial en desactivar-lo
+o eliminar-lo.
 
 ## Estat de la versió
 
@@ -272,8 +242,7 @@ Debian de la mateixa versió de l'aplicació.
 
 Obre **Ajuda** des del menú principal per consultar els fluxos d'ús i les dreceres.
 Gestiona Estadístiques i SFTP des de **Complements**. Els canvis d’activació
-s’apliquen en prémer **Desa**. Per instal·lar el navegador extern, segueix els
-passos anteriors substituint `diagnostics` per `sftp` i reinicia Termia. SFTP
+s’apliquen en prémer **Desa**. Instal·la el navegador des de la mateixa finestra. SFTP
 respecta la preferència anterior fins que desis una tria per al plugin.
 Desactivar-lo tanca els navegadors i cancel·la les transferències.
 

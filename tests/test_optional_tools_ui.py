@@ -13,11 +13,35 @@ from termia.main_menu import MainMenuMixin
 from termia.optional_tools_dialog import OptionalToolsDialog
 
 
+def descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from descendants(child)
+        child = child.get_next_sibling()
+
+
 @unittest.skipUnless(
     (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Gtk.init_check(),
     "GTK display unavailable",
 )
 class OptionalToolsUITests(unittest.TestCase):
+    def test_addons_window_is_resizable_nonmodal_and_reused(self) -> None:
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(read_only=False, encryption_locked=False)
+        controller = OptionalToolsDialog(parent, store, lambda key: key, Mock())
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+
+        self.assertFalse(dialog.get_modal())
+        self.assertTrue(dialog.get_resizable())
+        controller.show()
+        self.assertIs(controller.window, dialog)
+        dialog.response(Gtk.ResponseType.CANCEL)
+        self.assertIsNone(controller.window)
+
     def test_main_menu_only_shows_statistics_when_enabled(self) -> None:
         class Host(MainMenuMixin):
             t = staticmethod(lambda key: key)
@@ -108,13 +132,9 @@ class ExternalToolsDialogTests(unittest.TestCase):
                       if window not in previous and isinstance(window, DialogWindow))
         self.addCleanup(dialog.destroy)
         switches = {}
-        child = dialog.get_content_area().get_first_child()
-        while child is not None:
-            if isinstance(child, Gtk.Box):
-                switch = child.get_last_child()
-                if isinstance(switch, Gtk.Switch):
-                    switches[switch.get_tooltip_text()] = switch
-            child = child.get_next_sibling()
+        for child in descendants(dialog.get_content_area()):
+            if isinstance(child, Gtk.Switch):
+                switches[child.get_tooltip_text()] = child
         return SimpleNamespace(
             dialog=dialog, store=store, state=state, apply=callback, notify=notifier,
             alpha=switches["Alpha"], beta=switches["Beta"],
@@ -202,11 +222,9 @@ class ExternalToolsDialogTests(unittest.TestCase):
         self.assertIn(ui.dialog, Gtk.Window.list_toplevels())
         ui.notify.assert_called_once_with("Applied: Alpha\nFailed: Beta")
         labels = []
-        child = ui.dialog.get_content_area().get_first_child()
-        while child is not None:
+        for child in descendants(ui.dialog.get_content_area()):
             if isinstance(child, Gtk.Label) and child.get_visible():
                 labels.append(child.get_text())
-            child = child.get_next_sibling()
         self.assertIn("Failed: Beta", labels)
         ui.apply.reset_mock()
         ui.notify.reset_mock()

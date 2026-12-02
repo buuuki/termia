@@ -7,7 +7,7 @@
     "src/termia/update_controller.py": "54bb4506d9ce284816af3156b6717e73e6a4b0a9efce065a295af8ee1206f6f4",
     "src/termia/update_dependencies.py": "a1e2c4b6a8d55722e7e7a6d85f84e849288affba2254cfa67e79df59bf4c0575",
     "src/termia/update_installers.py": "00142a8f667844c9edb67a397669e5af0db2fbc1b1bc48d782ec557376f76866",
-    "src/termia/update_service.py": "83d0d8827944480042293c36f54b1d473367b30c983dc5f4eadd67608ac9b802",
+    "src/termia/update_service.py": "a91a0ef77c61bc2eb1f0e35253dca3ee4ff99a71e6ef9cadec12e5b5ddb112fa",
     "tools/docker-lab/gnome26/Dockerfile": "8994d82cdbd2fe2a56c3e679c2bfd78214a0b3f087b8da0b6f9d502ec93a147c",
     "tools/docker-lab/gnome26/Dockerfile.updater": "47acdfdc53b2f62bbc93683ee4e1cf02e5a0e3c50ac247c23c0ff7e9dd2c6004",
     "tools/docker-lab/gnome26/configure-rdp.py": "54664248a31ed4747df43184e624527141634e71e421218bb38bc35847f72225",

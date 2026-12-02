@@ -182,6 +182,9 @@ class TermiaWindow(
                 normalize_language(self.store.data.app.language)
             ),
             external_apply=self.get_application().plugins.set_enabled,
+            installer=(None if self.get_application().plugins.blocked
+                       else self.get_application().plugins.installer),
+            register_installed=self.get_application().plugins.register_installed,
         )
         self.history_presenter = ConnectionHistoryPresenter(
             lambda: self.store.history_store.entries,
@@ -834,19 +837,8 @@ class TermiaWindow(
             "appearance", "retron_editor", "applications-graphics-symbolic", self.on_retron_editor,
             lambda: self.retron_runtime.enabled and not self.shutdown_in_progress,
         ))
-        for plugin in self.get_application().plugins.plugins.values():
-            if {"scp_upload_ui", "sftp_explorer"}.intersection(plugin.capabilities):
-                continue
-            self.tool_registry.register(Tool(
-                "external:" + plugin.id,
-                lambda plugin=plugin: plugin.name(normalize_language(self.store.data.app.language)),
-                plugin.icon,
-                lambda identifier=plugin.id: self.get_application().plugins.show(
-                    identifier, normalize_language(self.store.data.app.language)
-                ),
-                lambda plugin=plugin: (not self.shutdown_in_progress
-                                       and plugin.instance is not None and not plugin.problem),
-            ))
+        self.external_tool_ids = set()
+        self.register_external_tools()
         self.tool_registry.register(Tool(
             "notes", "notes_title", "accessories-text-editor-symbolic",
             self.notes_dialogs.show_manager,
@@ -1225,6 +1217,24 @@ class TermiaWindow(
         regions[target_index][1].grab_focus()
         return True
 
+    def register_external_tools(self) -> None:
+        runtime = self.get_application().plugins
+        for plugin in runtime.plugins.values():
+            if (not plugin.module or plugin.problem == "addon_missing" or plugin.id in self.external_tool_ids
+                    or {"scp_upload_ui", "sftp_explorer"}.intersection(plugin.capabilities)):
+                continue
+            self.tool_registry.register(Tool(
+                "external:" + plugin.id,
+                lambda plugin=plugin: plugin.name(normalize_language(self.store.data.app.language)),
+                plugin.icon,
+                lambda identifier=plugin.id: runtime.show(
+                    identifier, normalize_language(self.store.data.app.language)
+                ),
+                lambda plugin=plugin: (not self.shutdown_in_progress
+                                       and plugin.instance is not None and not plugin.problem),
+            ))
+            self.external_tool_ids.add(plugin.id)
+
     def refresh_translated_chrome(self) -> None:
         self.toggle_sidebar_button.set_tooltip_text(self.t("servers"))
         self.new_tab_button.set_tooltip_text(self.t("open_local_terminal_tooltip"))
@@ -1458,6 +1468,7 @@ class TermiaApp(Gtk.Application):
             if isinstance(window, TermiaWindow):
                 launcher = getattr(window, "tool_launcher", None)
                 if launcher is not None:
+                    window.register_external_tools()
                     scp_available = window.scp_ui() is not None
                     if not scp_available:
                         for transfer in tuple(window.file_transfer_controllers):

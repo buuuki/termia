@@ -118,34 +118,15 @@ compartidos de Notas, snippets, SFTP, preferencias y registros del actualizador.
 colores del editor de Notas son independientes; los diálogos del portal del escritorio
 pueden conservar el tema del sistema.
 
-En esta rama de desarrollo, Diagnóstico se distribuye como plugin separado.
-Los usuarios actuales deben instalarlo manualmente para seguir utilizándolo
-tras actualizar. Termia no lo descarga ni instala automáticamente. Este cambio
-no modifica las versiones ya publicadas.
+En esta rama de desarrollo, Diagnósticos, Estadísticas, SCP y SFTP se
+distribuyen por separado. Abre **Complementos** y pulsa **Descargar e instalar**
+para el complemento oficial que quieras. Termia verifica su suma y lo registra
+en la sesión. Actívalo y pulsa **Guardar** para usarlo sin reiniciar. La
+reinstalación de un complemento existente se aplica al reiniciar.
 
-Obtén el archivo de Diagnóstico compatible y su archivo `.sha256` del
-distribuidor de plugins de confianza. Todavía no hay una descarga pública de
-este paquete de desarrollo. Cierra Termia y, desde el directorio que contiene
-ambos archivos, ejecuta:
-
-```bash
-sha256sum -c termia-plugin-diagnostics-0.1.0.dev0.tar.gz.sha256 &&
-plugin_root="${XDG_DATA_HOME:-$HOME/.local/share}/termia/plugins" &&
-test ! -e "$plugin_root/diagnostics" &&
-mkdir -p "$plugin_root" &&
-tar -xzf termia-plugin-diagnostics-0.1.0.dev0.tar.gz -C "$plugin_root"
-```
-
-Estos comandos son para una primera instalación y se detienen si Diagnóstico
-ya existe. Si has definido `TERMIA_PLUGINS_DIR`, utiliza ese directorio.
-El paquete requiere la API de plugins 2; su versión es independiente de Termia.
-Los plugins se ejecutan con los permisos de Termia, sin aislamiento. La suma
-de comprobación verifica la integridad, no la autenticidad del distribuidor.
-
-Reinicia Termia. Diagnóstico se activa por defecto en la primera instalación;
-las preferencias guardadas tienen prioridad. Gestiona su activación desde el
-diálogo de herramientas opcionales; Guardar aplica los cambios. Eliminar el
-plugin no borra su preferencia guardada.
+La ventana puede redimensionarse y permanece disponible mientras usas los
+terminales. Los plugins se ejecutan con los permisos de Termia. Instala solo
+plugins de confianza.
 
 Con el plugin instalado y activado, **Herramientas** abre
 **Diagnóstico de Termia**, una ventana independiente
@@ -162,20 +143,9 @@ observados durante la supervisión; no cubre todos los procesos históricos.
 Las medidas no disponibles aparecen como un guion. No recoge órdenes, variables
 de entorno ni credenciales, y no termina procesos.
 
-El envío por SCP se instala por separado. Para la primera instalación, usa los
-comandos anteriores sustituyendo `diagnostics` por `scp` en el nombre del
-archivo y el directorio de destino. Reinicia Termia. El plugin se activa por
-defecto salvo que hayas guardado otra preferencia. **Enviar ficheros al servidor** aparece
-en los menús del servidor y del terminal SSH. Desactivar SCP y guardar cancela
-sus selecciones y envíos pendientes. El explorador SFTP funciona por separado.
-
-Estadísticas también se distribuye por separado en [termia-plugins](https://github.com/buuuki/termia-plugins).
-Para instalarlo, usa los comandos anteriores sustituyendo `diagnostics` por
-`statistics` tanto en el nombre del archivo como en la comprobación del directorio
-de destino. Reinicia Termia después de instalar o actualizar el plugin. En la primera
-instalación se respeta la preferencia anterior del perfil. En un perfil nuevo,
-Estadísticas empieza desactivado. Desactivarlo o quitarlo conserva la preferencia
-guardada y el historial de `statistics.json`.
+Con SCP activado, **Enviar ficheros al servidor** aparece en los menús del
+servidor y del terminal SSH. Desactivarlo cancela selecciones y envíos pendientes.
+Estadísticas conserva su preferencia e historial al desactivarlo o eliminarlo.
 
 ## Estado de la versión
 
@@ -273,8 +243,7 @@ Debian de la misma versión de la aplicación.
 
 Abre **Ayuda** desde el menú principal para consultar los flujos de uso y tus atajos.
 Gestiona Estadísticas y SFTP en **Complementos**. Los cambios de activación se
-aplican al pulsar **Guardar**. Para instalar el explorador externo, sigue los
-pasos anteriores sustituyendo `diagnostics` por `sftp` y reinicia Termia. SFTP
+aplican al pulsar **Guardar**. Instala el explorador desde la misma ventana. SFTP
 respeta tu preferencia anterior hasta que guardes una elección para el plugin.
 Desactivarlo cierra sus exploradores y cancela sus transferencias.
 

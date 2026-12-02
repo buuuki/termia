@@ -2401,7 +2401,7 @@ msgid "Save reusable command snippets, organize them in categories and restrict 
 msgstr ""
 
 #: src/termia/i18n.py:help_addons_body
-msgid "Enable or disable Statistics and the SFTP browser in Add-ons, then restart Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled."
+msgid "Install, enable or disable add-ons in Add-ons. Save applies activation changes. Reinstalling an add-on requires restarting Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled."
 msgstr ""
 
 #: src/termia/i18n.py:help_security_body

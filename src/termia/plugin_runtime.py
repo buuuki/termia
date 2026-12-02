@@ -9,6 +9,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .plugin_installer import PluginInstaller
+
 logger = logging.getLogger(__name__)
 API_VERSION = 2
 
@@ -45,41 +47,13 @@ class PluginRuntime:
         self.blocked = blocked
         self.changed = changed
         self.plugins = {}
+        self.installer = PluginInstaller(self.root, self.read_manifest)
+        if not blocked:
+            self.installer.hold_runtime(apply_pending=True)
         for manifest in sorted(self.root.glob("*/plugin.json")):
             plugin = Plugin(manifest.parent.name, manifest.parent, {"en": manifest.parent.name})
             try:
-                data = json.loads(manifest.read_text(encoding="utf-8"))
-                identifier = data["id"]
-                if not isinstance(identifier, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
-                    raise ValueError("Invalid plugin identifier")
-                if identifier != manifest.parent.name:
-                    raise ValueError("Plugin identifier must match its directory")
-                names = data["name"]
-                if not isinstance(names, dict) or not names.get("en") or not all(
-                    isinstance(k, str) and isinstance(v, str) and v for k, v in names.items()
-                ):
-                    raise ValueError("Invalid plugin names")
-                plugin.names = names
-                plugin.version = data["version"]
-                plugin.icon = data["icon"]
-                plugin.module = data["module"]
-                if not all(isinstance(v, str) and v for v in (plugin.version, plugin.icon, plugin.module)):
-                    raise ValueError("Invalid metadata")
-                if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", plugin.module):
-                    raise ValueError("Invalid module name")
-                requested = data["capabilities"]
-                if not isinstance(requested, list) or not all(isinstance(k, str) for k in requested):
-                    raise ValueError("Invalid capabilities")
-                if any(k not in self.capabilities for k in requested):
-                    raise PluginIncompatible("Unsupported capability")
-                plugin.capabilities = tuple(requested)
-                plugin.default_enabled = data.get("default_enabled", False)
-                if type(plugin.default_enabled) is not bool:
-                    raise ValueError("Invalid default state")
-                if type(data["api_version"]) is not int or data["api_version"] != API_VERSION:
-                    raise PluginIncompatible("Incompatible API")
-                if not (plugin.directory / "src" / plugin.module / "__init__.py").is_file():
-                    raise FileNotFoundError("Plugin code missing")
+                self.read_manifest(manifest, plugin)
             except PluginIncompatible:
                 plugin.problem = "addon_incompatible"
                 logger.exception("Incompatible plugin %s", manifest.parent.name)
@@ -117,6 +91,54 @@ class PluginRuntime:
             except Exception:
                 plugin.problem = "addon_state_failed"
                 logger.exception("Cannot read missing plugin preference %s", identifier)
+
+    def read_manifest(self, manifest: Path, plugin: Plugin | None = None) -> Plugin:
+        if plugin is None:
+            plugin = Plugin(manifest.parent.name, manifest.parent, {"en": manifest.parent.name})
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        identifier = data["id"]
+        if not isinstance(identifier, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
+            raise ValueError("Invalid plugin identifier")
+        if identifier != manifest.parent.name:
+            raise ValueError("Plugin identifier must match its directory")
+        names = data["name"]
+        if not isinstance(names, dict) or not names.get("en") or not all(
+            isinstance(k, str) and isinstance(v, str) and v for k, v in names.items()
+        ):
+            raise ValueError("Invalid plugin names")
+        plugin.names = names
+        plugin.version = data["version"]
+        plugin.icon = data["icon"]
+        plugin.module = data["module"]
+        if not all(isinstance(v, str) and v for v in (plugin.version, plugin.icon, plugin.module)):
+            raise ValueError("Invalid metadata")
+        if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", plugin.module):
+            raise ValueError("Invalid module name")
+        requested = data["capabilities"]
+        if not isinstance(requested, list) or not all(isinstance(k, str) for k in requested):
+            raise ValueError("Invalid capabilities")
+        if any(k not in self.capabilities for k in requested):
+            raise PluginIncompatible("Unsupported capability")
+        plugin.capabilities = tuple(requested)
+        plugin.default_enabled = data.get("default_enabled", False)
+        if type(plugin.default_enabled) is not bool:
+            raise ValueError("Invalid default state")
+        if type(data["api_version"]) is not int or data["api_version"] != API_VERSION:
+            raise PluginIncompatible("Incompatible API")
+        if not (plugin.directory / "src" / plugin.module / "__init__.py").is_file():
+            raise FileNotFoundError("Plugin code missing")
+        return plugin
+
+    def register_installed(self, identifier):
+        if self.blocked:
+            raise RuntimeError("Plugin unavailable")
+        current = self.plugins.get(identifier)
+        if current is not None and current.loaded_module is not None:
+            raise RuntimeError("Plugin already loaded")
+        self.installer.hold_runtime()
+        plugin = self.read_manifest(self.root / identifier / "plugin.json")
+        self.plugins[identifier] = plugin
+        self.changed()
 
     def _state_path(self, plugin):
         return self.profile / f"{plugin.id}-addon.disabled"
@@ -280,3 +302,4 @@ class PluginRuntime:
                     logger.exception("Cannot stop plugin %s", plugin.id)
                 else:
                     plugin.instance = None
+        self.installer.close()
