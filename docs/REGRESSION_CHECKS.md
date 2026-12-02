@@ -1,5 +1,14 @@
 # Regression Checks and Protected Behaviors
 
+## Official add-on installation
+
+- With an empty isolated plugin directory, install each official add-on from
+  Add-ons, activate it and save. Verify its actions become available without
+  restarting and the terminal remains usable while the window is open.
+- Check cancellation, download and checksum errors, read-only profiles,
+  concurrent windows and staged replacement after restart. Verify third-party
+  add-ons and saved enablement choices remain available.
+
 ## Status bar reveal button
 
 - In System, Light, Dark and Retron, hide and reveal the status bar in local

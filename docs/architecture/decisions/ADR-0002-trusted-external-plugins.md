@@ -1,5 +1,10 @@
 # ADR-0002: Trusted external plugins with separate distribution
 
+The local implementation for #554 amends this decision to allow user-initiated
+installation of pinned official add-ons. Newly installed add-ons are registered
+in the current session and activation applies on Save. Replacements are staged
+until restart. Third-party installation remains manual.
+
 - Status: Accepted
 - Date: 2026-11-23
 - Scope: #536, external plugin API 2 and the Diagnostics pilot
@@ -26,15 +31,12 @@ built in. Issue #538 subsequently moved Statistics to the same external model.
   capabilities must exist. Reject incompatible plugins; never silently adapt
   an unknown API. The existing `context` alias remains available alongside
   `diagnostics_context` for API 2 compatibility.
-- Discover manifests at startup in the user data directory's `termia/plugins`
+- Discover manifests at startup and after user-initiated official installation in the user data directory's `termia/plugins`
   subdirectory, or `TERMIA_PLUGINS_DIR`. Each plugin has its own directory,
   manifest, import namespace, code, resources and translations.
-- Install and update trusted plugin archives manually while Termia is closed.
-  Do not download or install plugins automatically. The distribution plan is
-  one separate repository for all plugins, with an archive and SHA-256 checksum
-  for each plugin, built reproducibly without executing its code. The sources
-  are prepared in the separate local `termia-plugins` tree; repository
-  initialization, remote creation and publication require separate authorization.
+- A user may install pinned official archives through Add-ons. Termia validates
+  their SHA-256 checksums, archive contents and manifests. Replacement takes
+  effect on restart. Other plugin archives are installed manually.
 - External enablement changes apply on Save; Cancel discards pending choices.
   SFTP applies activation on Save after its extraction (#543). This distinction
   supersedes ADR-0001's restart-only rule only for external plugins.
@@ -71,7 +73,7 @@ A failed close can require restart; the saved disabled choice is retained.
 ## Consequences and validation
 
 Termia must remain usable with no external plugins. Diagnostics is absent until
-installed; existing users must install it manually after upgrading. Its legacy
+installed. Its legacy
 built-in implementation is removed while the Core context contract remains.
 
 Keep regression coverage for sampling, PID reuse, history and cancellation,

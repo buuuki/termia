@@ -109,32 +109,15 @@ Retron also styles secondary window frames and shared Notes, snippets, SFTP, pre
 and update-log containers. Notes editor colors remain independent; native desktop portal
 dialogs may retain the system theme.
 
-In this development branch, Diagnostics is a separately distributed plugin.
-Existing users must install it manually to keep using it after upgrading.
-Termia does not download or install it automatically. This change does not
-apply retroactively to published releases.
+In this development branch, Diagnostics, Statistics, SCP and SFTP are
+separately distributed add-ons. Open **Add-ons** and choose **Download and
+install** for an official package. Termia verifies its checksum and registers
+the add-on immediately. Enable it and click **Save** to use it without
+restarting. Reinstalling an existing add-on stages its replacement until restart.
 
-Obtain the compatible Diagnostics archive and its `.sha256` file from the
-trusted plugin distributor. No public download is available for this development
-package yet. Close Termia and, from the directory containing both files, run:
-
-```bash
-sha256sum -c termia-plugin-diagnostics-0.1.0.dev0.tar.gz.sha256 &&
-plugin_root="${XDG_DATA_HOME:-$HOME/.local/share}/termia/plugins" &&
-test ! -e "$plugin_root/diagnostics" &&
-mkdir -p "$plugin_root" &&
-tar -xzf termia-plugin-diagnostics-0.1.0.dev0.tar.gz -C "$plugin_root"
-```
-
-These commands are for a first installation and stop if Diagnostics already
-exists. If `TERMIA_PLUGINS_DIR` is set, use that directory instead.
-The package requires plugin API 2; its version is independent of Termia's.
-Plugins execute with Termia's permissions, without sandboxing. A checksum
-checks integrity, not publisher authenticity.
-
-Restart Termia. Diagnostics is enabled by default on first installation;
-saved choices take precedence. Manage activation in the optional tools dialog;
-Save applies changes. Removing the plugin does not delete its saved preference.
+The window remains usable alongside terminals and can be resized. Plugins run
+with Termia's permissions. Only install trusted plugins. The pinned checksums
+verify the official packages selected for this build.
 
 With the plugin installed and enabled, the titlebar **Tools** grid opens
 **Termia diagnostics**, an independent
@@ -151,19 +134,9 @@ identities and children observed while monitoring, not all historical processes.
 Unavailable values show a dash. No commands, environment variables or credentials
 are collected and the tool does not terminate processes.
 
-SCP uploads are installed separately. For a first installation, use the commands
-above with `scp` in place of `diagnostics` (archive name and target directory).
-Restart Termia after installation. The plugin is enabled by default unless you
-saved another choice. **Send files to server** appears in the server and SSH terminal
-menus. Disabling SCP and saving cancels its pending selections and uploads;
-the SFTP browser remains independent.
-
-Statistics is also distributed separately in [termia-plugins](https://github.com/buuuki/termia-plugins).
-To install it, use the commands above with `statistics` in place of `diagnostics`
-in both the archive name and the destination check. Restart Termia after installing
-or updating the plugin. Statistics uses the previous profile setting on first
-installation and starts disabled in a new profile. Disabling or removing it
-preserves the saved choice and the history in `statistics.json`.
+With SCP enabled, **Send files to server** appears in server and SSH terminal
+menus. Disabling it cancels pending selections and uploads. Statistics preserves
+its saved preference and history when disabled or removed.
 
 ## Release status
 
@@ -257,8 +230,7 @@ then restart Termia; it does not update Debian-only rebuilds of the same app ver
 
 Open **Help** from the main menu for workflows and your configured shortcuts.
 Manage Statistics and SFTP in **Add-ons**. Activation changes apply on **Save**.
-To install the external SFTP explorer, use the plugin archive instructions above
-with `sftp` in place of `diagnostics`, then restart Termia. The explorer follows
+Install the SFTP explorer through **Add-ons** as described above. The explorer follows
 your previous SFTP preference until you save a plugin choice. Disabling SFTP
 closes its explorers and cancels their transfers.
 

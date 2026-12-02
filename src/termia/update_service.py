@@ -119,18 +119,22 @@ def allowed_url(url: str) -> bool:
 
 
 class OfficialRedirects(HTTPRedirectHandler):
+    def __init__(self, trusted_url=allowed_url):
+        self.trusted_url = trusted_url
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not allowed_url(newurl):
+        if not self.trusted_url(newurl):
             raise UpdateError("update_untrusted")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class ReleaseClient:
-    def __init__(self, opener=None):
-        self.opener = opener or build_opener(OfficialRedirects())
+    def __init__(self, opener=None, *, trusted_url=allowed_url):
+        self.trusted_url = trusted_url
+        self.opener = opener or build_opener(OfficialRedirects(trusted_url))
 
     def read(self, url: str, cancel: Event, limit: int, output=None) -> bytes:
-        if not allowed_url(url):
+        if not self.trusted_url(url):
             raise UpdateError("update_untrusted")
         check_cancel(cancel)
         request = Request(url, headers={"User-Agent": "Termia-Updater",
