@@ -522,7 +522,8 @@ or outer margins, and `4px 8px` padding. Split bars reach the divider
 independently of the terminal text inset. The Hide arrow is the only action in the bar during a live session. When a
 retained terminal can reopen, its reconnect button appears before Hide.
 The reveal button sits in a native overlay at the terminal's upper-right
-corner with 4px top/end margins and terminal colors. Its preference is
+corner with 4px top and 8px horizontal margins and terminal colors. It matches
+the hide button's dimensions and states without a focus glow. Its preference is
 independent of bar visibility. VTE remains inside its existing scroller.
 
 #### Retron
@@ -604,7 +605,7 @@ top/right/bottom/left; two-value padding is vertical/horizontal.
 | `.termia-tab-title` | Font size `1.05em` |
 | `.termia-tab-close` | Padding `0`, minimum width/height `24px`, base radius `9999px`; base hover black alpha `0.16`, active black alpha `0.24`, hover shadow `none` |
 | `.termia-tab-overflow-button` | Padding `0`, minimum width `0`, minimum height `24px`, margin `1px 0 6px 0`; inner button horizontal padding `1px`, minimum width `16px` |
-| `.termia-status-hide`, `.termia-disconnect-button` | Standard themes: padding `2px 8px`, minimum height `20px`; Retron uses its compact overrides above |
+| `.termia-status-hide`, `.termia-status-reveal`, `.termia-disconnect-button` | Standard themes: padding `2px 8px`, minimum height `20px`; Retron uses its compact overrides above |
 | Notes notebook, stack, header and header tabs | Background transparent, border `0`, shadow `none` before the Retron header background override |
 | Notes header tab | Radius `8px 8px 0 0`; checked background `alpha(@theme_fg_color, 0.13)`; Retron overrides states as above |
 | `.termia-notes-editor` | Border `1px solid @borders`, radius `8px`, default background `#001B33`; text view foreground `#FFFFFF` and background `#001B33` before saved appearance overrides |

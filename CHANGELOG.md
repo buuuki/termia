@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Align the terminal status bar reveal button with the hide button and remove its focus glow (#552).
+
 - Remove the extra frame around the keyboard shortcut list (#550).
 
 - Hide the terminal status bar close icon to prevent accidental disconnects (#547).
