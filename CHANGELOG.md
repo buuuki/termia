@@ -12,6 +12,8 @@
 
 ### Fixed
 
+- Make the SCP cancellation test independent of real process sessions (#556).
+
 - Align the terminal status bar reveal button with the hide button and remove its focus glow (#552).
 
 - Remove the extra frame around the keyboard shortcut list (#550).
