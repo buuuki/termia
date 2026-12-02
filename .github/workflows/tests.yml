@@ -53,7 +53,45 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Classify changes
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PYCODE'
+          import os
+          import subprocess
+
+          docs_only = False
+          if os.environ["EVENT"] == "pull_request":
+              changed = subprocess.run(
+                  ["git", "diff", "--name-only", "-z", "--no-renames",
+                   os.environ["BASE"] + "..." + os.environ["HEAD"]],
+                  check=True, stdout=subprocess.PIPE,
+              ).stdout.split(b"\0")
+              paths = [os.fsdecode(path) for path in changed if path]
+              root_docs = {"README.md", "CHANGELOG.md", "ROADMAP.md",
+                           "CONTRIBUTING.md", "SECURITY.md"}
+              docs_only = bool(paths) and all(
+                  path in root_docs or (path.startswith("docs/") and path.endswith(".md"))
+                  for path in paths
+              )
+          print("docs_only=" + str(docs_only).lower())
+          PYCODE
+
+      - name: Validate documentation changes
+        if: steps.scope.outputs.docs_only == 'true'
+        run: |
+          git diff --check "$BASE...$HEAD"
+          python3 scripts/compile_translations.py --check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+
       - name: Check out compatible external plugins
+        if: steps.scope.outputs.docs_only != 'true'
         uses: actions/checkout@v7.0.1
         with:
           repository: ${{ github.repository_owner }}/termia-plugins
@@ -62,6 +100,7 @@ jobs:
           persist-credentials: false
 
       - name: Configure combined coverage
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           test -f "$GITHUB_WORKSPACE/_ci/termia-plugins/diagnostics/plugin.json"
           test -f "$GITHUB_WORKSPACE/_ci/termia-plugins/statistics/plugin.json"
@@ -81,6 +120,7 @@ jobs:
           fi
 
       - name: Install GTK/VTE and Python dependencies
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
@@ -99,30 +139,34 @@ jobs:
             gir1.2-vte-3.91
 
       - name: Install quality tools with access to system GTK
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           python3 -m venv --system-site-packages .venv
           .venv/bin/python -m pip install -r requirements-ci.txt -r requirements-coverage.txt
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Check external plugin Python
+        if: steps.scope.outputs.docs_only != 'true'
         working-directory: _ci/termia-plugins
         run: |
           ruff check --isolated --target-version py310 --ignore-noqa --no-cache .
           bandit --ignore-nosec -r diagnostics statistics scp sftp package_plugin.py
 
       - name: Run host unittest with branch coverage and a private GTK display
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           coverage erase
           coverage run scripts/run_sandbox_tests.py
 
       - name: Run external plugin and host integration tests
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           coverage run scripts/run_sandbox_tests.py discover \
             -s "$TERMIA_PLUGINS_SOURCE/termia_plugins_tests" \
             -t "$TERMIA_PLUGINS_SOURCE"
 
       - name: Generate console and HTML coverage reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.docs_only != 'true' }}
         run: |
           coverage combine
           coverage report
@@ -130,6 +174,7 @@ jobs:
           coverage json -o htmlcov/coverage.json
 
       - name: Verify coverage inventory and report separate totals
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           python - <<'PYCODE'
           import json
@@ -166,7 +211,7 @@ jobs:
           PYCODE
 
       - name: Preserve coverage reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.docs_only != 'true' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: unittest-coverage
@@ -175,9 +220,11 @@ jobs:
           retention-days: 14
 
       - name: Validate translation catalogs
+        if: steps.scope.outputs.docs_only != 'true'
         run: scripts/compile_translations.py --check
 
       - name: Compile Python sources
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           python3 -m py_compile \
             run_termia.py \
