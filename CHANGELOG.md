@@ -4,6 +4,9 @@
 
 ### Added
 
+- Add a searchable SSH tunnel manager for local port forwarding from saved
+  connections, available from Tools and the connection menu (#563).
+
 - Merge live terminal tabs into split panes with a drop preview, preserving
   their nested layouts and running processes (#561).
 

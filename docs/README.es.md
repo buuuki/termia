@@ -150,6 +150,28 @@ Con SCP activado, **Enviar ficheros al servidor** aparece en los menús del
 servidor y del terminal SSH. Desactivarlo cancela selecciones y envíos pendientes.
 Estadísticas conserva su preferencia e historial al desactivarlo o eliminarlo.
 
+### Túneles SSH
+
+Abre **Herramientas → Túneles SSH** o haz clic derecho en una conexión SSH
+guardada y elige **Crear túnel SSH…** para preseleccionarla. Busca por nombre
+de conexión, usuario o servidor. Indica un puerto local libre y el servidor y
+puerto de destino, y pulsa **Iniciar túnel**. Si un servicio web escucha en el
+puerto 80 del propio servidor SSH, usa `127.0.0.1` y `80` como destino y
+`8080` como puerto local. Cuando esté activo, abre `http://127.0.0.1:8080`
+en tu equipo.
+
+El puerto local solo es accesible desde tu equipo. El servidor SSH abre
+la conexión con el destino y debe permitir el reenvío TCP. Termia usa los
+datos guardados y los archivos de hosts conocidos predeterminados de OpenSSH.
+La clave del servidor debe ser de confianza de antemano. Se admiten
+contraseñas guardadas y claves explícitas, predeterminadas o del agente.
+Los archivos de configuración de OpenSSH, incluidas opciones como `ProxyJump`,
+y los avisos interactivos de autenticación quedan fuera del alcance.
+
+Cerrar la ventana de túneles o una pestaña de terminal deja el túnel activo.
+Para cerrarlo, pulsa **Detener túnel** o sal de Termia. Los túneles se borran
+al salir.
+
 ## Estado de la versión
 
 **[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** sigue

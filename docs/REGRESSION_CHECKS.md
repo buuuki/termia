@@ -1360,6 +1360,20 @@ Long measurements and release-platform checks remain separate validation work.
 
 ## Manual Regression Checklist
 
+### Local SSH tunnels
+
+- Open **Tools → SSH Tunnels** and filter several saved connections by name,
+  user and host. Check that a unique match is selected, multiple matches
+  require a choice, and **Create SSH tunnel…** preselects the connection from
+  the sidebar.
+- With a trusted test SSH server and an HTTP service available from it, forward
+  a free local port and request the service through `127.0.0.1`. Verify that
+  the listener binds only to that address. Repeat with the port occupied and
+  with an untrusted SSH server. Both failures should appear in the manager.
+- Hide and reopen the nonmodal window and close a terminal tab while the
+  tunnel is active. The forward should keep working until stopped. Verify
+  the port is released on **Stop tunnel** and when quitting Termia.
+
 ### About updates
 
 - Confirm the installation type is shown for Git, .deb and unknown installs,

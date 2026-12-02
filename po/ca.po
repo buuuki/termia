@@ -2833,3 +2833,83 @@ msgstr "Intercanvia amb el panell de dalt"
 
 msgid "Swap with split pane below"
 msgstr "Intercanvia amb el panell de baix"
+
+#: src/termia/i18n.py:ssh_tunnels
+msgid "SSH Tunnels"
+msgstr "Túnels SSH"
+
+#: src/termia/i18n.py:tunnel_create
+msgid "Create SSH tunnel…"
+msgstr "Crea un túnel SSH…"
+
+#: src/termia/i18n.py:tunnel_local_port
+msgid "Local port"
+msgstr "Port local"
+
+#: src/termia/i18n.py:tunnel_destination_host
+msgid "Destination host"
+msgstr "Amfitrió de destinació"
+
+#: src/termia/i18n.py:tunnel_destination_port
+msgid "Destination port"
+msgstr "Port de destinació"
+
+#: src/termia/i18n.py:tunnel_destination_hint
+msgid "Use 127.0.0.1 if the service runs on the SSH server itself."
+msgstr "Fes servir 127.0.0.1 si el servei s’executa al mateix servidor SSH."
+
+#: src/termia/i18n.py:tunnel_empty
+msgid "No SSH tunnels yet."
+msgstr "Encara no hi ha túnels SSH."
+
+#: src/termia/i18n.py:tunnel_start
+msgid "Start tunnel"
+msgstr "Inicia el túnel"
+
+#: src/termia/i18n.py:tunnel_stop
+msgid "Stop tunnel"
+msgstr "Atura el túnel"
+
+#: src/termia/i18n.py:tunnel_remove
+msgid "Remove from list"
+msgstr "Treu de la llista"
+
+#: src/termia/i18n.py:tunnel_connecting
+msgid "Connecting…"
+msgstr "S’està connectant…"
+
+#: src/termia/i18n.py:tunnel_active
+msgid "Tunnel active"
+msgstr "Túnel actiu"
+
+#: src/termia/i18n.py:tunnel_stopping
+msgid "Stopping tunnel…"
+msgstr "S’està aturant el túnel…"
+
+#: src/termia/i18n.py:tunnel_stopped
+msgid "Tunnel stopped"
+msgstr "Túnel aturat"
+
+#: src/termia/i18n.py:tunnel_failed
+msgid "The SSH tunnel closed unexpectedly."
+msgstr "El túnel SSH s’ha tancat inesperadament."
+
+#: src/termia/i18n.py:tunnel_timeout
+msgid "Timed out waiting for the SSH tunnel."
+msgstr "S’ha esgotat el temps d’espera del túnel SSH."
+
+#: src/termia/i18n.py:tunnel_invalid_host
+msgid "Enter a valid destination hostname or IP address."
+msgstr "Introdueix un nom d’amfitrió o una adreça IP de destinació vàlids."
+
+#: src/termia/i18n.py:tunnel_invalid_port
+msgid "Enter ports between 1 and 65535."
+msgstr "Introdueix ports entre 1 i 65535."
+
+#: src/termia/i18n.py:tunnel_port_in_use
+msgid "A tunnel is already using that local port."
+msgstr "Ja hi ha un túnel que utilitza aquest port local."
+
+#: src/termia/i18n.py:tunnel_launch_failed
+msgid "Could not start OpenSSH for the tunnel."
+msgstr "No s’ha pogut iniciar OpenSSH per al túnel."

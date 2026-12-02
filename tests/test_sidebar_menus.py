@@ -36,6 +36,7 @@ class ServerContextMenuTests(unittest.TestCase):
         self.host.sftp_tool = SimpleNamespace(browse=Mock())
         self.host.browse_sftp = self.host.sftp_tool.browse
         self.host.notes_dialogs = SimpleNamespace(show_for_server_after_popover=Mock())
+        self.host.ssh_tunnels = SimpleNamespace(show=Mock())
         self.host.t = lambda key: key
         self.host.get_sidebar_scroll_values = lambda: (11.0, 83.0)
         self.host.preserve_sidebar_scroll = Mock()
@@ -101,7 +102,7 @@ class ServerContextMenuTests(unittest.TestCase):
     def test_variants_share_native_menu_anchor_order_and_scroll_preservation(self):
         old = None
         labels = ["add_favorite", "connect", "notes_view_server", "edit_server",
-                  "clone_connection", "send_files_to_server", "sftp_browse", "delete_server"]
+                  "clone_connection", "tunnel_create", "send_files_to_server", "sftp_browse", "delete_server"]
         for kind, x in (("server", 10), ("favorite", 80), ("recent", 160)):
             menu = self.open_menu(kind, x=x)
             if old is not None:
@@ -127,7 +128,8 @@ class ServerContextMenuTests(unittest.TestCase):
         for action, label in (("favorite", "add_favorite"), ("connect", "connect"),
                               ("edit", "edit_server"), ("clone", "clone_connection"),
                               ("send-files", "send_files_to_server"), ("delete", "delete_server"),
-                              ("notes", "notes_view_server"), ("sftp", "sftp_browse")):
+                              ("notes", "notes_view_server"), ("sftp", "sftp_browse"),
+                              ("ssh-tunnel", "tunnel_create")):
             with self.subTest(action=action):
                 menu = self.open_menu()
                 self.entry(menu, label).emit("clicked")
@@ -139,12 +141,15 @@ class ServerContextMenuTests(unittest.TestCase):
                     self.host.notes_dialogs.show_for_server_after_popover.assert_called_once_with(menu, "two")
                 elif action == "sftp":
                     self.host.sftp_tool.browse.assert_called_once_with(menu, None, self.servers[1])
+                elif action == "ssh-tunnel":
+                    self.host.ssh_tunnels.show.assert_called_once_with("two")
                 else:
                     self.commands[action].assert_called_once_with(None, menu, "two")
                 for command in self.commands.values():
                     command.reset_mock()
                 self.host.notes_dialogs.show_for_server_after_popover.reset_mock()
                 self.host.sftp_tool.browse.reset_mock()
+                self.host.ssh_tunnels.show.reset_mock()
 
     def test_read_only_locked_and_optional_sftp(self):
         self.host.store.read_only = True
