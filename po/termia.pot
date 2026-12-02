@@ -2504,6 +2504,14 @@ msgstr ""
 msgid "SSH connection manager with embedded terminals"
 msgstr ""
 
+#: src/termia/i18n.py:about_branch
+msgid "Branch: {branch}"
+msgstr ""
+
+#: src/termia/i18n.py:about_commit
+msgid "Commit: {commit}"
+msgstr ""
+
 #: src/termia/i18n.py:manage_snippets
 msgid "Manage snippets"
 msgstr ""

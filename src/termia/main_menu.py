@@ -10,7 +10,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from . import __version__
+from .about_version import about_version
 from .constants import ABOUT_IMAGE, ISSUES_URL
 from .dialog_actions import add_dialog_action_button as add_shared_dialog_action_button
 from .dialog_window import DialogWindow
@@ -307,10 +307,19 @@ class MainMenuMixin:
     def on_about(self, _button: Gtk.Button) -> None:
         dialog = Gtk.AboutDialog(modal=False)
         dialog.set_program_name("Termia")
-        dialog.set_version(__version__)
+        version, branch, revision = about_version()
+        dialog.set_version(version)
         dialog.set_copyright("Copyright © 2026 Jordi Pons")
         dialog.set_license_type(Gtk.License.GPL_3_0)
-        dialog.set_comments(self.t("about_content"))
+        details = []
+        if branch:
+            details.append(self.t("about_branch").format(branch=branch))
+        if revision:
+            details.append(self.t("about_commit").format(commit=revision))
+        comments = self.t("about_content")
+        if details:
+            comments += "\n\n" + "\n".join(details)
+        dialog.set_comments(comments)
         dialog.set_website(ISSUES_URL)
         dialog.set_website_label(self.t("report_issue"))
         if ABOUT_IMAGE.exists():

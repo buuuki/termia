@@ -239,6 +239,8 @@ Stop if the first command lists local changes or the merge cannot fast-forward.
 Complete setup before restarting; see
 [storage compatibility](docs/STORAGE_MIGRATIONS.md) before downgrading.
 
+In a development checkout, About shows the development version, branch (when available) and short commit. Published installations show the release version.
+
 From 0.6.1-beta, **About → Check for updates** detects newer beta/RC maintenance
 within the same MAJOR.MINOR series, including later stable releases.
 Stable installations are offered stable releases only.

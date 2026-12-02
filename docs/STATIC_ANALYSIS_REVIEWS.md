@@ -100,6 +100,15 @@ accepts HTTPS GitHub release assets for the pinned official release. The
 installer also verifies the pinned SHA-256 digest before extracting a package.
 The existing findings and their review records are unchanged.
 
+## About dialog review for #565
+
+The B404 import and B603 call in `about_version.py` read branch, commit and
+tag metadata for the running source checkout. Each invocation uses the absolute
+Git executable path, passes arguments directly and drops inherited `GIT_*`
+variables. The only interpolated argument is the tag pattern derived from the
+declared package version. Each query has a two-second timeout. Both records
+are bound to the module's source digest so changes to the queries trigger review.
+
 ## Validation
 
 ```bash

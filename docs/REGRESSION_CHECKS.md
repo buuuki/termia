@@ -1413,6 +1413,11 @@ Long measurements and release-platform checks remain separate validation work.
   light/dark themes, and English/Spanish/Catalan. Terminal and split geometry
   must remain unchanged; opening About alone must not query the network.
 - Run from the development branch: no downgrade to beta.1 is offered and the
+  About version matches the development cycle. Verify an issue branch from
+  that cycle shows the same version, its own name and short commit. A detached
+  development checkout shows only the short commit beside the version. An
+  installed release and its detached release tag show the published version.
+  When testing updates, confirm the
   checkout restriction is explained. Verify no-update, offline, timeout,
   malformed metadata and newer compatible release states using injected clients.
 - Check numeric legacy beta ordering, unnumbered beta maintenance and

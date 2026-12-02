@@ -2,6 +2,7 @@
   "schema": 1,
   "bandit_version": "1.9.4",
   "context": {
+    "src/termia/about_version.py": "a4c694d7ef8610ac19be380923ad135252a8b741389b32830c30290c67210ec8",
     "requirements-ci.txt": "0dc3879c6fd6a1c199e210d40c55abd9aa6d4e54058b2e1b1c502e0fb3cfa669",
     "src/termia/update_apt_helper.py": "fa5205fc294a3897140451179481ca412bb02a2f30eecdba5038ac0cee31dff9",
     "src/termia/update_controller.py": "54bb4506d9ce284816af3156b6717e73e6a4b0a9efce065a295af8ee1206f6f4",
@@ -270,6 +271,24 @@
       "fingerprint": "14462167b5d973d8df28a1a6980188c0fd0bdc08a8d4f5b358c377eecfa0a973",
       "reason": "Docker executable is resolved to an absolute path. Fixed inspect operations use argument vectors without a shell and read only the expected laboratory resource names or its image identity.",
       "reference": "#459"
+    },
+    {
+      "id": "bandit-565-01",
+      "file": "src/termia/about_version.py",
+      "rule": "B404",
+      "severity": "LOW/HIGH",
+      "fingerprint": "04b5430252f0eee3a19396991e8c59e817082f460632d8ec1888b79ecb91725f",
+      "reason": "The About dialog uses subprocess to query local Git metadata in the source checkout containing the running module.",
+      "reference": "#565"
+    },
+    {
+      "id": "bandit-565-02",
+      "file": "src/termia/about_version.py",
+      "rule": "B603",
+      "severity": "LOW/HIGH",
+      "fingerprint": "73f30e1bdb3e726a2f027d691abc55cfa8122742c404527d0245471586d5e9d8",
+      "reason": "Read-only Git queries use /usr/bin/git with an argument vector, the source checkout as working directory and a two-second timeout per invocation. Arguments come from fixed call sites and the package version.",
+      "reference": "#565"
     }
   ]
 }

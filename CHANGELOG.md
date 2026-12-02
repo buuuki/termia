@@ -4,6 +4,9 @@
 
 ### Added
 
+- Show the development cycle, branch and short commit in About for source
+  checkouts (#565).
+
 - Add a searchable SSH tunnel manager for local port forwarding from saved
   connections, available from Tools and the connection menu (#563).
 
