@@ -66,6 +66,7 @@ from .sftp_service import Endpoint
 from .sidebar import SidebarMixin
 from .snippet_dialogs import SnippetDialogs
 from .snippet_presenter import SnippetPresenter
+from .ssh_tunnel_window import SshTunnelWindow
 from .statistics_data import StatisticsData
 from .stores import ConnectionStore
 from .styles import build_application_css
@@ -312,7 +313,13 @@ class TermiaWindow(
         self.shutdown_terminal_processes: tuple[TerminalProcess, ...] = ()
         self.shutdown_deadline = 0.0
         self.shutdown_force_sent = False
+        self.ssh_tunnels = SshTunnelWindow(
+            app, lambda: self.store.data.servers,
+            lambda: not self.shutdown_in_progress and not self.store.encryption_locked,
+            self.t,
+        )
         self.connect("close-request", self.on_main_window_close_request)
+        self.connect("destroy", lambda *_args: self.ssh_tunnels.shutdown())
         self.connect("destroy", app.plugins.close)
         self.connect("destroy", lambda *_args: self.store.close())
         if hasattr(GLib, "unix_signal_add"):
@@ -568,6 +575,7 @@ class TermiaWindow(
         log_event("application.shutdown_started", sessions=len(self.session_registry.sessions()))
         self.snippet_dialogs.shutdown()
         self.notes_dialogs.shutdown()
+        self.ssh_tunnels.shutdown()
         self.cancel_file_transfers(close_dialog=True)
         self.save_session_snapshot_before_close()
         self.save_history_before_close()
@@ -677,10 +685,12 @@ class TermiaWindow(
         )
         pending_transfers = transfer_states.count("pending")
         failed_transfers = transfer_states.count("failed")
+        tunnels = getattr(self, "ssh_tunnels", None)
+        pending_tunnels = tunnels is not None and tunnels.service.shutdown_cleanup_state() == "pending"
         timed_out = monotonic() >= self.shutdown_deadline and (
-            pending_processes or pending_transfers
+            pending_processes or pending_transfers or pending_tunnels
         )
-        if (pending_processes or pending_transfers) and not timed_out:
+        if (pending_processes or pending_transfers or pending_tunnels) and not timed_out:
             return GLib.SOURCE_CONTINUE
 
         if timed_out:
@@ -696,6 +706,7 @@ class TermiaWindow(
                 terminal_processes=len(pending_processes),
                 transfers_pending=pending_transfers,
                 transfers_failed=failed_transfers,
+                tunnels_pending=pending_tunnels,
             )
         log_event("application.shutdown_finished", cleanup=outcome)
         application = self.get_application()
@@ -843,6 +854,10 @@ class TermiaWindow(
             "notes", "notes_title", "accessories-text-editor-symbolic",
             self.notes_dialogs.show_manager,
             lambda: not self.shutdown_in_progress and not self.store.encryption_locked,
+        ))
+        self.tool_registry.register(Tool(
+            "ssh-tunnels", "ssh_tunnels", "network-transmit-receive-symbolic",
+            self.ssh_tunnels.show, self.ssh_tunnels.available,
         ))
         self.tool_launcher = ToolLauncher(self.tool_registry, self.t)
         self.connect("destroy", lambda *_: self.tool_launcher.close())

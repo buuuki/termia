@@ -150,6 +150,28 @@ i del terminal SSH. Desactivar-lo cancel·la les seleccions i els enviaments
 pendents. Estadístiques conserva la preferència i l'historial en desactivar-lo
 o eliminar-lo.
 
+### Túnels SSH
+
+Obre **Eines → Túnels SSH** o fes clic dret en una connexió SSH desada i
+tria **Crea un túnel SSH…** per preseleccionar-la. Cerca pel nom de la connexió,
+usuari o servidor. Indica un port local lliure i el servidor i port de
+destinació, i prem **Inicia el túnel**. Si un servei web escolta al port 80
+del mateix servidor SSH, usa `127.0.0.1` i `80` com a destinació i `8080`
+com a port local. Quan estigui actiu, obre `http://127.0.0.1:8080` al teu
+equip.
+
+El port local només és accessible des del teu equip. El servidor SSH obre
+la connexió amb la destinació i ha de permetre el reenviament TCP. Termia
+usa les dades desades i els fitxers d'amfitrions coneguts predeterminats
+d'OpenSSH. La clau del servidor ha de ser de confiança prèviament. S'admeten
+contrasenyes desades i claus explícites, predeterminades o de l'agent.
+Els fitxers de configuració d'OpenSSH, incloses opcions com `ProxyJump`,
+i els avisos interactius d'autenticació queden fora de l'abast.
+
+Tancar la finestra de túnels o una pestanya de terminal deixa el túnel actiu.
+Per tancar-lo, prem **Atura el túnel** o surt de Termia. Els túnels s'esborren
+en sortir.
+
 ## Estat de la versió
 
 **[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** continua

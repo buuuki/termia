@@ -1207,6 +1207,86 @@ msgstr ""
 msgid "Connection"
 msgstr ""
 
+#: src/termia/i18n.py:ssh_tunnels
+msgid "SSH Tunnels"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_create
+msgid "Create SSH tunnel…"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_local_port
+msgid "Local port"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_destination_host
+msgid "Destination host"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_destination_port
+msgid "Destination port"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_destination_hint
+msgid "Use 127.0.0.1 if the service runs on the SSH server itself."
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_empty
+msgid "No SSH tunnels yet."
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_start
+msgid "Start tunnel"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_stop
+msgid "Stop tunnel"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_remove
+msgid "Remove from list"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_connecting
+msgid "Connecting…"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_active
+msgid "Tunnel active"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_stopping
+msgid "Stopping tunnel…"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_stopped
+msgid "Tunnel stopped"
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_failed
+msgid "The SSH tunnel closed unexpectedly."
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_timeout
+msgid "Timed out waiting for the SSH tunnel."
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_invalid_host
+msgid "Enter a valid destination hostname or IP address."
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_invalid_port
+msgid "Enter ports between 1 and 65535."
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_port_in_use
+msgid "A tunnel is already using that local port."
+msgstr ""
+
+#: src/termia/i18n.py:tunnel_launch_failed
+msgid "Could not start OpenSSH for the tunnel."
+msgstr ""
+
 #: src/termia/i18n.py:search_connections
 msgid "Search connections"
 msgstr ""

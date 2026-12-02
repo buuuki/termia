@@ -159,6 +159,10 @@ keybinding dialogs have comparatively small contracts.
 - Owns reusable native menus for servers, groups, local profiles and saved
   workspaces. Each dispatch revalidates the captured object ID and permissions;
   menu construction no longer supplies generic custom rows to other mixins.
+- The saved-server menu opens the SSH tunnel manager with the selected
+  connection ID. The manager reads saved connections through a callback and
+  its service owns the independent SSH processes. Application shutdown stops
+  them alongside the other managed processes.
 
 ### `ConnectionHistoryDialog`
 

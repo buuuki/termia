@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from gi.repository import GLib
+
+from termia.models import Server
+from termia.ssh_tunnels import SshTunnels, TunnelError, forwarding_host
+
+
+class SshTunnelTests(unittest.TestCase):
+    def setUp(self):
+        self.service = SshTunnels()
+        self.server = Server("test", "Test server", "example.invalid", "tester")
+
+    def start_fixture(self, script):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        helper = Path(directory.name) / "ssh"
+        helper.write_text(f"#!{sys.executable}\n{script}", encoding="utf-8")
+        helper.chmod(0o700)
+        with patch("termia.ssh_tunnels.GLib.find_program_in_path", return_value=str(helper)):
+            self.service.start(self.server, 8080, "::1", 80)
+        self.addCleanup(self.stop_fixture)
+        return self.service.tunnels[0]
+
+    def stop_fixture(self):
+        self.service.shutdown()
+        self.wait_until(lambda: self.service.shutdown_cleanup_state() == "stopped")
+
+    def wait_until(self, predicate):
+        if predicate():
+            return
+        loop = GLib.MainLoop()
+
+        def check():
+            if predicate():
+                loop.quit()
+            return GLib.SOURCE_CONTINUE
+
+        def timeout():
+            loop.quit()
+            return GLib.SOURCE_CONTINUE
+
+        sources = (GLib.timeout_add(10, check), GLib.timeout_add_seconds(5, timeout))
+        try:
+            loop.run()
+        finally:
+            for source in sources:
+                GLib.source_remove(source)
+        self.assertTrue(predicate(), "Tunnel did not reach the expected state")
+
+    def test_validates_destination_and_ports(self):
+        self.assertEqual(forwarding_host(" [2001:0db8::1] "), "[2001:db8::1]")
+        self.assertEqual(forwarding_host("internal.example"), "internal.example")
+        for value in ("localhost:80", "*", "2001:db8::1%eth0"):
+            with self.subTest(value=value), self.assertRaisesRegex(TunnelError, "tunnel_invalid_host"):
+                forwarding_host(value)
+        with self.assertRaisesRegex(TunnelError, "tunnel_invalid_port"):
+            self.service.start(self.server, 0, "127.0.0.1", 80)
+
+    def test_reports_readiness_and_stops_the_process(self):
+        self.server.command_on_start = "SYNTHETIC_START_COMMAND"
+        tunnel = self.start_fixture(
+            "import signal, sys\n"
+            "args = sys.argv[1:]\n"
+            "assert args[args.index('-L') + 1] == '127.0.0.1:8080:[::1]:80'\n"
+            "assert args[-2:] == ['--', 'tester@example.invalid']\n"
+            "assert '-N' in args and '-T' in args\n"
+            "assert 'StrictHostKeyChecking=yes' in args and 'ExitOnForwardFailure=yes' in args\n"
+            "assert 'BatchMode=yes' in args and 'SYNTHETIC_START_COMMAND' not in ' '.join(args)\n"
+            "print('TERMIA_LOCAL_FORWARD_READY', flush=True)\n"
+            "signal.pause()\n"
+        )
+        self.wait_until(lambda: tunnel.status == "tunnel_active" or tunnel.process is None)
+        self.assertEqual(tunnel.status, "tunnel_active", tunnel.detail)
+        with self.assertRaisesRegex(TunnelError, "tunnel_port_in_use"):
+            self.service.start(self.server, 8080, "127.0.0.1", 80)
+        self.service.stop(tunnel)
+        self.wait_until(lambda: tunnel.process is None)
+        self.assertEqual(tunnel.status, "tunnel_stopped")
+        self.service.remove(tunnel)
+        self.assertEqual(self.service.tunnels, [])
+
+    def test_captures_error_and_cleans_up_password_helper(self):
+        self.server.password = "synthetic-password"
+        tunnel = self.start_fixture(
+            "import os, sys\n"
+            "assert os.environ['TERMIA_TUNNEL_PASSWORD'] == 'synthetic-password'\n"
+            "assert 'synthetic-password' not in sys.argv\n"
+            "assert os.environ['SSH_ASKPASS_REQUIRE'] == 'force'\n"
+            "assert os.path.isfile(os.environ['SSH_ASKPASS'])\n"
+            "print('Synthetic SSH failure', file=sys.stderr)\n"
+            "raise SystemExit(255)\n"
+        )
+        helper_directory = Path(tunnel.askpass.name)
+        self.wait_until(lambda: tunnel.process is None)
+        self.assertEqual(tunnel.status, "tunnel_failed")
+        self.assertEqual(tunnel.detail.strip(), b"Synthetic SSH failure")
+        self.assertFalse(helper_directory.exists())

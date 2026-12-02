@@ -142,6 +142,26 @@ With SCP enabled, **Send files to server** appears in server and SSH terminal
 menus. Disabling it cancels pending selections and uploads. Statistics preserves
 its saved preference and history when disabled or removed.
 
+### SSH tunnels
+
+Open **Tools → SSH Tunnels**, or right-click a saved SSH connection and choose
+**Create SSH tunnel…** to preselect it. Search by connection name, user, or
+host. Enter a free local port and the destination host and port, then select
+**Start tunnel**. If a web service is listening on port 80 on the SSH server
+itself, enter destination `127.0.0.1:80` in the two destination fields and
+local port `8080`. Once active, open `http://127.0.0.1:8080` on your computer.
+
+The local listener is reachable only from your computer. The SSH server opens
+the connection to the destination and must allow TCP forwarding. Termia uses
+the saved connection details and OpenSSH's default known-hosts files and
+requires the server key to be trusted already. It supports saved passwords
+and explicit, default, or agent-provided keys. OpenSSH configuration files,
+including options such as `ProxyJump`, and interactive authentication prompts
+are outside this tool's scope.
+
+Closing the tunnel window or a terminal tab leaves the tunnel running. Select
+**Stop tunnel** or quit Termia to close it. Tunnels are cleared on exit.
+
 ## Release status
 
 **[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** retains

@@ -1119,6 +1119,7 @@ class SidebarMixin:
             ("notes", "notes_view_server", False),
             ("edit", "edit_server", True),
             ("clone", "clone_connection", True),
+            ("ssh-tunnel", "tunnel_create", False),
             ("send-files", "send_files_to_server", False),
             ("sftp", "sftp_browse", False),
             ("delete", "delete_server", True),
@@ -1153,7 +1154,7 @@ class SidebarMixin:
             if target is not None:
                 self.dispatch_server_context_action(name, target[0])
 
-        for name in ("favorite", "connect", "notes", "edit", "clone", "send-files", "sftp", "delete"):
+        for name in ("favorite", "connect", "notes", "edit", "clone", "ssh-tunnel", "send-files", "sftp", "delete"):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", activate_action, name)
             actions.add_action(action)
@@ -1207,6 +1208,8 @@ class SidebarMixin:
                 self.notes_dialogs.show_for_server_after_popover(popover, server_id)
             elif name == "sftp":
                 self.on_server_context_sftp(popover, server_id)
+            elif name == "ssh-tunnel":
+                self.ssh_tunnels.show(server_id)
             elif name in callbacks:
                 callbacks[name](None, popover, server_id)
             return GLib.SOURCE_REMOVE
