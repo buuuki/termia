@@ -393,6 +393,12 @@ class TabsMixin:
         _y: float,
         session_id: str,
     ) -> None:
+        visible_page = self.visible_terminal_page()
+        previous = next(
+            (session.id for session in self.visible_sessions_in_tab_order() if session.page is visible_page),
+            None,
+        )
+        self.tab_press_selection = (session_id, previous)
         self.set_active_session(session_id)
 
     def on_tab_middle_press(
@@ -429,7 +435,14 @@ class TabsMixin:
         tab: Gtk.Widget,
     ) -> None:
         self.stop_tab_drag_scroll()
-        self.set_active_session(session_id)
+        self.clear_tab_drag_hover()
+        pressed_id, previous_id = getattr(self, "tab_press_selection", (None, None))
+        self.tab_press_selection = (None, None)
+        previous = self.session_registry.get(previous_id) if pressed_id == session_id else None
+        if previous is not None and previous.detached_window is None:
+            self.set_active_session(previous.id)
+        else:
+            self.set_active_session(session_id)
         self.tab_drag_initial_order = tuple(
             session.id for session in self.visible_sessions_in_tab_order()
         )
@@ -447,6 +460,8 @@ class TabsMixin:
         session_id: str,
     ) -> None:
         self.stop_tab_drag_scroll()
+        self.clear_tab_drag_hover()
+        self.clear_tab_merge_preview()
         session = self.session_registry.get(session_id)
         if session is not None:
             session.tab_label.remove_css_class("dragging")
@@ -458,6 +473,93 @@ class TabsMixin:
         if initial_order is not None and final_order != initial_order:
             self.invalidate_tab_overflow_menu()
         self.schedule_active_tab_reveal()
+
+    def install_tab_merge_drop_target(self) -> None:
+        target = Gtk.DropTargetAsync.new(
+            Gdk.ContentFormats.new([TERMINAL_TAB_DND_MIME_TYPE]), Gdk.DragAction.MOVE,
+        )
+        target.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        target.connect("accept", self.on_tab_bar_drop_accept)
+        target.connect("drag-enter", self.on_tab_merge_motion)
+        target.connect("drag-motion", self.on_tab_merge_motion)
+        target.connect("drag-leave", self.clear_tab_merge_preview)
+        target.connect("drop", self.on_tab_merge_drop)
+        self.terminal_stack.add_controller(target)
+
+    def tab_merge_destination(self, controller, drop, x: float, y: float):
+        if not self.on_tab_bar_drop_accept(controller, drop):
+            return None
+        source = self.session_registry.get(self.tab_drag_session_id)
+        page = self.visible_terminal_page()
+        target = next(
+            (session for session in self.visible_sessions_in_tab_order() if session.page is page),
+            None,
+        )
+        if target is None or target is source:
+            return None
+        for pane in target.panes.values():
+            valid, bounds = pane.container.compute_bounds(self.terminal_stack)
+            if not valid or not bounds.get_width() or not bounds.get_height():
+                continue
+            horizontal = (x - bounds.get_x()) / bounds.get_width()
+            vertical = (y - bounds.get_y()) / bounds.get_height()
+            if 0 <= horizontal <= 1 and 0 <= vertical <= 1:
+                if not self.can_merge_terminal_tabs(source, target, pane):
+                    return None
+                distances = (horizontal, 1 - horizontal, vertical, 1 - vertical)
+                direction = ("left", "right", "up", "down")[distances.index(min(distances))]
+                return source, target, pane, direction
+        return None
+
+    def on_tab_merge_motion(self, controller, drop, x: float, y: float) -> Gdk.DragAction:
+        destination = self.tab_merge_destination(controller, drop, x, y)
+        if destination is None:
+            self.clear_tab_merge_preview()
+            return Gdk.DragAction(0)
+        _, _, pane, direction = destination
+        overlay = pane.container.get_last_child()
+        if not isinstance(overlay, Gtk.Overlay):
+            self.clear_tab_merge_preview()
+            return Gdk.DragAction(0)
+        width, height = overlay.get_width(), overlay.get_height()
+        geometry = (overlay, direction, width, height)
+        previous = getattr(self, "tab_merge_preview", None)
+        if previous is None or previous[0] != geometry:
+            self.clear_tab_merge_preview()
+            preview = Gtk.Box(can_target=False)
+            preview.add_css_class("termia-tab-merge-preview")
+            if direction in {"left", "right"}:
+                preview.set_halign(Gtk.Align.START if direction == "left" else Gtk.Align.END)
+                preview.set_size_request(width // 2, -1)
+            else:
+                preview.set_valign(Gtk.Align.START if direction == "up" else Gtk.Align.END)
+                preview.set_size_request(-1, height // 2)
+            overlay.add_overlay(preview)
+            self.tab_merge_preview = (geometry, preview)
+        return Gdk.DragAction.MOVE
+
+    def clear_tab_merge_preview(self, *_args) -> None:
+        previous = getattr(self, "tab_merge_preview", None)
+        if previous is not None:
+            self.tab_merge_preview = None
+            geometry, preview = previous
+            geometry[0].remove_overlay(preview)
+
+    def on_tab_merge_drop(self, controller, drop, x: float, y: float) -> bool:
+        destination = self.tab_merge_destination(controller, drop, x, y)
+        self.clear_tab_merge_preview()
+        if destination is None:
+            return False
+        # The drag was verified as this window's current tab drag. Finish it
+        # before removing the widget that owns the drag source.
+        drop.finish(Gdk.DragAction.MOVE)
+
+        def merge():
+            self.merge_terminal_tabs(*destination)
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(merge)
+        return True
 
     def on_tab_bar_drop_accept(self, _target: Gtk.DropTargetAsync, drop: Gdk.Drop) -> bool:
         session = self.session_registry.get(getattr(self, "tab_drag_session_id", None))
@@ -472,22 +574,67 @@ class TabsMixin:
     def on_tab_bar_drop_motion(self, target: Gtk.DropTargetAsync, drop: Gdk.Drop, x: float, y: float) -> Gdk.DragAction:
         if not self.on_tab_bar_drop_accept(target, drop):
             self.stop_tab_drag_scroll()
+            self.clear_tab_drag_hover()
             return Gdk.DragAction(0)
         valid, point = self.session_tab_scroller.compute_point(
             self.session_tab_bar, Graphene.Point().init(x, y)
         )
         if not valid:
             self.stop_tab_drag_scroll()
+            self.clear_tab_drag_hover()
             return Gdk.DragAction(0)
-        self.reorder_dragged_tab_at_bar_x(point.x)
         adjustment = self.session_tab_scroller.get_hadjustment()
-        if self.tab_drag_scroll_delta(x, adjustment.get_page_size()) == 0:
+        delta = self.tab_drag_scroll_delta(x, adjustment.get_page_size())
+        position = adjustment.get_value()
+        can_scroll = (
+            (delta < 0 and position > adjustment.get_lower())
+            or (delta > 0 and position < adjustment.get_upper() - adjustment.get_page_size())
+        )
+        if not can_scroll:
             self.stop_tab_drag_scroll()
+            self.schedule_tab_drag_hover(point.x, point.y)
         else:
+            self.clear_tab_drag_hover()
             self.tab_drag_scroll_context = (target, drop, x, y)
             if getattr(self, "tab_drag_scroll_id", None) is None:
                 self.tab_drag_scroll_id = GLib.timeout_add(35, self.scroll_tabs_during_drag)
         return Gdk.DragAction.MOVE
+
+    def schedule_tab_drag_hover(self, x: float, y: float) -> None:
+        for session in self.visible_sessions_in_tab_order():
+            if session.id == self.tab_drag_session_id:
+                continue
+            valid, bounds = session.tab_label.compute_bounds(self.session_tab_bar)
+            if not valid:
+                continue
+            if (not bounds.get_x() <= x < bounds.get_x() + bounds.get_width()
+                    or not bounds.get_y() <= y < bounds.get_y() + bounds.get_height()):
+                continue
+            if getattr(self, "tab_drag_hover_id", None) != session.id:
+                self.clear_tab_drag_hover()
+                self.tab_drag_hover_id = session.id
+                if session.page is not self.visible_terminal_page():
+                    self.tab_drag_hover_timeout = GLib.timeout_add(
+                        450, self.activate_hovered_tab, session.id, self.tab_drag,
+                    )
+            return
+        self.clear_tab_drag_hover()
+
+    def activate_hovered_tab(self, session_id: str, drag: Gdk.Drag) -> bool:
+        self.tab_drag_hover_timeout = None
+        session = self.session_registry.get(session_id)
+        if (self.tab_drag is drag and self.tab_drag_hover_id == session_id
+                and session is not None and session.detached_window is None
+                and not getattr(self, "shutdown_in_progress", False)):
+            self.set_active_session(session_id)
+        return GLib.SOURCE_REMOVE
+
+    def clear_tab_drag_hover(self) -> None:
+        timeout = getattr(self, "tab_drag_hover_timeout", None)
+        self.tab_drag_hover_timeout = None
+        self.tab_drag_hover_id = None
+        if timeout is not None:
+            GLib.source_remove(timeout)
 
     @staticmethod
     def tab_drag_scroll_delta(x: float, width: float) -> float:
@@ -528,16 +675,19 @@ class TabsMixin:
         if not valid or value == previous:
             self.tab_drag_scroll_id = None
             self.tab_drag_scroll_context = None
+            if valid:
+                self.schedule_tab_drag_hover(point.x, point.y)
             return GLib.SOURCE_REMOVE
         adjustment.set_value(value)
-        self.reorder_dragged_tab_at_bar_x(point.x + value - previous)
         return GLib.SOURCE_CONTINUE
 
     def on_tab_bar_drop_leave(self, *_args) -> None:
         self.stop_tab_drag_scroll()
+        self.clear_tab_drag_hover()
 
     def on_tab_bar_drop(self, target: Gtk.DropTargetAsync, drop: Gdk.Drop, x: float, y: float) -> bool:
         self.stop_tab_drag_scroll()
+        self.clear_tab_drag_hover()
         if not self.on_tab_bar_drop_accept(target, drop):
             return False
         valid, point = self.session_tab_scroller.compute_point(

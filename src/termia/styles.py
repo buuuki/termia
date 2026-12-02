@@ -36,6 +36,8 @@ def build_application_css(
         "box-shadow: inset 0 0 0 1px @theme_selected_bg_color; border-radius: 4px; } "
         ".termia-pane-drop-target { outline: 2px solid @theme_selected_bg_color; "
         "outline-offset: -2px; } "
+        ".termia-tab-merge-preview { background-color: alpha(@theme_selected_bg_color, 0.26); "
+        "box-shadow: inset 0 0 0 2px @theme_selected_bg_color; } "
         ".termia-server-item.dragging { opacity: 0.65; } "
         ".prompt-preset-button { padding: 1px 6px; min-height: 24px; } "
         ".termia-add-icon-badge { background: @theme_bg_color; border-radius: 999px; } "

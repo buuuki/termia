@@ -35,6 +35,10 @@ update commands below become available when this release is published.
 - Saved workspaces and optional restoration of the previous session.
 - Swap split panes by dragging the pane name to another pane in the same tab.
   Directional swap shortcuts can be assigned in keyboard preferences.
+- Merge terminal tabs by dragging the source tab and pausing over the
+  destination tab. Move into the terminal and drop on the highlighted edge.
+  Running sessions and nested splits move together. Drop on the tab strip
+  to reorder tabs.
 - Per-pane status bars show the connection name and a colored session-state
   indicator; process and error details are available in the tooltip.
   Local terminals show Starting, Running or Finished and use End terminal /

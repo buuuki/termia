@@ -4,6 +4,9 @@
 
 ### Added
 
+- Merge live terminal tabs into split panes with a drop preview, preserving
+  their nested layouts and running processes (#561).
+
 - Discover, download and install official add-ons from a resizable, non-modal
   Add-ons window, with checksum verification (#554).
 
