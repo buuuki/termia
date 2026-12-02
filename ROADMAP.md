@@ -17,7 +17,8 @@ The [prerelease](https://github.com/buuuki/termia/releases/tag/v0.6.3-beta) is
 published. Its annotated tag, fresh public downloads and checksums are verified.
 Preparation, prior Ubuntu 24/26 package acceptance and validation limitations are
 recorded in [#508](https://github.com/buuuki/termia/issues/508). The GTK/Wayland
-crash (#499) and broader Notes movement investigation (#489) remain open.
+crash (#499) remains open. The Notes movement investigation (#489) was closed
+after 20 days without a reported recurrence.
 
 Termia remains in beta. Maintenance may increment PATCH while retaining beta
 status; new feature deliveries normally increment MINOR. The integrated

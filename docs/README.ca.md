@@ -152,8 +152,8 @@ o eliminar-lo.
 en beta i inclou correccions de temes, barres laterals, terminals, Notes
 i llançadors. Consulta [CHANGELOG.md](../CHANGELOG.md)
 per veure els canvis des de 0.6.3-beta.
-El tancament inesperat de GTK/Wayland (#499) i la investigació general sobre
-el moviment de Notes (#489) continuen oberts.
+El tancament inesperat de GTK/Wayland (#499) continua obert. La investigació sobre
+el moviment de Notes (#489) es va tancar després de 20 dies sense recurrències comunicades.
 
 Abans d’actualitzar, tanca Termia i fes una còpia de seguretat del perfil.
 Abans de tornar de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
