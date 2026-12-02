@@ -1,6 +1,9 @@
 import os
+import subprocess
+import tempfile
 import unittest
 from dataclasses import fields
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import gi
@@ -8,6 +11,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
+from termia import __version__
+from termia.about_version import about_version
 from termia.main_menu import MainMenuMixin
 from termia.main_menu_actions import MainMenuActions
 
@@ -58,11 +63,47 @@ class FakeDialog:
 
 
 class MainMenuResetTests(unittest.TestCase):
+    def test_about_version_follows_checkout_release_cycles(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "src/termia/about_version.py"
+            source.parent.mkdir(parents=True)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["/usr/bin/git", "-c", "user.name=Test", "-c",
+                     "user.email=test@example.invalid", "-c", "commit.gpgSign=false",
+                     "-c", "tag.gpgSign=false", *args], cwd=root, text=True,
+                ).strip()
+
+            with patch("termia.about_version.__file__", str(source)):
+                self.assertEqual(about_version(), (__version__, "", ""))
+                git("init", "-q", "-b", "main")
+                git("commit", "-q", "--allow-empty", "-m", "Baseline")
+                git("tag", "v0.6.4-beta")
+                self.assertEqual(about_version(), (__version__, "", ""))
+                for cycle, number in (("0.6.5-dev", 5), ("0.6.6-dev", 6)):
+                    git("switch", "-q", "-c", cycle)
+                    revision = git("rev-parse", "--short", "HEAD")
+                    self.assertEqual(about_version(), (cycle, cycle, revision))
+                    issue = f"feature/{number}-description"
+                    git("switch", "-q", "-c", issue)
+                    self.assertEqual(about_version(), (cycle, issue, revision))
+                    git("commit", "-q", "--allow-empty", "-m", "Development")
+                    git("switch", "-q", "--detach")
+                    revision = git("rev-parse", "--short", "HEAD")
+                    self.assertEqual(about_version(), (cycle, "", revision))
+                    release = f"0.6.{number}-beta"
+                    git("tag", f"v{release}")
+                    with patch("termia.about_version.__version__", release):
+                        self.assertEqual(about_version(), (release, "", ""))
+
     def test_about_is_independent_of_main_window(self) -> None:
         host = MainMenuMixin()
         host.t = lambda key: key
         with (
             patch("termia.main_menu.Gtk.AboutDialog") as about,
+            patch("termia.main_menu.about_version", return_value=("0.6.5-dev", "feature/example", "123abcd")),
             patch("termia.main_menu.ABOUT_IMAGE") as image,
             patch("termia.update_view.attach_updates"),
         ):
@@ -70,6 +111,7 @@ class MainMenuResetTests(unittest.TestCase):
             host.on_about(None)
 
         about.assert_called_once_with(modal=False)
+        about.return_value.set_version.assert_called_once_with("0.6.5-dev")
         about.return_value.set_destroy_with_parent.assert_not_called()
         about.return_value.present.assert_called_once_with()
 

@@ -1831,6 +1831,14 @@ msgid "Termia Help"
 msgstr "Ajuda de Termia"
 
 
+#: src/termia/i18n.py:about_branch
+msgid "Branch: {branch}"
+msgstr "Branca: {branch}"
+
+#: src/termia/i18n.py:about_commit
+msgid "Commit: {commit}"
+msgstr "Commit: {commit}"
+
 #: src/termia/i18n.py:about_content
 msgid "SSH connection manager with embedded terminals"
 msgstr "Gestor de connexions SSH amb terminals incrustats"

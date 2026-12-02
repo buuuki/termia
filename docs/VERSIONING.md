@@ -104,8 +104,11 @@ Published versions, tags and package bytes are immutable. Do not rename
 or a beta/RC suffix. The branch name does not decide publication maturity:
 its validated delivery becomes `0.6.1-beta` while beta, or `0.6.1` only after
 stable readiness approval. This is a branch convention, not a Python package
-version. Changing an About-dialog development marker requires separate
-implementation and comparison validation.
+version. About displays the development branch's cycle. Issue branches and
+detached development commits use the next PATCH after their first-parent
+release baseline. For example, issue branches based on the development line
+following `v0.6.5-beta` show `0.6.6-dev`. Package and updater comparisons
+continue to use the declared application version.
 
 Feature and bugfix branches must be based on the active release-development
 branch, and their pull requests must target that branch. An explicitly

@@ -252,6 +252,8 @@ Detente si el primer comando muestra cambios locales o el merge no puede avanzar
 mediante fast-forward. Completa el setup antes de reiniciar y consulta la
 [compatibilidad de datos](STORAGE_MIGRATIONS.md) antes de volver a una versión anterior.
 
+En una copia de desarrollo, Acerca de muestra la versión de desarrollo, la rama (si existe) y el commit corto. Las instalaciones publicadas muestran la versión oficial.
+
 Desde 0.6.1-beta, **Acerca de → Buscar actualizaciones** detecta versiones de
 mantenimiento beta/RC posteriores de la misma serie MAJOR.MINOR, incluidas
 versiones estables posteriores. Las instalaciones estables solo reciben estables.
