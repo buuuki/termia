@@ -22,8 +22,11 @@ class SplitReorderTests(unittest.TestCase):
         nested.set_position(210)
 
         panes = {id(pane.terminal): pane for pane in (a, b, c)}
-        session = SimpleNamespace(id="fixture", page=page, active_terminal_ids=set(panes),
-                                  pane_for_terminal=lambda terminal: panes.get(id(terminal)))
+        class Session(SimpleNamespace):
+            pass
+
+        session = Session(id="fixture", page=page, active_terminal_ids=set(panes),
+                          pane_for_terminal=lambda terminal: panes.get(id(terminal)))
         host = TerminalSessionsMixin()
         host.shutdown_in_progress = False
         host.session_registry = Mock()

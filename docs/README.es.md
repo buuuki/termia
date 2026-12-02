@@ -37,6 +37,9 @@ publique esta versión.
 - Espacios de trabajo guardados y restauración opcional de la sesión anterior.
 - Intercambia paneles arrastrando el nombre de un panel sobre otro de la misma
   pestaña. Puedes asignar atajos de intercambio en las preferencias de teclado.
+- Para fusionar pestañas, arrastra la de origen y mantén el puntero sobre la
+  de destino. Baja al terminal y suelta en el borde resaltado. Las sesiones
+  activas y sus paneles se trasladan juntos. Suelta en la barra para reordenar.
 - Cada barra de estado muestra el nombre de la conexión y un indicador de
   estado con color; al pasar el ratón se ven los detalles del proceso o error.
   Los terminales locales muestran Iniciando, En ejecución o Finalizado y usan

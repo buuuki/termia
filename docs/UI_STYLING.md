@@ -511,6 +511,10 @@ layout space, and ancestors may clip outer shadows.
 
 ### Terminal status bars
 
+While dragging a tab, the tab strip stays in place. Holding the pointer over
+another tab shows its panes. Over an eligible terminal, a translucent overlay
+with an inset outline highlights the half that will receive the dragged tab.
+
 During a pane-name drag, GTK paints the actual status bar as the drag preview,
 using the same selection tint and opacity as a dragged tab. The eligible target
 pane retains its inset outline, which does not change pane allocation or divider

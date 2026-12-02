@@ -399,9 +399,14 @@ Long measurements and release-platform checks remain separate validation work.
   and dark appearance. Selection must highlight only the icon/title block with
   slightly rounded corners and space before/after its content, not the whole
   row. Check short/ellipsized long names and keyboard selection changes.
-- Private tab dragging must highlight the source tab without outlining or
-  illuminating the entire tab strip or header as a drop target. Dropping over
-  terminal content must not reorder tabs or insert a private ID.
+- Drag a tab and pause over another tab to reveal it while the strip order
+  stays fixed. Drop on the strip to reorder, or move into the terminal and
+  drop on the highlighted half to merge. Check each edge and cancel an
+  in-progress drag. The private drag ID must never reach terminal input.
+- Merge a tab with nested splits into a pane of another split tab. Check
+  divider proportions, focus, existing shell state, and exit or disconnect
+  of an individual moved pane. Verify workspace layout capture and the pane
+  limit when merging.
 - With at least twelve tabs overflowing a narrow window, drag one repeatedly
   across the visible tabs, pause at both strip edges to scroll, leave the header
   and return, then drop. Repeat in both directions without GTK aborts. Scrolling

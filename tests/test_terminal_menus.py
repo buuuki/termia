@@ -30,8 +30,11 @@ class NativeTerminalMenuTests(unittest.TestCase):
         self.pane = SimpleNamespace(server_id="server", status_bar=Gtk.Box(),
                                     connected=True, disconnect_requested=False,
                                     child_process=object(), retired=False)
-        self.session = SimpleNamespace(id="session", detached_window=None,
-                                       panes={id(self.terminal): self.pane})
+        class Session(SimpleNamespace):
+            pass
+
+        self.session = Session(id="session", detached_window=None,
+                               panes={id(self.terminal): self.pane})
         self.session.pane_for_terminal = lambda widget: self.pane if widget is self.terminal else None
         self.sessions = {"session": self.session}
         self.host.session_registry = SimpleNamespace(get=self.sessions.get)
@@ -122,7 +125,8 @@ class NativeTerminalMenuTests(unittest.TestCase):
         signals = SignalConnections()
         self.addCleanup(signals.disconnect)
         host = Mock()
-        host.pane_state.return_value = SimpleNamespace(ui_signals=signals)
+        host.pane_state.return_value = SimpleNamespace(ui_signals=signals, retired=False)
+        host.connect_pane_action = TerminalSessionsMixin.connect_pane_action
         host.on_terminal_right_click = self.host.on_terminal_right_click
         TerminalSessionsMixin.configure_terminal_interactions(host, self.terminal, self.session)
         controllers = self.terminal.observe_controllers()

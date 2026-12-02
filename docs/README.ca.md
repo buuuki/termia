@@ -37,6 +37,10 @@ publiqui aquesta versió.
 - Espais de treball desats i restauració opcional de la sessió anterior.
 - Intercanvia panells arrossegant-ne el nom sobre un altre de la mateixa pestanya.
   Pots assignar les dreceres d’intercanvi a les preferències de teclat.
+- Per fusionar pestanyes, arrossega la d’origen i mantén el punter sobre la de
+  destinació. Baixa al terminal i deixa anar la pestanya a la vora ressaltada.
+  Les sessions actives i els seus panells es mouen junts. Deixa anar la pestanya
+  a la barra per reordenar-la.
 - Cada barra d'estat mostra el nom de la connexió i un indicador d'estat amb
   color; en passar-hi el ratolí es veuen els detalls del procés o error.
   Els terminals locals mostren Iniciant, En execució o Finalitzat i fan servir

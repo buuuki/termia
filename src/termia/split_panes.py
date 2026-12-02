@@ -94,15 +94,7 @@ class SplitPaneController:
             session.panes.pop(id(new_terminal), None)
             return None
         orientation = Gtk.Orientation.HORIZONTAL if direction in {"left", "right"} else Gtk.Orientation.VERTICAL
-        paned = Gtk.Paned(orientation=orientation)
-        paned.add_css_class("termia-split-pane")
-        paned.set_wide_handle(False)
-        paned.set_hexpand(True)
-        paned.set_vexpand(True)
-        paned.set_resize_start_child(True)
-        paned.set_resize_end_child(True)
-        paned.set_shrink_start_child(True)
-        paned.set_shrink_end_child(True)
+        paned = self.build_paned(orientation)
         target.add_css_class("in-split")
         new_pane.add_css_class("in-split")
 
@@ -142,6 +134,19 @@ class SplitPaneController:
 
             handler[0] = pane.ui_signals.connect(new_terminal, "map", focus_mapped)
         return new_terminal
+
+    @staticmethod
+    def build_paned(orientation: Gtk.Orientation) -> Gtk.Paned:
+        paned = Gtk.Paned(orientation=orientation)
+        paned.add_css_class("termia-split-pane")
+        paned.set_wide_handle(False)
+        paned.set_hexpand(True)
+        paned.set_vexpand(True)
+        paned.set_resize_start_child(True)
+        paned.set_resize_end_child(True)
+        paned.set_shrink_start_child(True)
+        paned.set_shrink_end_child(True)
+        return paned
 
     @staticmethod
     def capture_ancestor_positions(widget: Gtk.Widget) -> tuple[SplitPosition, ...]:

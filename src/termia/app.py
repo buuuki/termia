@@ -1001,6 +1001,7 @@ class TermiaWindow(
         )
         tab_bar_drop.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         tab_bar_drop.connect("accept", self.on_tab_bar_drop_accept)
+        tab_bar_drop.connect("drag-enter", self.on_tab_bar_drop_motion)
         tab_bar_drop.connect("drag-motion", self.on_tab_bar_drop_motion)
         tab_bar_drop.connect("drag-leave", self.on_tab_bar_drop_leave)
         tab_bar_drop.connect("drop", self.on_tab_bar_drop)
@@ -1038,6 +1039,7 @@ class TermiaWindow(
         self.terminal_stack.set_hexpand(True)
         self.terminal_stack.set_vexpand(True)
         detail.append(self.terminal_stack)
+        self.install_tab_merge_drop_target()
         self.initialize_tab_overflow_menu()
 
         self._build_unlock_panel(window_overlay)
