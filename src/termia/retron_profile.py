@@ -36,7 +36,7 @@ COMPONENTS = {
                       ("normal", "hover", "selected", "focus"), inset=True, opacity=0.0),
     "panels": Component((".termia-panel", ".termia-surface-panel:not(.termia-notes-tree)", ".stat-card", "frame.card",
                          "frame.termia-preference-frame", "frame.termia-notes-toolbar-frame"), inset=True),
-    "buttons": Component(("button:not(.termia-tab-close):not(.minimize):not(.maximize):not(.close)",
+    "buttons": Component(("button:not(.termia-tab-close):not(.minimize):not(.maximize):not(.close):not(.termia-status-reveal)",
                           "windowcontrols button.minimize > image",
                           "windowcontrols button.maximize > image",
                           "windowcontrols button.close > image"),

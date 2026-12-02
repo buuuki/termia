@@ -1,5 +1,13 @@
 # Regression Checks and Protected Behaviors
 
+## Status bar reveal button
+
+- In System, Light, Dark and Retron, hide and reveal the status bar in local
+  and split terminals. Check that the reveal button aligns with the hide button
+  and uses matching sizing and hover states, without a focus border or glow.
+- Repeat with a customized Retron button profile and verify the reveal button
+  remains free of the profile's button glow.
+
 ## Desktop launcher instances
 
 - In an isolated GNOME laboratory, install the source launcher with

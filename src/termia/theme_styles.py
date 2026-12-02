@@ -233,15 +233,20 @@ def build_interaction_css(
          f"border: {retron.BORDER_WIDTH:g}px solid alpha({accent}, {retron.FRAME_OPACITY:.2f}); border-radius: 999px; "
          "box-shadow: none; padding: 3px 12px; margin-bottom: 8px; font-size: 0.9em;")
     rule(".termia-pane-status > label", f"color: {terminal_foreground}; opacity: 1;")
-    rule(".termia-pane-status > label,.termia-pane-status button",
+    rule(".termia-status-reveal-container",
+         f"margin: {3 + retron.BORDER_WIDTH:g}px {12 + retron.BORDER_WIDTH:g}px 0; font-size: 0.9em;")
+    rule(".termia-pane-status > label,.termia-pane-status button,button.termia-status-reveal",
          'font-family: "Ubuntu Mono", "DejaVu Sans Mono", monospace;')
-    rule(".termia-pane-status button",
+    rule(".termia-pane-status button,button.termia-status-reveal",
          f"background-image: none; background-color: transparent; color: {terminal_foreground}; "
          "border: 0; box-shadow: none; min-height: 18px; padding: 2px 6px; "
          "border-radius: 6px; font-size: 1em;")
-    rule(".termia-pane-status button:hover", f"background-color: alpha({terminal_foreground}, 0.08);")
-    rule(".termia-pane-status button:active", f"background-color: alpha({terminal_foreground}, 0.13);")
-    rule(".termia-pane-status button:disabled", "background-color: transparent; opacity: 0.45;")
+    rule(".termia-pane-status button:hover,button.termia-status-reveal:hover,button.termia-status-reveal:focus-visible",
+         f"background-color: alpha({terminal_foreground}, 0.08);")
+    rule("button.termia-status-reveal:focus,button.termia-status-reveal:focus-visible",
+         "outline: none; border-color: transparent; box-shadow: none;")
+    rule(".termia-pane-status button:active,button.termia-status-reveal:active", f"background-color: alpha({terminal_foreground}, 0.13);")
+    rule(".termia-pane-status button:disabled,button.termia-status-reveal:disabled", "background-color: transparent; opacity: 0.45;")
 
     rule(".termia-terminal-pane > overlay > scrolledwindow",
          f"border: {retron.BORDER_WIDTH:g}px solid alpha({accent}, {retron.FRAME_OPACITY:.2f}); border-radius: {retron.BORDER_RADIUS:g}px;")
