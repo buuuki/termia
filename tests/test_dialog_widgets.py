@@ -158,7 +158,9 @@ class DialogWidgetTests(unittest.TestCase):
         self.assertTrue(dialog.get_modal())
         button.emit("clicked")
         self.assertEqual(responses, [Gtk.ResponseType.OK])
-        dialog.set_response_sensitive(Gtk.ResponseType.OK, False)
+        response_button = dialog.get_widget_for_response(Gtk.ResponseType.OK)
+        self.assertIs(response_button, button)
+        response_button.set_sensitive(False)
         self.assertFalse(button.get_sensitive())
         self.assertIsNone(dialog.get_widget_for_response(Gtk.ResponseType.APPLY))
 

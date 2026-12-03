@@ -254,6 +254,25 @@ class NativeNoteTabsTests(unittest.TestCase):
         self.assertEqual(draft.content, "content for draft:one")
         self.assertIs(self.dialog.editor_notebook.get_nth_page(0), draft.page_widget)
 
+    def test_tab_close_button_closes_the_clicked_tab_and_keeps_the_active_draft(self):
+        draft = self.add_tab("draft")
+        draft.dirty = True
+        other = self.add_tab("other")
+        self.dialog.active_editor_tab_key = draft.key
+        self.dialog.refresh_list = MagicMock()
+
+        label = self.dialog.editor_notebook.get_tab_label(other.page_widget)
+        close_button = label.get_last_child()
+        self.assertIsInstance(close_button, Gtk.Button)
+        close_button.emit("clicked")
+
+        self.assertEqual(self.dialog.active_editor_tab_key, draft.key)
+        self.assertEqual(self.dialog.editor_tabs, {draft.key: draft})
+        self.assertEqual(self.dialog.editor_notebook.get_n_pages(), 1)
+        self.assertIs(self.dialog.editor_notebook.get_nth_page(0), draft.page_widget)
+        self.assertEqual(draft.content, "content for draft")
+        self.assertTrue(draft.dirty)
+
     def test_failed_switch_restores_selected_page(self):
         first = self.add_tab("one")
         self.add_tab("two")
@@ -2205,18 +2224,6 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.close_editor_tab(tab.key)
 
         self.assertEqual(removed, [tab.key])
-
-    def test_footer_close_uses_active_tab_close_flow(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
-        closed = []
-        dialog.close_editor_tab = closed.append
-        dialog.active_editor_tab_key = "note-id"
-
-        dialog.close_active_editor_tab()
-        dialog.active_editor_tab_key = None
-        dialog.close_active_editor_tab()
-
-        self.assertEqual(closed, ["note-id"])
 
     def test_remove_editor_tab_removes_its_notebook_page(self):
         tab = NoteEditorTab("note-id", "note-id", "Runbook", "", None, "Saved")

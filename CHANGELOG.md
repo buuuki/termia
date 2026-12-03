@@ -87,6 +87,8 @@
 
 ### Removed
 
+- Remove unused Notes and dialog methods and test their supported UI actions (#576).
+
 - Remove the obsolete BuiltInTools adapter and verify legacy preferences through
   the active plugin configuration path (#574).
 
