@@ -88,16 +88,66 @@ class SshTunnelTests(unittest.TestCase):
     def test_captures_error_and_cleans_up_password_helper(self):
         self.server.password = "synthetic-password"
         tunnel = self.start_fixture(
-            "import os, sys\n"
-            "assert os.environ['TERMIA_TUNNEL_PASSWORD'] == 'synthetic-password'\n"
-            "assert 'synthetic-password' not in sys.argv\n"
+            "import subprocess, os, sys\n"
+            "helper = os.environ['SSH_ASKPASS']\n"
+            "assert 'TERMIA_TUNNEL_PASSWORD' not in os.environ\n"
+            "assert all('synthetic-password' not in value for value in os.environ.values())\n"
+            "assert all('synthetic-password' not in arg for arg in sys.argv)\n"
             "assert os.environ['SSH_ASKPASS_REQUIRE'] == 'force'\n"
-            "assert os.path.isfile(os.environ['SSH_ASKPASS'])\n"
+            "assert subprocess.check_output([helper, 'Password: ']) == b'synthetic-password\\n'\n"
             "print('Synthetic SSH failure', file=sys.stderr)\n"
             "raise SystemExit(255)\n"
         )
-        helper_directory = Path(tunnel.askpass.name)
+        helper_directory = tunnel.askpass.helper.parent
         self.wait_until(lambda: tunnel.process is None)
         self.assertEqual(tunnel.status, "tunnel_failed")
         self.assertEqual(tunnel.detail.strip(), b"Synthetic SSH failure")
+        self.assertIsNone(tunnel.askpass)
         self.assertFalse(helper_directory.exists())
+
+    def test_removes_password_helper_when_tunnel_becomes_active(self):
+        self.server.password = "synthetic-password"
+        with TemporaryDirectory() as root:
+            long_tmp = Path(root) / ("a" * 100)
+            long_tmp.mkdir()
+            with patch("tempfile.tempdir", str(long_tmp)):
+                tunnel = self.start_fixture(
+                    "import os, signal, subprocess\n"
+                    "helper = os.environ['SSH_ASKPASS']\n"
+                    "assert 'TERMIA_TUNNEL_PASSWORD' not in os.environ\n"
+                    "assert subprocess.run([helper, 'Confirm host key'], capture_output=True).returncode == 1\n"
+                    "assert subprocess.check_output([helper, 'Password: ']) == b'synthetic-password\\n'\n"
+                    "print('TERMIA_LOCAL_FORWARD_READY', flush=True)\n"
+                    "signal.pause()\n"
+                )
+            helper_directory = tunnel.askpass.helper.parent
+            self.wait_until(lambda: tunnel.status == "tunnel_active" or tunnel.process is None)
+            self.assertEqual(tunnel.status, "tunnel_active", tunnel.detail)
+            self.assertIsNotNone(tunnel.process)
+            self.assertIsNone(tunnel.askpass)
+            self.assertFalse(helper_directory.exists())
+
+    def test_removes_unused_password_helper_when_startup_is_interrupted(self):
+        self.server.password = "synthetic-password"
+
+        def expire(tunnel):
+            self.service.remove_timer(tunnel, "start_timer")
+            self.service.on_start_timeout(tunnel)
+
+        def shutdown(_tunnel):
+            self.service.shutdown()
+
+        for interrupt, status in (
+            (self.service.stop, "tunnel_stopped"),
+            (expire, "tunnel_timeout"),
+            (shutdown, "tunnel_stopped"),
+        ):
+            with self.subTest(interrupt=interrupt.__name__):
+                tunnel = self.start_fixture("import signal\nsignal.pause()\n")
+                helper_directory = tunnel.askpass.helper.parent
+                interrupt(tunnel)
+                self.assertIsNone(tunnel.askpass)
+                self.assertFalse(helper_directory.exists())
+                self.wait_until(lambda tunnel=tunnel: tunnel.process is None)
+                self.assertEqual(tunnel.status, status)
+                self.service.remove(tunnel)

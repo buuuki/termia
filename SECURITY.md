@@ -40,6 +40,13 @@ unsaved local terminals have no saved password. It does not use the clipboard
 or detect whether sudo or another program is requesting a password. Enable it only on trusted desktops and
 use it only when the terminal is waiting for a password.
 
+## SSH tunnel authentication
+
+Termia delivers a saved tunnel password to OpenSSH’s authentication helper
+through a private local socket. The password stays out of the SSH process's
+environment and arguments. Termia removes temporary authentication resources
+when the tunnel becomes active or startup ends.
+
 ## Terminal selection clipboard
 
 Automatic selection copying is enabled by default for new profiles and existing

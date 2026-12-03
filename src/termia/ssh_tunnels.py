@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 import re
 import signal
 from dataclasses import dataclass
-from os import devnull
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,6 +16,89 @@ from .models import Server
 from .session_commands import build_ssh_command
 
 READY = b"TERMIA_LOCAL_FORWARD_READY"
+
+
+ASKPASS_HELPER = """#!/usr/bin/python3 -I
+import os
+import shutil
+import socket
+import sys
+from pathlib import Path
+
+if len(sys.argv) != 2 or "assword" not in sys.argv[1]:
+    sys.exit(1)
+try:
+    with socket.socket(socket.AF_UNIX) as connection:
+        os.chdir(Path(__file__).parent)
+        connection.connect("password.sock")
+        with connection.makefile("rb") as response:
+            shutil.copyfileobj(response, sys.stdout.buffer)
+except OSError:
+    sys.exit(1)
+"""
+
+
+class TunnelAskpass:
+    """Serve the tunnel password only while OpenSSH is authenticating."""
+
+    def __init__(self, password: str) -> None:
+        self.password: bytes | None = (password + "\n").encode()
+        self.cancellable = Gio.Cancellable()
+        self.service = Gio.SocketService.new()
+        self.connection: Gio.SocketConnection | None = None
+        self.handler: int | None = None
+        self.directory = TemporaryDirectory(prefix="termia-tunnel-", ignore_cleanup_errors=True)
+        self.helper = Path(self.directory.name) / "askpass"
+        try:
+            self.helper.write_text(ASKPASS_HELPER, encoding="utf-8")
+            self.helper.chmod(0o700)
+            # Bind inside the private directory even with a long TMPDIR.
+            directory_fd = os.open(self.directory.name, os.O_DIRECTORY)
+            try:
+                address = Gio.UnixSocketAddress.new(f"/proc/self/fd/{directory_fd}/password.sock")
+                self.service.add_address(address, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT, None)
+            finally:
+                os.close(directory_fd)
+        except (GLib.Error, OSError):
+            self.close()
+            raise
+        self.handler = self.service.connect("incoming", self.send_password)
+
+    def send_password(self, _service, connection, _source) -> bool:
+        password = self.password
+        if password is None or self.connection is not None:
+            connection.close(None)
+            return True
+        self.connection = connection
+        connection.get_output_stream().write_all_async(
+            password, GLib.PRIORITY_DEFAULT, self.cancellable, self.on_password_sent,
+        )
+        return True
+
+    def on_password_sent(self, stream, result) -> None:
+        try:
+            stream.write_all_finish(result)
+        except GLib.Error:
+            return
+        finally:
+            self.close_connection()
+
+    def close_connection(self) -> None:
+        connection = self.connection
+        if connection is not None:
+            self.connection = None
+            connection.get_socket().close()
+
+    def close(self) -> None:
+        self.password = None
+        self.service.stop()
+        if self.handler is not None:
+            self.service.disconnect(self.handler)
+            self.handler = None
+        self.service.close()
+        self.cancellable.cancel()
+        self.close_connection()
+        self.directory.cleanup()
 
 
 class TunnelError(Exception):
@@ -48,7 +131,7 @@ class SshTunnel:
     local_port: int
     destination: str
     process: Gio.Subprocess | None
-    askpass: TemporaryDirectory | None
+    askpass: TunnelAskpass | None
     status: str = "tunnel_connecting"
     detail: bytes = b""
     ready_output: bytes = b""
@@ -57,6 +140,11 @@ class SshTunnel:
     exited: bool = False
     stderr_done: bool = False
     timed_out: bool = False
+
+    def close_askpass(self) -> None:
+        if self.askpass is not None:
+            self.askpass.close()
+            self.askpass = None
 
 
 class SshTunnels:
@@ -77,7 +165,7 @@ class SshTunnels:
         command = build_ssh_command(server, ssh, include_startup_command=False)
         endpoint = command.pop()
         command.extend([
-            "-F", devnull, "-N", "-T",
+            "-F", os.devnull, "-N", "-T",
             "-o", "StrictHostKeyChecking=yes",
             "-o", "ExitOnForwardFailure=yes",
             "-o", "ConnectTimeout=10",
@@ -90,31 +178,21 @@ class SshTunnels:
         launcher = Gio.SubprocessLauncher.new(
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
         )
-        launcher.set_stdin_file_path(devnull)
+        launcher.set_stdin_file_path(os.devnull)
+        launcher.unsetenv("TERMIA_TUNNEL_PASSWORD")
         askpass = None
         try:
             if server.password:
-                askpass = TemporaryDirectory(prefix="termia-tunnel-")
-                helper = Path(askpass.name) / "askpass"
-                helper.write_text(
-                    "#!/bin/sh\n"
-                    'case "$1" in\n'
-                    '    *assword*) printf "%s\\n" "$TERMIA_TUNNEL_PASSWORD" ;;\n'
-                    '    *) exit 1 ;;\n'
-                    'esac\n',
-                    encoding="utf-8",
-                )
-                helper.chmod(0o700)
-                launcher.setenv("SSH_ASKPASS", str(helper), True)
+                askpass = TunnelAskpass(server.password)
+                launcher.setenv("SSH_ASKPASS", str(askpass.helper), True)
                 launcher.setenv("SSH_ASKPASS_REQUIRE", "force", True)
-                launcher.setenv("TERMIA_TUNNEL_PASSWORD", server.password, True)
                 command.extend(["-o", "NumberOfPasswordPrompts=1"])
             else:
                 command.extend(["-o", "BatchMode=yes"])
             process = launcher.spawnv([*command, "--", endpoint])
         except (GLib.Error, OSError) as exc:
             if askpass is not None:
-                askpass.cleanup()
+                askpass.close()
             raise TunnelError("tunnel_launch_failed") from exc
 
         tunnel = SshTunnel(server.name, local_port, destination, process, askpass)
@@ -145,6 +223,7 @@ class SshTunnels:
                 if READY in output:
                     if tunnel.status == "tunnel_connecting":
                         self.remove_timer(tunnel, "start_timer")
+                        tunnel.close_askpass()
                         tunnel.status = "tunnel_active"
                         self.changed()
                     return
@@ -171,6 +250,7 @@ class SshTunnels:
             return
         self.remove_timer(tunnel, "start_timer")
         tunnel.status = "tunnel_stopping"
+        tunnel.close_askpass()
         tunnel.process.send_signal(signal.SIGTERM)
         tunnel.stop_timer = GLib.timeout_add(500, self.force_stop, tunnel)
         self.changed()
@@ -187,9 +267,7 @@ class SshTunnels:
         tunnel.exited = True
         self.remove_timer(tunnel, "start_timer")
         self.remove_timer(tunnel, "stop_timer")
-        if tunnel.askpass is not None:
-            tunnel.askpass.cleanup()
-            tunnel.askpass = None
+        tunnel.close_askpass()
         self.finish_exit(tunnel)
 
     def finish_exit(self, tunnel: SshTunnel) -> None:
