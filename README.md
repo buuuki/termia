@@ -4,13 +4,10 @@ Termia is a GTK 4 terminal workspace and SSH connection manager for Linux.
 It brings local and remote sessions, saved workspaces, and file transfers
 together in embedded VTE terminals.
 
-**This README describes `0.6.4-beta`, a maintenance prerelease.**
-It includes theme, sidebar, terminal status-bar/split, Notes, paste-preview,
-snippet and launcher corrections. Application tests and package installation,
-upgrade and Wayland checks have passed in the existing Ubuntu 24/26 laboratories.
-Results, limitations and publication status are recorded in
-[#532](https://github.com/buuuki/termia/issues/532). Download links and tag-based
-update commands below become available when this release is published.
+**This README describes `0.6.5-beta`.**
+It includes local SSH tunnels, live split-pane controls and separate
+Diagnostics, Statistics, SCP and SFTP add-ons. Follow its validation and
+publication in [#582](https://github.com/buuuki/termia/issues/582).
 
 ![Termia showing multiple embedded SSH terminal sessions](img/termia-screenshot.png)
 
@@ -33,6 +30,12 @@ update commands below become available when this release is published.
   The shortcut does not detect password prompts. Storage follows Security
   preferences; see [storage compatibility](docs/STORAGE_MIGRATIONS.md) before upgrading.
 - Saved workspaces and optional restoration of the previous session.
+- Swap split panes by dragging the pane name to another pane in the same tab.
+  Directional swap shortcuts can be assigned in keyboard preferences.
+- Merge terminal tabs by dragging the source tab and pausing over the
+  destination tab. Move into the terminal and drop on the highlighted edge.
+  Running sessions and nested splits move together. Drop on the tab strip
+  to reorder tabs.
 - Per-pane status bars show the connection name and a colored session-state
   indicator; process and error details are available in the tooltip.
   Local terminals show Starting, Running or Finished and use End terminal /
@@ -107,7 +110,18 @@ Retron also styles secondary window frames and shared Notes, snippets, SFTP, pre
 and update-log containers. Notes editor colors remain independent; native desktop portal
 dialogs may retain the system theme.
 
-The titlebar **Tools** grid also opens **Termia diagnostics**, an independent
+Diagnostics, Statistics, SCP and SFTP are
+separately distributed add-ons. Open **Add-ons** and choose **Download and
+install** for an official package. Termia verifies its checksum and registers
+the add-on immediately. Enable it and click **Save** to use it without
+restarting. Reinstalling an existing add-on stages its replacement until restart.
+
+The window remains usable alongside terminals and can be resized. Plugins run
+with Termia's permissions. Only install trusted plugins. The pinned checksums
+verify the official packages selected for this build.
+
+With the plugin installed and enabled, the titlebar **Tools** grid opens
+**Termia diagnostics**, an independent
 window shared by the windows of the same application process. It separates CPU,
 resident memory, threads and file descriptors of Termia and its local children,
 and lists sessions, VTE terminals and SSH clients. Monitoring runs only while
@@ -121,15 +135,40 @@ identities and children observed while monitoring, not all historical processes.
 Unavailable values show a dash. No commands, environment variables or credentials
 are collected and the tool does not terminate processes.
 
+With SCP enabled, **Send files to server** appears in server and SSH terminal
+menus. Disabling it cancels pending selections and uploads. Statistics preserves
+its saved preference and history when disabled or removed.
+
+### SSH tunnels
+
+Open **Tools → SSH Tunnels**, or right-click a saved SSH connection and choose
+**Create SSH tunnel…** to preselect it. Search by connection name, user, or
+host. Enter a free local port and the destination host and port, then select
+**Start tunnel**. If a web service is listening on port 80 on the SSH server
+itself, enter destination `127.0.0.1:80` in the two destination fields and
+local port `8080`. Once active, open `http://127.0.0.1:8080` on your computer.
+
+The local listener is reachable only from your computer. The SSH server opens
+the connection to the destination and must allow TCP forwarding. Termia uses
+the saved connection details and OpenSSH's default known-hosts files and
+requires the server key to be trusted already. It supports saved passwords
+and explicit, default, or agent-provided keys. OpenSSH configuration files,
+including options such as `ProxyJump`, and interactive authentication prompts
+are outside this tool's scope.
+
+Closing the tunnel window or a terminal tab leaves the tunnel running. Select
+**Stop tunnel** or quit Termia to close it. Tunnels are cleared on exit.
+
 ## Release status
 
-**[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** retains
-beta maturity with theme, sidebar, terminal, Notes and launcher corrections.
-See [CHANGELOG.md](CHANGELOG.md) for changes since 0.6.3-beta.
-The GTK/Wayland crash (#499) and broader Notes movement investigation (#489)
-remain open.
+The package and tag commands below apply once `0.6.5-beta` is published.
+See [CHANGELOG.md](CHANGELOG.md) for changes since
+[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
+The GTK/Wayland crash (#499) remains under observation.
 
-Before upgrading, close Termia and back up your profile.
+Before upgrading, close Termia and back up your profile. Install the separate
+add-ons you need and verify their saved activation choices before resuming work.
+Keep the pre-upgrade backup available if you return to the previous beta.
 Before returning from `0.6.4-beta` to `0.6.3-beta`, restore the pre-upgrade
 `settings.json`: the older client rejects the new status-bar reveal-button
 preference and may reset terminal preferences to defaults. Sidebar width
@@ -141,10 +180,10 @@ See [storage compatibility](docs/STORAGE_MIGRATIONS.md#schema-inventory).
 ## Install on Ubuntu 24.04 or newer
 
 Debian package:
-[termia_0.6.4.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.4-beta/termia_0.6.4.beta-1_all.deb).
+[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.4.beta-1_all.deb
+sudo apt install ./termia_0.6.5.beta-1_all.deb
 ```
 
 APT installs the required dependencies, desktop launcher, and icon.
@@ -189,14 +228,18 @@ For a clean source checkout, after the release tag is published:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.4-beta
-git merge --ff-only v0.6.4-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
+git merge --ff-only v0.6.5-beta
 ./scripts/termia-setup.sh install
 ```
 
 Stop if the first command lists local changes or the merge cannot fast-forward.
 Complete setup before restarting; see
 [storage compatibility](docs/STORAGE_MIGRATIONS.md) before downgrading.
+
+About opens with the application version. In a development checkout, it then
+shows the development version, branch (when available) and short commit once Git
+responds. Published installations show the release version.
 
 From 0.6.1-beta, **About → Check for updates** detects newer beta/RC maintenance
 within the same MAJOR.MINOR series, including later stable releases.
@@ -212,8 +255,10 @@ then restart Termia; it does not update Debian-only rebuilds of the same app ver
 ## Help and isolated testing
 
 Open **Help** from the main menu for workflows and your configured shortcuts.
-The optional Statistics and SFTP add-ons are managed from **Add-ons**; changes
-take effect after restarting and disabling them preserves their saved data.
+Manage Statistics and SFTP in **Add-ons**. Activation changes apply on **Save**.
+Install the SFTP explorer through **Add-ons** as described above. The explorer follows
+your previous SFTP preference until you save a plugin choice. Disabling SFTP
+closes its explorers and cancels their transfers.
 
 To try a checkout with an empty profile, or a separate copy of selected data:
 
@@ -262,7 +307,7 @@ dpkg-buildpackage -us -uc -b
 ```
 
 The package is created in the parent directory as
-`termia_0.6.4~beta-1_all.deb`. A local build is separate from the official
+`termia_0.6.5~beta-1_all.deb`. A local build is separate from the official
 release asset and does not necessarily have the same checksum.
 
 ## Documentation

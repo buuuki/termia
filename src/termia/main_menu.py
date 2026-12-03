@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from threading import Thread
 
 import gi
 
@@ -11,26 +12,13 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import __version__
+from .about_version import about_version
 from .constants import ABOUT_IMAGE, ISSUES_URL
 from .dialog_actions import add_dialog_action_button as add_shared_dialog_action_button
 from .dialog_window import DialogWindow
 from .keybindings import KEYBINDING_ACTIONS, keybinding_label
 from .main_menu_actions import MainMenuActions
-
-
-def _clear_initial_menu_selection(widget: Gtk.Widget) -> bool:
-    """Clear the initial native menu highlight once, preserving later navigation."""
-    if widget.get_css_name() == "modelbutton":
-        widget.unset_state_flags(Gtk.StateFlags.SELECTED)
-        return GLib.SOURCE_REMOVE
-    child = widget.get_first_child()
-    while child is not None:
-        if child.get_css_name() == "modelbutton":
-            child.unset_state_flags(Gtk.StateFlags.SELECTED)
-            return GLib.SOURCE_REMOVE
-        _clear_initial_menu_selection(child)
-        child = child.get_next_sibling()
-    return GLib.SOURCE_REMOVE
+from .menu_selection import clear_initial_menu_selection
 
 
 def _configure_submenu_dismissal(popover: Gtk.PopoverMenu) -> None:
@@ -59,7 +47,7 @@ def _configure_submenu_dismissal(popover: Gtk.PopoverMenu) -> None:
 
         def clear_highlight() -> bool:
             if panel.get_visible():
-                _clear_initial_menu_selection(panel)
+                clear_initial_menu_selection(panel)
             return GLib.SOURCE_REMOVE
 
         def mapped(_panel) -> None:
@@ -215,7 +203,7 @@ class MainMenuMixin:
         popover.insert_action_group("main-menu", action_group)
         popover.set_menu_model(model)
         _configure_submenu_dismissal(popover)
-        popover.connect("show", lambda source: GLib.idle_add(_clear_initial_menu_selection, source))
+        popover.connect("show", lambda source: GLib.idle_add(clear_initial_menu_selection, source))
         popover.connect("closed", lambda *_args: self.reset_main_menu(popover))
         return popover
 
@@ -310,7 +298,8 @@ class MainMenuMixin:
         dialog.set_version(__version__)
         dialog.set_copyright("Copyright © 2026 Jordi Pons")
         dialog.set_license_type(Gtk.License.GPL_3_0)
-        dialog.set_comments(self.t("about_content"))
+        comments = self.t("about_content")
+        dialog.set_comments(comments)
         dialog.set_website(ISSUES_URL)
         dialog.set_website_label(self.t("report_issue"))
         if ABOUT_IMAGE.exists():
@@ -318,3 +307,27 @@ class MainMenuMixin:
         from .update_view import attach_updates
         attach_updates(dialog, self.t)
         dialog.present()
+
+        dialog_ref = dialog.weak_ref()
+        branch_label = self.t("about_branch")
+        commit_label = self.t("about_commit")
+
+        def show_checkout(version: str, branch: str, revision: str) -> bool:
+            window = dialog_ref()
+            if window is None or not window.get_mapped():
+                return GLib.SOURCE_REMOVE
+            details = []
+            if branch:
+                details.append(branch_label.format(branch=branch))
+            if revision:
+                details.append(commit_label.format(commit=revision))
+            window.set_version(version)
+            window.set_comments("\n\n".join((comments, "\n".join(details))))
+            return GLib.SOURCE_REMOVE
+
+        def lookup_checkout() -> None:
+            result = about_version()
+            if result != (__version__, "", ""):
+                GLib.idle_add(show_checkout, *result)
+
+        Thread(target=lookup_checkout, name="termia-about-version", daemon=True).start()

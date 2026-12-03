@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from weakref import ReferenceType
 
 import gi
 
@@ -70,6 +71,7 @@ class TerminalPane:
     retired: bool = False
     timer_generation: int = 0
     status_detail: str = ""
+    session_ref: ReferenceType[TerminalSession] | None = field(default=None, repr=False, compare=False)
 
     def release_exit_handler(self) -> None:
         if self.exit_handler_id is not None:

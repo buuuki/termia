@@ -51,6 +51,7 @@ class AppShutdownTests(unittest.TestCase):
             terminal_processes=0,
             transfers_pending=0,
             transfers_failed=1,
+            tunnels_pending=False,
         )
         log_event.assert_any_call("application.shutdown_finished", cleanup="failed")
 
@@ -70,8 +71,22 @@ class AppShutdownTests(unittest.TestCase):
             terminal_processes=1,
             transfers_pending=1,
             transfers_failed=0,
+            tunnels_pending=False,
         )
         log_event.assert_any_call("application.shutdown_finished", cleanup="timed_out")
+
+    def test_shutdown_waits_for_active_tunnels(self) -> None:
+        host, _transfer, application = self.make_host(["stopped", "stopped"])
+        tunnels = Mock()
+        tunnels.service.shutdown_cleanup_state.side_effect = ["pending", "stopped"]
+        host.ssh_tunnels = tunnels
+
+        with patch("termia.app.monotonic", return_value=10.0):
+            self.assertTrue(TermiaWindow.finish_main_window_shutdown(host))
+            application.quit.assert_not_called()
+            self.assertFalse(TermiaWindow.finish_main_window_shutdown(host))
+
+        application.quit.assert_called_once_with()
 
     def test_shutdown_without_optional_transfers_finishes_cleanly(self) -> None:
         application = Mock()

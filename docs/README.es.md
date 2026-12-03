@@ -4,15 +4,10 @@ Termia es un gestor de conexiones SSH y espacios de trabajo de terminal para Lin
 Reúne sesiones locales y remotas, espacios de trabajo guardados y transferencias
 de archivos en terminales VTE integrados con GTK 4.
 
-**Este README describe `0.6.4-beta`, una versión preliminar de mantenimiento.**
-Incluye correcciones de temas, paneles laterales, barras de estado y divisiones
-del terminal, Notas, vista previa de pegado, snippets y lanzadores. Han pasado
-las pruebas de la aplicación y las comprobaciones de instalación, actualización
-y Wayland del paquete en los laboratorios existentes de Ubuntu 24/26.
-Los resultados, las limitaciones y el estado de publicación están en
-[#532](https://github.com/buuuki/termia/issues/532). Los enlaces de descarga y
-las órdenes de actualización mediante el tag estarán disponibles cuando se
-publique esta versión.
+**Este README describe `0.6.5-beta`.**
+Incluye túneles SSH locales, controles de paneles divididos con sesiones activas
+y complementos separados de Diagnósticos, Estadísticas, SCP y SFTP. Sigue
+la validación y la publicación en [#582](https://github.com/buuuki/termia/issues/582).
 
 ![Termia con varias sesiones SSH integradas](../img/termia-screenshot.png)
 
@@ -35,6 +30,11 @@ publique esta versión.
   El atajo no detecta solicitudes de contraseña. La protección depende de
   Seguridad; consulta la [compatibilidad](STORAGE_MIGRATIONS.md) antes de actualizar.
 - Espacios de trabajo guardados y restauración opcional de la sesión anterior.
+- Intercambia paneles arrastrando el nombre de un panel sobre otro de la misma
+  pestaña. Puedes asignar atajos de intercambio en las preferencias de teclado.
+- Para fusionar pestañas, arrastra la de origen y mantén el puntero sobre la
+  de destino. Baja al terminal y suelta en el borde resaltado. Las sesiones
+  activas y sus paneles se trasladan juntos. Suelta en la barra para reordenar.
 - Cada barra de estado muestra el nombre de la conexión y un indicador de
   estado con color; al pasar el ratón se ven los detalles del proceso o error.
   Los terminales locales muestran Iniciando, En ejecución o Finalizado y usan
@@ -116,7 +116,19 @@ compartidos de Notas, snippets, SFTP, preferencias y registros del actualizador.
 colores del editor de Notas son independientes; los diálogos del portal del escritorio
 pueden conservar el tema del sistema.
 
-**Herramientas** también abre **Diagnóstico de Termia**, una ventana independiente
+Diagnósticos, Estadísticas, SCP y SFTP se
+distribuyen por separado. Abre **Complementos** y pulsa **Descargar e instalar**
+para el complemento oficial que quieras. Termia verifica su suma y lo registra
+en la sesión. Actívalo y pulsa **Guardar** para usarlo sin reiniciar. La
+reinstalación de un complemento existente se aplica al reiniciar.
+
+La ventana puede redimensionarse y permanece disponible mientras usas los
+terminales. Los plugins se ejecutan con los permisos de Termia. Instala solo
+plugins de confianza. Las sumas fijadas en Termia verifican los paquetes
+oficiales seleccionados para esta versión.
+
+Con el plugin instalado y activado, **Herramientas** abre
+**Diagnóstico de Termia**, una ventana independiente
 compartida por las ventanas del mismo proceso. Separa CPU, memoria residente,
 hilos y descriptores de Termia y sus hijos locales, y muestra sesiones, terminales
 VTE y clientes SSH. Solo supervisa mientras está abierta, aproximadamente cada cinco
@@ -130,16 +142,42 @@ observados durante la supervisión; no cubre todos los procesos históricos.
 Las medidas no disponibles aparecen como un guion. No recoge órdenes, variables
 de entorno ni credenciales, y no termina procesos.
 
+Con SCP activado, **Enviar ficheros al servidor** aparece en los menús del
+servidor y del terminal SSH. Desactivarlo cancela selecciones y envíos pendientes.
+Estadísticas conserva su preferencia e historial al desactivarlo o eliminarlo.
+
+### Túneles SSH
+
+Abre **Herramientas → Túneles SSH** o haz clic derecho en una conexión SSH
+guardada y elige **Crear túnel SSH…** para preseleccionarla. Busca por nombre
+de conexión, usuario o servidor. Indica un puerto local libre y el servidor y
+puerto de destino, y pulsa **Iniciar túnel**. Si un servicio web escucha en el
+puerto 80 del propio servidor SSH, usa `127.0.0.1` y `80` como destino y
+`8080` como puerto local. Cuando esté activo, abre `http://127.0.0.1:8080`
+en tu equipo.
+
+El puerto local solo es accesible desde tu equipo. El servidor SSH abre
+la conexión con el destino y debe permitir el reenvío TCP. Termia usa los
+datos guardados y los archivos de hosts conocidos predeterminados de OpenSSH.
+La clave del servidor debe ser de confianza de antemano. Se admiten
+contraseñas guardadas y claves explícitas, predeterminadas o del agente.
+Los archivos de configuración de OpenSSH, incluidas opciones como `ProxyJump`,
+y los avisos interactivos de autenticación quedan fuera del alcance.
+
+Cerrar la ventana de túneles o una pestaña de terminal deja el túnel activo.
+Para cerrarlo, pulsa **Detener túnel** o sal de Termia. Los túneles se borran
+al salir.
+
 ## Estado de la versión
 
-**[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** sigue
-en beta e incluye correcciones de temas, paneles laterales, terminales, Notas
-y lanzadores. Consulta [CHANGELOG.md](../CHANGELOG.md)
-para ver los cambios desde 0.6.3-beta.
-El cierre inesperado de GTK/Wayland (#499) y la investigación general sobre
-el movimiento de Notas (#489) siguen abiertos.
+El paquete y las órdenes del tag de abajo se podrán usar una vez publicada
+`0.6.5-beta`. Consulta en [CHANGELOG.md](../CHANGELOG.md) los cambios desde
+[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
+El cierre inesperado de GTK/Wayland (#499) sigue en observación.
 
 Antes de actualizar, cierra Termia y copia tu perfil como respaldo.
+Instala por separado los complementos que necesites y comprueba su activación
+antes de reanudar el trabajo. Conserva la copia por si vuelves a la beta anterior.
 Antes de volver de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
 previo: la versión anterior rechaza la nueva preferencia del botón para revelar
 la barra de estado y puede restablecer las preferencias del terminal a sus
@@ -152,10 +190,10 @@ los datos más recientes. Consulta la
 ## Instalar en Ubuntu 24.04 o posterior
 
 Paquete Debian:
-[termia_0.6.4.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.4-beta/termia_0.6.4.beta-1_all.deb).
+[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.4.beta-1_all.deb
+sudo apt install ./termia_0.6.5.beta-1_all.deb
 ```
 
 APT instala las dependencias necesarias, el lanzador y el icono.
@@ -201,14 +239,18 @@ Para un checkout limpio, una vez publicada la etiqueta:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.4-beta
-git merge --ff-only v0.6.4-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
+git merge --ff-only v0.6.5-beta
 ./scripts/termia-setup.sh install
 ```
 
 Detente si el primer comando muestra cambios locales o el merge no puede avanzar
 mediante fast-forward. Completa el setup antes de reiniciar y consulta la
 [compatibilidad de datos](STORAGE_MIGRATIONS.md) antes de volver a una versión anterior.
+
+Acerca de se abre con la versión de la aplicación. En una copia de desarrollo,
+muestra la versión de desarrollo, la rama (si existe) y el commit corto cuando
+Git responde. Las instalaciones publicadas muestran la versión oficial.
 
 Desde 0.6.1-beta, **Acerca de → Buscar actualizaciones** detecta versiones de
 mantenimiento beta/RC posteriores de la misma serie MAJOR.MINOR, incluidas
@@ -225,8 +267,10 @@ Debian de la misma versión de la aplicación.
 ## Ayuda y pruebas aisladas
 
 Abre **Ayuda** desde el menú principal para consultar los flujos de uso y tus atajos.
-Los complementos opcionales de Estadísticas y SFTP se gestionan desde
-**Complementos**; los cambios requieren reiniciar y desactivarlos conserva sus datos.
+Gestiona Estadísticas y SFTP en **Complementos**. Los cambios de activación se
+aplican al pulsar **Guardar**. Instala el explorador desde la misma ventana. SFTP
+respeta tu preferencia anterior hasta que guardes una elección para el plugin.
+Desactivarlo cierra sus exploradores y cancela sus transferencias.
 
 Para probar un checkout con un perfil vacío o una copia separada de algunos datos:
 
@@ -274,7 +318,7 @@ sudo apt build-dep .
 dpkg-buildpackage -us -uc -b
 ```
 
-El paquete se crea en el directorio padre como `termia_0.6.4~beta-1_all.deb`.
+El paquete se crea en el directorio padre como `termia_0.6.5~beta-1_all.deb`.
 Una compilación local es independiente del archivo oficial de la release
 y no tiene necesariamente la misma suma de comprobación.
 

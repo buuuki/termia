@@ -399,8 +399,8 @@ msgstr "Abre Notas desde el menú principal para gestionar notas personales o as
 msgid "Save reusable command snippets, organize them in categories and restrict their scope where needed. Review commands and variables before execution. Snippet shortcuts can be assigned in preferences; they apply to eligible active terminal panes."
 msgstr "Guarda fragmentos de comandos reutilizables, organízalos en categorías y restringe su ámbito cuando sea necesario. Revisa los comandos y las variables antes de ejecutarlos. Puedes asignar atajos a los fragmentos en las preferencias; se aplican a los paneles de terminal activos que correspondan a su ámbito."
 
-msgid "Enable or disable Statistics and the SFTP browser in Add-ons, then restart Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled."
-msgstr "Activa o desactiva Estadísticas y el explorador SFTP en Complementos y reinicia Termia. Desactivar un complemento no elimina sus datos. Estadísticas registra cantidades y duraciones de conexiones, no comandos de terminal. SFTP permite explorar y transferir archivos cuando está activado."
+msgid "Install, enable or disable add-ons in Add-ons. Save applies activation changes. Reinstalling an add-on requires restarting Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled."
+msgstr "Instala, activa o desactiva complementos desde Complementos. Guardar aplica los cambios de activación. Reinstalar un complemento requiere reiniciar Termia. Desactivar un complemento no elimina sus datos. Estadísticas registra cantidades y duraciones de conexiones, no comandos de terminal. SFTP permite explorar y transferir archivos cuando está activado."
 
 msgid "Use Security preferences to configure local storage protection. Obfuscation is not encryption. Encrypted storage requires a master password, which cannot be recovered if lost. Connection exports may contain credentials: keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
 msgstr "Las preferencias de seguridad permiten proteger el almacenamiento local. La ofuscación no es cifrado. El almacenamiento cifrado requiere una contraseña maestra que no se puede recuperar si se pierde. Las exportaciones de conexiones pueden contener credenciales: mantenlas privadas. Las notas se pueden exportar con una contraseña independiente. Al importar notas se sustituyen las existentes tras validarlas y crear una copia de seguridad."
@@ -1831,6 +1831,14 @@ msgid "Termia Help"
 msgstr "Ayuda de Termia"
 
 
+#: src/termia/i18n.py:about_branch
+msgid "Branch: {branch}"
+msgstr "Rama: {branch}"
+
+#: src/termia/i18n.py:about_commit
+msgid "Commit: {commit}"
+msgstr "Commit: {commit}"
+
 #: src/termia/i18n.py:about_content
 msgid "SSH connection manager with embedded terminals"
 msgstr "Gestor de conexiones SSH con terminales embebidas"
@@ -2821,3 +2829,95 @@ msgstr "En ejecución"
 #: src/termia/i18n.py:local_terminal_finished
 msgid "Finished"
 msgstr "Finalizado"
+
+msgid "Swap with split pane to the left"
+msgstr "Intercambiar con el panel de la izquierda"
+
+msgid "Swap with split pane to the right"
+msgstr "Intercambiar con el panel de la derecha"
+
+msgid "Swap with split pane above"
+msgstr "Intercambiar con el panel de arriba"
+
+msgid "Swap with split pane below"
+msgstr "Intercambiar con el panel de abajo"
+
+#: src/termia/i18n.py:ssh_tunnels
+msgid "SSH Tunnels"
+msgstr "Túneles SSH"
+
+#: src/termia/i18n.py:tunnel_create
+msgid "Create SSH tunnel…"
+msgstr "Crear túnel SSH…"
+
+#: src/termia/i18n.py:tunnel_local_port
+msgid "Local port"
+msgstr "Puerto local"
+
+#: src/termia/i18n.py:tunnel_destination_host
+msgid "Destination host"
+msgstr "Host de destino"
+
+#: src/termia/i18n.py:tunnel_destination_port
+msgid "Destination port"
+msgstr "Puerto de destino"
+
+#: src/termia/i18n.py:tunnel_destination_hint
+msgid "Use 127.0.0.1 if the service runs on the SSH server itself."
+msgstr "Usa 127.0.0.1 si el servicio se ejecuta en el propio servidor SSH."
+
+#: src/termia/i18n.py:tunnel_empty
+msgid "No SSH tunnels yet."
+msgstr "Todavía no hay túneles SSH."
+
+#: src/termia/i18n.py:tunnel_start
+msgid "Start tunnel"
+msgstr "Iniciar túnel"
+
+#: src/termia/i18n.py:tunnel_stop
+msgid "Stop tunnel"
+msgstr "Detener túnel"
+
+#: src/termia/i18n.py:tunnel_remove
+msgid "Remove from list"
+msgstr "Quitar de la lista"
+
+#: src/termia/i18n.py:tunnel_connecting
+msgid "Connecting…"
+msgstr "Conectando…"
+
+#: src/termia/i18n.py:tunnel_active
+msgid "Tunnel active"
+msgstr "Túnel activo"
+
+#: src/termia/i18n.py:tunnel_stopping
+msgid "Stopping tunnel…"
+msgstr "Deteniendo túnel…"
+
+#: src/termia/i18n.py:tunnel_stopped
+msgid "Tunnel stopped"
+msgstr "Túnel detenido"
+
+#: src/termia/i18n.py:tunnel_failed
+msgid "The SSH tunnel closed unexpectedly."
+msgstr "El túnel SSH se cerró inesperadamente."
+
+#: src/termia/i18n.py:tunnel_timeout
+msgid "Timed out waiting for the SSH tunnel."
+msgstr "Se agotó el tiempo de espera del túnel SSH."
+
+#: src/termia/i18n.py:tunnel_invalid_host
+msgid "Enter a valid destination hostname or IP address."
+msgstr "Introduce un nombre de host o una dirección IP de destino válidos."
+
+#: src/termia/i18n.py:tunnel_invalid_port
+msgid "Enter ports between 1 and 65535."
+msgstr "Introduce puertos entre 1 y 65535."
+
+#: src/termia/i18n.py:tunnel_port_in_use
+msgid "A tunnel is already using that local port."
+msgstr "Ya hay un túnel que usa ese puerto local."
+
+#: src/termia/i18n.py:tunnel_launch_failed
+msgid "Could not start OpenSSH for the tunnel."
+msgstr "No se pudo iniciar OpenSSH para el túnel."

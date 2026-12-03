@@ -146,7 +146,7 @@ class PrivateTabDragTests(unittest.TestCase):
         self.host.tab_drag = object()
         self.host.reorder_dragged_tab_at_bar_x = MagicMock()
         self.host.session_tab_bar = object()
-        adjustment = SimpleNamespace(get_page_size=lambda: 400)
+        adjustment = SimpleNamespace(get_page_size=lambda: 400, get_value=lambda: 0)
         self.host.session_tab_scroller = SimpleNamespace(
             compute_point=lambda *_args: (True, Graphene.Point().init(100, 0)),
             get_hadjustment=lambda: adjustment)
@@ -243,13 +243,14 @@ class PrivateTabDragTests(unittest.TestCase):
                 self.drop.finish.assert_called_once_with(Gdk.DragAction(0))
                 stream.read_bytes_async.assert_not_called()
 
-    def test_motion_reorders_only_the_current_local_drag(self):
+    def test_motion_previews_destination_without_reordering(self):
+        self.host.schedule_tab_drag_hover = MagicMock()
         self.assertEqual(self.host.on_tab_bar_drop_motion(None, self.drop, 100, 0), Gdk.DragAction.MOVE)
-        self.host.reorder_dragged_tab_at_bar_x.assert_called_once_with(100)
+        self.host.schedule_tab_drag_hover.assert_called_once_with(100, 0)
         self.host.invalidate_tab_overflow_menu.assert_not_called()
         self.drop.get_drag.return_value = object()
         self.assertEqual(self.host.on_tab_bar_drop_motion(None, self.drop, 100, 0), Gdk.DragAction(0))
-        self.assertEqual(self.host.reorder_dragged_tab_at_bar_x.call_count, 1)
+        self.host.reorder_dragged_tab_at_bar_x.assert_not_called()
 
     def test_drag_end_invalidates_only_when_visual_order_changed(self):
         first = self.session

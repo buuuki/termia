@@ -47,7 +47,7 @@ the mixins:
 
 - Persistence and feedback: `store`, `toast_label`.
 - Session state: `session_registry` and an injected `session_observer` for
-  optional lifecycle consumers. The Statistics observer owns its run counter
+  optional lifecycle consumers. The external Statistics collector owns its run counter
   and pending save timer.
 - Explicit actions: `main_menu_actions`, `terminal_menu_actions`, and
   `tab_lifecycle_actions`.
@@ -77,9 +77,8 @@ Some mixins add transient state after construction:
   `sidebar_width`.
 - `TabsMixin`: `tab_drag_session_id`.
 - `TerminalSessionsMixin`: notifies the injected `session_observer` about
-  connection starts and finished panes. `StatisticsCollector` owns
-  `run_connections` and its deferred-save source `_save_source`; the no-op
-  observer retains the disabled behavior. These are not terminal-mixin fields.
+  connection starts and finished panes. Core publishes elapsed durations and flush
+  events. The external Statistics plugin owns its run counter and save timer.
 
 ## Mixin dependency inventory
 
@@ -160,6 +159,10 @@ keybinding dialogs have comparatively small contracts.
 - Owns reusable native menus for servers, groups, local profiles and saved
   workspaces. Each dispatch revalidates the captured object ID and permissions;
   menu construction no longer supplies generic custom rows to other mixins.
+- The saved-server menu opens the SSH tunnel manager with the selected
+  connection ID. The manager reads saved connections through a callback and
+  its service owns the independent SSH processes. Application shutdown stops
+  them alongside the other managed processes.
 
 ### `ConnectionHistoryDialog`
 
@@ -172,7 +175,7 @@ keybinding dialogs have comparatively small contracts.
 
 ### `StatisticsDialog`
 
-- Composed explicitly with a GTK parent, `StatisticsPresenter`, and
+- The external plugin composes the dialog with a window factory, `StatisticsPresenter`, and
   translation callback; it does not receive `TermiaWindow`.
 - Cross-mixin dependencies: none.
 - `StatisticsPresenter` owns card metrics, duration formatting, current-run
@@ -245,7 +248,7 @@ keybinding dialogs have comparatively small contracts.
   explicitly composed `TabLifecycleActions` contract.
 - Optional-tool boundary: connection start, pane finish, immediate flush, and
   shutdown are delivered to `session_observer`; the disabled implementation is
-  a no-op. SFTP launch is delegated to the bundled SFTP tool through optional
+  a no-op. SFTP launch is delegated to the host SFTP launcher through optional
   menu actions rather than implemented in this mixin.
 - Architectural note: process launching, terminal views, split panes, and file
   transfer are already delegated to focused modules, but lifecycle
@@ -340,9 +343,9 @@ commands can run in Termia terminals.
 - `sftp_backend.py` implements that protocol using Paramiko. It owns the SSH
   transport, known-host verification, bounded I/O, and explicit file operations.
   It never executes shell commands, mounts paths or receives GTK widgets.
-- `sftp_view.py` owns the independent window, prompts and selection state;
-  tests can inject a backend. New backends must implement the service contract
-  and translate authentication errors to its typed events.
+- The external SFTP plugin owns the window, prompts and selection state.
+  `sftp_connection.py` supplies named operations and lifecycle status while
+  retaining the endpoint, backend and worker service in Termia.
 - `ManagedTransfer` provides the common lifecycle contract with existing SCP.
   Session-owned explorers are closed through the existing tab/application
   transfer cleanup. Sidebar-owned explorers have no terminal session owner.
@@ -364,10 +367,12 @@ The principal dependency hotspots are:
 
 The launcher is composed in `app.py` using a per-window `ToolRegistry` of
 callbacks, reusing the existing Retron editor runtime. `TermiaApp` owns the
-shared `DiagnosticsTool` and supplies immutable counts and process identities
-across its terminal windows through `diagnostic_context()`. Diagnostics receives
-no main window, connection store or live session. Its worker never calls GTK.
-Window destruction stops monitoring; application shutdown also closes the tool.
+external `PluginRuntime`; the Diagnostics plugin owns its shared controller.
+The host supplies counts and captured process identities across its terminal
+windows through a dictionary snapshot of `diagnostic_context()`, plus focused
+window-attachment and styling callbacks. Diagnostics receives no main window,
+connection store or live session. Its worker never calls GTK. Window destruction
+stops monitoring; disabling the plugin or application shutdown also closes it.
 
 1. Define a small host interface for translation, feedback, writability, and
    dialog parenting.

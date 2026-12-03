@@ -7,41 +7,25 @@ issues even when they were not listed here in advance. For example, the native
 SFTP explorer was defined in [issue #269](https://github.com/buuuki/termia/issues/269)
 and delivered in `0.6.0-beta.2`; its release details are in `CHANGELOG.md`.
 
-## Previous release: 0.6.3-beta
+## Published baseline for 0.6.5-beta
 
-Source version: `0.6.3-beta`; Debian package: `0.6.3~beta-1`. This delivery
-collects the integrated changes since `0.6.2-beta`: terminal reopening and
-split lifecycle fixes, editable multiline paste, Notes/sidebar interactions,
-release asset validation and diagnostics. See [CHANGELOG.md](CHANGELOG.md).
-The [prerelease](https://github.com/buuuki/termia/releases/tag/v0.6.3-beta) is
-published. Its annotated tag, fresh public downloads and checksums are verified.
-Preparation, prior Ubuntu 24/26 package acceptance and validation limitations are
-recorded in [#508](https://github.com/buuuki/termia/issues/508). The GTK/Wayland
-crash (#499) and broader Notes movement investigation (#489) remain open.
+`0.6.4-beta` is the upgrade baseline. It collects theme, sidebar, terminal
+status-bar/split, Notes, paste-preview, snippet and launcher corrections.
+The annotated tag and public package were verified during publication.
+See the [release](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)
+and [validation record](https://github.com/buuuki/termia/issues/532).
+The GTK/Wayland crash (#499) remains under observation.
 
-Termia remains in beta. Maintenance may increment PATCH while retaining beta
-status; new feature deliveries normally increment MINOR. The integrated
-`0.6.3-beta` scope is a release-specific exception. New beta deliveries use
-`-beta` without a serial; new development branches use `X.Y.Z-dev` without
-a `release/` prefix or a maturity suffix. Numbered RCs remain optional.
-See `docs/VERSIONING.md` for the maintenance and transition gates.
+## 0.6.5-beta delivery
 
-## Development after publication
+`0.6.5-dev` includes local SSH tunnels, live split-pane controls, About
+improvements and external distribution of Diagnostics, Statistics, SCP and
+SFTP. See [CHANGELOG.md](CHANGELOG.md) for all changes. The integrated
+`0.6.5-beta` delivery is tracked in [#582](https://github.com/buuuki/termia/issues/582).
+Complete source validation before packaging. The delivery retains beta maturity.
 
-The active maintenance branch is `0.6.4-dev`, created from `main` after
-`v0.6.3-beta` was published. The `0.6.4-beta` maintenance candidate is being
-prepared in [#532](https://github.com/buuuki/termia/issues/532), with source
-version `0.6.4-beta` and Debian version `0.6.4~beta-1`. It collects theme,
-sidebar, terminal status-bar/split, Notes, paste-preview, snippet and launcher
-corrections. Application tests and package installation, upgrade and Wayland
-checks have passed in the existing Ubuntu 24/26 laboratories. Validation limits
-and remaining release checks are recorded in #532. Publication and final release
-asset verification must complete before the delivery is available. The README
-download instructions target `0.6.4-beta` and become usable on publication.
-
-After `v0.6.4-beta` is published, create `0.6.5-dev` from the updated `main`
-for further maintenance. Future features and stable promotion require separate
-scope and readiness approval.
+After `v0.6.5-beta` is published, create `0.6.6-dev` from the updated `main`.
+Future feature scope and stable promotion require separate approval.
 
 Retain previous development branches as historical branches unless
 cleanup is approved. Creating a development branch does not change versions.

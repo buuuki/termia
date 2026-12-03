@@ -61,11 +61,6 @@ class DialogWindow(Gtk.Window):
     def set_default_response(self, response: int) -> None:
         self.set_default_widget(self.get_widget_for_response(response))
 
-    def set_response_sensitive(self, response: int, sensitive: bool) -> None:
-        button = self.get_widget_for_response(response)
-        if button is not None:
-            button.set_sensitive(sensitive)
-
     def response(self, response: int) -> None:
         self.emit("response", int(response))
 

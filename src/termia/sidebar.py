@@ -26,6 +26,7 @@ from .connection_utils import (
     unique_workspace_clone_name,
 )
 from .dialog_window import DialogWindow
+from .menu_selection import clear_initial_menu_selection
 from .models import Group, LocalTerminalProfile, Server, Workspace
 from .sidebar_projection import SidebarRow as RowObject
 from .sidebar_projection import build_sidebar_projection
@@ -39,21 +40,6 @@ from .workspace_layout import (
 
 GROUP_START_CONFIRMATION_THRESHOLD = 10
 SERVER_GROUP_DND_MIME_TYPE = "application/x-termia-server-id"
-
-
-def _clear_initial_menu_selection(widget: Gtk.Widget) -> bool:
-    """Clear the initial native menu highlight once, preserving later navigation."""
-    if widget.get_css_name() == "modelbutton":
-        widget.unset_state_flags(Gtk.StateFlags.SELECTED)
-        return GLib.SOURCE_REMOVE
-    child = widget.get_first_child()
-    while child is not None:
-        if child.get_css_name() == "modelbutton":
-            child.unset_state_flags(Gtk.StateFlags.SELECTED)
-            return GLib.SOURCE_REMOVE
-        _clear_initial_menu_selection(child)
-        child = child.get_next_sibling()
-    return GLib.SOURCE_REMOVE
 
 
 class SidebarTreeNode(GObject.Object):
@@ -241,8 +227,8 @@ class SidebarMixin:
 
     def on_server_context_sftp(self, popover, server_id):
         server = find_server(self.store.data.servers, server_id)
-        if server is not None and self.sftp_tool is not None:
-            self.sftp_tool.browse(popover, None, server)
+        if server is not None and self.terminal_menu_actions.browse_files is not None:
+            self.browse_sftp(popover, None, server)
 
     def on_group_context_edit(self, _button: Gtk.Button, popover: Gtk.Popover, group_id: str) -> None:
         popover.popdown()
@@ -1119,11 +1105,14 @@ class SidebarMixin:
             ("notes", "notes_view_server", False),
             ("edit", "edit_server", True),
             ("clone", "clone_connection", True),
+            ("ssh-tunnel", "tunnel_create", False),
             ("send-files", "send_files_to_server", False),
             ("sftp", "sftp_browse", False),
             ("delete", "delete_server", True),
         ):
-            if name == "sftp" and self.sftp_tool is None:
+            if name == "send-files" and self.terminal_menu_actions.send_files is None:
+                continue
+            if name == "sftp" and self.terminal_menu_actions.browse_files is None:
                 continue
             model.append(self.t(label), f"server-menu.{name}")
             self._server_context_actions[name].set_enabled(
@@ -1137,7 +1126,7 @@ class SidebarMixin:
         popover.set_pointing_to(rect)
         self.active_context_popover = popover
         popover.popup()
-        GLib.idle_add(_clear_initial_menu_selection, popover)
+        GLib.idle_add(clear_initial_menu_selection, popover)
         self.preserve_sidebar_scroll()
 
     def build_server_context_menu(self) -> Gtk.PopoverMenu:
@@ -1151,7 +1140,7 @@ class SidebarMixin:
             if target is not None:
                 self.dispatch_server_context_action(name, target[0])
 
-        for name in ("favorite", "connect", "notes", "edit", "clone", "send-files", "sftp", "delete"):
+        for name in ("favorite", "connect", "notes", "edit", "clone", "ssh-tunnel", "send-files", "sftp", "delete"):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", activate_action, name)
             actions.add_action(action)
@@ -1205,6 +1194,8 @@ class SidebarMixin:
                 self.notes_dialogs.show_for_server_after_popover(popover, server_id)
             elif name == "sftp":
                 self.on_server_context_sftp(popover, server_id)
+            elif name == "ssh-tunnel":
+                self.ssh_tunnels.show(server_id)
             elif name in callbacks:
                 callbacks[name](None, popover, server_id)
             return GLib.SOURCE_REMOVE
@@ -1243,7 +1234,7 @@ class SidebarMixin:
         popover.set_pointing_to(rect)
         self.active_context_popover = popover
         popover.popup()
-        GLib.idle_add(_clear_initial_menu_selection, popover)
+        GLib.idle_add(clear_initial_menu_selection, popover)
         self.preserve_sidebar_scroll()
 
     def build_group_context_menu(self) -> Gtk.PopoverMenu:

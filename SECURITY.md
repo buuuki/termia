@@ -40,6 +40,13 @@ unsaved local terminals have no saved password. It does not use the clipboard
 or detect whether sudo or another program is requesting a password. Enable it only on trusted desktops and
 use it only when the terminal is waiting for a password.
 
+## SSH tunnel authentication
+
+Termia delivers a saved tunnel password to OpenSSH’s authentication helper
+through a private local socket. The password stays out of the SSH process's
+environment and arguments. Termia removes temporary authentication resources
+when the tunnel becomes active or startup ends.
+
 ## Terminal selection clipboard
 
 Automatic selection copying is enabled by default for new profiles and existing
@@ -112,6 +119,22 @@ transaction starts it is allowed to finish. They never reset, stash or force-pus
 are disabled for updater commands. Git configuration is trusted local state;
 do not run a checkout supplied by an untrusted third party. The fetched tag may
 remain after cancellation, but the working tree is not changed by preparation.
+
+## External plugins
+
+External plugins execute in Termia's process with the same operating-system
+permissions. The supplied capabilities limit architectural coupling, not access
+to files, credentials or other process state. Only install trusted plugins;
+plugin code can crash or block Termia. Compatibility checks and caught Python
+exceptions do not provide isolation.
+
+The Add-ons window can install the official, version-pinned packages after an
+explicit user action. Termia verifies their checksums against pinned values and
+validates their manifests and archive contents. Replacements apply on restart.
+Other plugins may be installed manually while Termia is closed. A checksum
+alone does not authenticate a publisher. `TERMIA_DISABLE_PLUGINS=1` prevents external code from loading
+without deleting the installed files or saved choices. See
+[ADR-0002](docs/architecture/decisions/ADR-0002-trusted-external-plugins.md).
 
 ## Reporting a vulnerability
 

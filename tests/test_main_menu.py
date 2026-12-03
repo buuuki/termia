@@ -1,6 +1,9 @@
 import os
+import subprocess
+import tempfile
 import unittest
 from dataclasses import fields
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import gi
@@ -8,6 +11,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
+from termia import __version__
+from termia.about_version import about_version
 from termia.main_menu import MainMenuMixin
 from termia.main_menu_actions import MainMenuActions
 
@@ -58,20 +63,89 @@ class FakeDialog:
 
 
 class MainMenuResetTests(unittest.TestCase):
-    def test_about_is_independent_of_main_window(self) -> None:
-        host = MainMenuMixin()
-        host.t = lambda key: key
-        with (
-            patch("termia.main_menu.Gtk.AboutDialog") as about,
-            patch("termia.main_menu.ABOUT_IMAGE") as image,
-            patch("termia.update_view.attach_updates"),
-        ):
-            image.exists.return_value = False
-            host.on_about(None)
+    def test_about_version_follows_checkout_release_cycles(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "src/termia/about_version.py"
+            source.parent.mkdir(parents=True)
 
-        about.assert_called_once_with(modal=False)
-        about.return_value.set_destroy_with_parent.assert_not_called()
-        about.return_value.present.assert_called_once_with()
+            def git(*args):
+                return subprocess.check_output(
+                    ["/usr/bin/git", "-c", "user.name=Test", "-c",
+                     "user.email=test@example.invalid", "-c", "commit.gpgSign=false",
+                     "-c", "tag.gpgSign=false", *args], cwd=root, text=True,
+                ).strip()
+
+            with patch("termia.about_version.__file__", str(source)):
+                self.assertEqual(about_version(), (__version__, "", ""))
+                git("init", "-q", "-b", "main")
+                git("commit", "-q", "--allow-empty", "-m", "Baseline")
+                git("tag", "v0.6.4-beta")
+                self.assertEqual(about_version(), (__version__, "", ""))
+                for cycle, number in (("0.6.5-dev", 5), ("0.6.6-dev", 6)):
+                    git("switch", "-q", "-c", cycle)
+                    revision = git("rev-parse", "--short", "HEAD")
+                    self.assertEqual(about_version(), (cycle, cycle, revision))
+                    issue = f"feature/{number}-description"
+                    git("switch", "-q", "-c", issue)
+                    self.assertEqual(about_version(), (cycle, issue, revision))
+                    git("commit", "-q", "--allow-empty", "-m", "Development")
+                    git("switch", "-q", "--detach")
+                    revision = git("rev-parse", "--short", "HEAD")
+                    self.assertEqual(about_version(), (cycle, "", revision))
+                    release = f"0.6.{number}-beta"
+                    git("tag", f"v{release}")
+                    with patch("termia.about_version.__version__", release):
+                        self.assertEqual(about_version(), (release, "", ""))
+
+    def test_about_loads_checkout_details_without_blocking_the_dialog(self) -> None:
+        host = MainMenuMixin()
+        translations = {"about_branch": "Branch: {branch}", "about_commit": "Commit: {commit}"}
+        host.t = lambda key: translations.get(key, key)
+        checkout = ("0.6.5-dev", "feature/example", "123abcd")
+        fallback = (__version__, "", "")
+        for metadata, mapped in ((checkout, True), (checkout, False), (fallback, True)):
+            with (
+                self.subTest(metadata=metadata, mapped=mapped),
+                patch("termia.main_menu.Gtk.AboutDialog") as about,
+                patch("termia.main_menu.about_version", return_value=metadata) as resolve,
+                patch("termia.main_menu.ABOUT_IMAGE") as image,
+                patch("termia.main_menu.Thread") as worker,
+                patch("termia.main_menu.GLib.idle_add") as schedule,
+                patch("termia.update_view.attach_updates"),
+            ):
+                image.exists.return_value = False
+                dialog = about.return_value
+                dialog.weak_ref.return_value.return_value = dialog
+
+                host.on_about(None)
+
+                about.assert_called_once_with(modal=False)
+                dialog.present.assert_called_once_with()
+                dialog.set_destroy_with_parent.assert_not_called()
+                dialog.set_version.assert_called_once_with(__version__)
+                dialog.set_comments.assert_called_once_with("about_content")
+                resolve.assert_not_called()
+                worker.return_value.start.assert_called_once_with()
+
+                worker.call_args.kwargs["target"]()
+                if metadata == fallback:
+                    schedule.assert_not_called()
+                    continue
+
+                callback, *result = schedule.call_args.args
+                self.assertEqual(tuple(result), checkout)
+                dialog.set_version.assert_called_once_with(__version__)
+                dialog.get_mapped.return_value = mapped
+                self.assertEqual(callback(*result), GLib.SOURCE_REMOVE)
+                if mapped:
+                    dialog.set_version.assert_called_with(checkout[0])
+                    dialog.set_comments.assert_called_with(
+                        "about_content\n\nBranch: feature/example\nCommit: 123abcd",
+                    )
+                else:
+                    dialog.set_version.assert_called_once_with(__version__)
+                    dialog.set_comments.assert_called_once_with("about_content")
 
     def test_reset_main_menu_returns_to_top_level_without_replacing_content(self) -> None:
         popover = FakePopover()

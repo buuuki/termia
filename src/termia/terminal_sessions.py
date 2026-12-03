@@ -30,7 +30,6 @@ from .choice_widgets import (
 from .connection_utils import find_local_terminal_profile, find_server
 from .debug import log_event
 from .dialog_window import DialogWindow
-from .file_transfer import FileTransferController
 from .keybindings import is_unmodified_function_key, keybinding_matches
 from .known_hosts import inspect_known_host_async
 from .models import LocalTerminalProfile, Server, Workspace
@@ -177,7 +176,7 @@ class TerminalSessionsMixin:
         focus_button.add_css_class("termia-status-hide")
         focus_button.set_size_request(-1, 18)
         disconnect_button = Gtk.Button()
-        self.set_status_button_action(disconnect_button, self.t("disconnect"))
+        self.set_status_button_action(disconnect_button, self.t("disconnect"), visible=False)
         disconnect_button.add_css_class("destructive-action")
         disconnect_button.add_css_class("termia-disconnect-button")
         disconnect_button.set_size_request(-1, 18)
@@ -191,8 +190,11 @@ class TerminalSessionsMixin:
     @staticmethod
     def set_status_button_action(
         button: Gtk.Button, label: str, icon: str = "window-close-symbolic",
+        *, visible: bool | None = None,
     ) -> None:
         button.set_icon_name(icon)
+        if visible is not None:
+            button.set_visible(visible)
         button.set_tooltip_text(label)
         button.update_property([Gtk.AccessibleProperty.LABEL], [label])
 
@@ -222,6 +224,7 @@ class TerminalSessionsMixin:
         if pane.connected and not pane.disconnect_requested:
             self.set_status_button_action(
                 pane.disconnect_button, self.t("end_local_terminal" if is_local else "disconnect"),
+                visible=False,
             )
             pane.disconnect_button.add_css_class("destructive-action")
         text = GLib.markup_escape_text(f"{state} · {name}")
@@ -247,13 +250,12 @@ class TerminalSessionsMixin:
         overlay.set_child(self.wrap_terminal_in_scroller(terminal))
         reveal = Gtk.Button()
         reveal.add_css_class("termia-status-reveal")
+        reveal.set_size_request(-1, 18)
         self.set_status_button_action(reveal, self.t("show_session_status_bar"), "pan-down-symbolic")
         reveal_container = Gtk.Box()
         reveal_container.add_css_class("termia-status-reveal-container")
         reveal_container.set_halign(Gtk.Align.END)
         reveal_container.set_valign(Gtk.Align.START)
-        reveal_container.set_margin_top(4)
-        reveal_container.set_margin_end(4)
         reveal_container.set_visible(self.store.data.terminal.show_status_bar_button)
         reveal_container.append(reveal)
         overlay.add_overlay(reveal_container)
@@ -334,6 +336,7 @@ class TerminalSessionsMixin:
             server_id=server_id,
             local_profile_id=local_profile_id,
         )
+        self.configure_pane_reorder(session, session.panes[id(terminal)])
         self.update_pane_status(session.panes[id(terminal)], "")
         session.active_terminal_ids.add(id(terminal))
         log_event(
@@ -366,8 +369,8 @@ class TerminalSessionsMixin:
         )
         terminal = session.terminal
         pane = session.pane_for_terminal(terminal)
-        pane.ui_signals.connect(focus_button, "clicked", self.on_hide_pane_status_bar, session, terminal)
-        pane.ui_signals.connect(session.disconnect_button, "clicked", self.on_request_disconnect_pane, session, terminal)
+        self.connect_pane_action(pane, focus_button, "clicked", self.on_hide_pane_status_bar, terminal)
+        self.connect_pane_action(pane, session.disconnect_button, "clicked", self.on_request_disconnect_pane, terminal)
         self.configure_terminal_interactions(terminal, session)
         self.session_registry.register(session)
         self.add_session_to_main_view(session)
@@ -484,8 +487,8 @@ class TerminalSessionsMixin:
             return None
         session, focus_button = self.create_terminal_session(server.name, server.id, toolbar_margins=True)
         pane = session.pane_for_terminal(session.terminal)
-        pane.ui_signals.connect(focus_button, "clicked", self.on_hide_pane_status_bar, session, session.terminal)
-        pane.ui_signals.connect(session.disconnect_button, "clicked", self.on_request_disconnect_pane, session, session.terminal)
+        self.connect_pane_action(pane, focus_button, "clicked", self.on_hide_pane_status_bar, session.terminal)
+        self.connect_pane_action(pane, session.disconnect_button, "clicked", self.on_request_disconnect_pane, session.terminal)
         self.configure_terminal_interactions(session.terminal, session)
         self.session_registry.register(session)
         self.add_session_to_main_view(session)
@@ -708,8 +711,11 @@ class TerminalSessionsMixin:
         )
         return True
 
-    def restore_workspace_split_position(self, paned: Gtk.Paned, ratio: float) -> None:
-        clamped_ratio = max(0.1, min(ratio, 0.9))
+    def restore_workspace_split_position(
+        self, paned: Gtk.Paned, ratio: float, *, preserve_edges: bool = False,
+    ) -> None:
+        minimum, maximum = (0.0, 1.0) if preserve_edges else (0.1, 0.9)
+        clamped_ratio = max(minimum, min(ratio, maximum))
         handlers: list[int] = []
         applied = {"done": False}
 
@@ -746,7 +752,7 @@ class TerminalSessionsMixin:
         session.connected = True
         session.active_terminal_ids.add(id(terminal))
         self.sync_root_pane_state(session)
-        self.set_status_button_action(session.disconnect_button, self.t("disconnect"))
+        self.set_status_button_action(session.disconnect_button, self.t("disconnect"), visible=False)
         session.disconnect_button.set_sensitive(True)
         self.update_pane_status(self.pane_state(session, terminal), "")
         self.store.record_history_start(session, "ssh", server)
@@ -907,7 +913,7 @@ class TerminalSessionsMixin:
 
     def show_pane_reconnect_controls(self, pane: TerminalPane) -> None:
         pane.status_bar.set_visible(True)
-        self.set_status_button_action(pane.disconnect_button, self.t("close"))
+        self.set_status_button_action(pane.disconnect_button, self.t("close"), visible=False)
         pane.disconnect_button.set_sensitive(True)
 
     def reset_pane_connection_attempt(self, pane: TerminalPane | TerminalSession) -> None:
@@ -915,7 +921,7 @@ class TerminalSessionsMixin:
             pane.timer_generation += 1
         pane.pending_reconnect = False
         pane.disconnect_requested = False
-        self.set_status_button_action(pane.disconnect_button, self.t("disconnect"))
+        self.set_status_button_action(pane.disconnect_button, self.t("disconnect"), visible=False)
         pane.disconnect_button.set_sensitive(True)
         pane.duration_recorded = False
         pane.history_start_recorded = False
@@ -989,28 +995,39 @@ class TerminalSessionsMixin:
                     result = "disconnected" if pane.disconnect_requested else "closed"
                     self.store.record_history_end(pane, result)
 
+    @staticmethod
+    def connect_pane_action(pane, emitter, signal, callback, *data) -> None:
+        def dispatch(*args):
+            owner = pane.session_ref() if pane.session_ref is not None else None
+            if owner is not None and not pane.retired:
+                return callback(*args, owner, *data)
+            return None
+
+        pane.ui_signals.connect(emitter, signal, dispatch)
+
     def configure_terminal_interactions(self, terminal: Vte.Terminal, session: TerminalSession) -> None:
-        signals = self.pane_state(session, terminal).ui_signals
+        pane = self.pane_state(session, terminal)
+        pane.session_ref = weakref.ref(session)
         keys = Gtk.EventControllerKey.new()
-        signals.connect(keys, "key-pressed", self.on_terminal_key_pressed, session, terminal)
+        self.connect_pane_action(pane, keys, "key-pressed", self.on_terminal_key_pressed, terminal)
         terminal.add_controller(keys)
         focus = Gtk.EventControllerFocus.new()
-        signals.connect(focus, "enter", self.on_terminal_focus_enter, session, terminal)
+        self.connect_pane_action(pane, focus, "enter", self.on_terminal_focus_enter, terminal)
         terminal.add_controller(focus)
         right_click = Gtk.GestureClick.new()
         right_click.set_button(3)
         # Finish the pointer sequence before a popover takes the Wayland grab.
-        signals.connect(right_click, "released", self.on_terminal_right_click, session, terminal)
+        self.connect_pane_action(pane, right_click, "released", self.on_terminal_right_click, terminal)
         terminal.add_controller(right_click)
         paste_state: dict[str, Any] = {}
-        signals.connect(terminal, "paste-clipboard", self.on_terminal_paste_requested, session, paste_state)
-        signals.connect(terminal, "unrealize", self.on_terminal_paste_unrealize, paste_state)
+        self.connect_pane_action(pane, terminal, "paste-clipboard", self.on_terminal_paste_requested, paste_state)
+        pane.ui_signals.connect(terminal, "unrealize", self.on_terminal_paste_unrealize, paste_state)
         middle_click = Gtk.GestureClick.new()
         middle_click.set_button(2)
         middle_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        signals.connect(middle_click, "pressed", self.on_terminal_primary_paste_requested, session, terminal, paste_state)
+        self.connect_pane_action(pane, middle_click, "pressed", self.on_terminal_primary_paste_requested, terminal, paste_state)
         terminal.add_controller(middle_click)
-        signals.connect(terminal, "selection-changed", self.on_terminal_selection_changed, session)
+        self.connect_pane_action(pane, terminal, "selection-changed", self.on_terminal_selection_changed)
 
     @staticmethod
     def on_terminal_paste_unrealize(_terminal: Vte.Terminal, state: dict[str, Any]) -> None:
@@ -1231,6 +1248,9 @@ class TerminalSessionsMixin:
         for direction in ("left", "right", "up", "down"):
             if keybinding_matches(keybindings.get(f"focus_split_{direction}", ""), keyval, state):
                 return self.move_split_pane_focus(session, terminal, direction)
+            if keybinding_matches(keybindings.get(f"swap_split_{direction}", ""), keyval, state):
+                target = self.split_pane_neighbor(session, terminal, direction)
+                return bool(target is not None and self.swap_split_panes(session, terminal, target))
         if keybinding_matches(keybindings.get("font_increase", ""), keyval, state):
             self.change_terminal_font_size(1)
             return True
@@ -1244,12 +1264,14 @@ class TerminalSessionsMixin:
             return True
         return self.terminal_shortcut_handler(keyval, state, session, terminal)
 
-    def move_split_pane_focus(
-        self,
-        session: TerminalSession,
-        terminal: Vte.Terminal,
-        direction: str,
-    ) -> bool:
+    def move_split_pane_focus(self, session, terminal, direction) -> bool:
+        target = self.split_pane_neighbor(session, terminal, direction)
+        if target is None:
+            return False
+        target.grab_focus()
+        return True
+
+    def split_pane_neighbor(self, session, terminal, direction):
         rectangles: dict[int, tuple[float, float, float, float]] = {}
         terminals: dict[int, Vte.Terminal] = {}
         for pane in session.active_panes():
@@ -1265,10 +1287,206 @@ class TerminalSessionsMixin:
             )
             terminals[pane_id] = pane.terminal
         target_id = directional_pane_neighbor(id(terminal), direction, rectangles)
-        target = terminals.get(target_id) if target_id is not None else None
-        if target is None:
+        return terminals.get(target_id)
+
+    def pane_swap_slots(self, session, source, target):
+        if (source is target or self.shutdown_in_progress
+                or self.session_registry.get(session.id) is not session):
+            return None
+        slots = []
+        for terminal in (source, target):
+            pane = session.pane_for_terminal(terminal)
+            if pane is None or pane.retired or id(terminal) not in session.active_terminal_ids:
+                return None
+            child = pane.container
+            parent = child.get_parent()
+            if not isinstance(parent, Gtk.Paned) or not child.is_ancestor(session.page):
+                return None
+            setter = parent.set_start_child if parent.get_start_child() is child else parent.set_end_child
+            slots.append((parent, setter, child))
+        return slots
+
+    def swap_split_panes(self, session, source, target) -> bool:
+        slots = self.pane_swap_slots(session, source, target)
+        if slots is None:
             return False
-        target.grab_focus()
+        (parent_a, set_a, child_a), (parent_b, set_b, child_b) = slots
+        positions = {parent: parent.get_position() for parent in (parent_a, parent_b)}
+        self.clear_split_focus_before_replacement(parent_a)
+        set_a(None)
+        set_b(None)
+        set_a(child_b)
+        set_b(child_a)
+        for parent, position in positions.items():
+            parent.set_position(position)
+        source.grab_focus()
+        return True
+
+    def configure_pane_reorder(self, session, pane):
+        pane.session_ref = weakref.ref(session)
+        terminal = pane.terminal
+        label = pane.status_label
+        source = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+        target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
+
+        def prepare(_controller, _x, _y):
+            session = pane.session_ref()
+            if session is None:
+                return None
+            if (pane.retired or len(session.active_panes()) < 2 or self.shutdown_in_progress
+                    or self.session_registry.get(session.id) is not session):
+                return None
+            return Gdk.ContentProvider.new_for_value(session.id)
+
+        def begin(controller, drag):
+            self.split_pane_drag = (drag, pane.session_ref(), terminal)
+            bar = pane.status_bar
+            bar.add_css_class("dragging")
+            controller.set_icon(Gtk.WidgetPaintable.new(bar), bar.get_width() // 2, bar.get_height() // 2)
+
+        def end(_controller, drag, _delete_data):
+            pane.status_bar.remove_css_class("dragging")
+            active = getattr(self, "split_pane_drag", None)
+            if active and active[0] == drag:
+                self.split_pane_drag = None
+
+        def valid_source(drop):
+            session = pane.session_ref()
+            if session is None:
+                return None
+            active = getattr(self, "split_pane_drag", None)
+            if (drop is None or not active or drop.get_drag() != active[0]
+                    or active[1] is not session):
+                return None
+            candidate = active[2]
+            return candidate if self.pane_swap_slots(session, candidate, terminal) else None
+
+        def hover(controller, _x, _y):
+            if valid_source(controller.get_current_drop()) is not None:
+                pane.container.add_css_class("termia-pane-drop-target")
+                return Gdk.DragAction.MOVE
+            return Gdk.DragAction(0)
+
+        def leave(_controller):
+            pane.container.remove_css_class("termia-pane-drop-target")
+
+        def drop(controller, value, _x, _y):
+            leave(controller)
+            candidate = valid_source(controller.get_current_drop())
+            session = pane.session_ref()
+            if session is None or candidate is None or value != session.id:
+                return False
+
+            def exchange():
+                self.swap_split_panes(session, candidate, terminal)
+                return GLib.SOURCE_REMOVE
+
+            GLib.idle_add(exchange)
+            return True
+
+        pane.ui_signals.connect(source, "prepare", prepare)
+        pane.ui_signals.connect(source, "drag-begin", begin)
+        pane.ui_signals.connect(source, "drag-end", end)
+        pane.ui_signals.connect(target, "accept", lambda _controller, offer: valid_source(offer) is not None)
+        pane.ui_signals.connect(target, "enter", hover)
+        pane.ui_signals.connect(target, "leave", leave)
+        pane.ui_signals.connect(target, "drop", drop)
+        label.add_controller(source)
+        pane.container.add_controller(target)
+
+    def can_merge_terminal_tabs(
+        self, source: TerminalSession, target: TerminalSession, pane: TerminalPane,
+    ) -> bool:
+        if (source is target or self.shutdown_in_progress
+                or source.detached_window is not None or target.detached_window is not None
+                or not source.panes or len(source.panes) + len(target.panes) > MAX_TERMINAL_PANES
+                or self.session_registry.get(source.id) is not source
+                or self.session_registry.get(target.id) is not target
+                or pane.retired or target.pane_for_terminal(pane.terminal) is not pane
+                or not pane.container.is_ancestor(target.page)
+                or (id(pane.terminal) not in target.active_terminal_ids and not pane.pending_reconnect)
+                or not target.active_terminal_ids):
+            return False
+        # A pane waiting for a child or for removal may still have callbacks
+        # bound to the old tab. Let the transition finish before moving it.
+        return all(
+            not item.retired and item.container.is_ancestor(source.page)
+            and ((item.child_process is not None and not item.disconnect_requested)
+                 or item.pending_reconnect)
+            for item in source.panes.values()
+        )
+
+    def merge_terminal_tabs(
+        self, source: TerminalSession, target: TerminalSession, pane: TerminalPane, direction: str,
+    ) -> bool:
+        if not self.can_merge_terminal_tabs(source, target, pane):
+            return False
+        subtree = source.page.get_first_child()
+        container = pane.container
+        orientation = (
+            Gtk.Orientation.HORIZONTAL if direction in {"left", "right"}
+            else Gtk.Orientation.VERTICAL
+        )
+        target_size = container.get_width() if orientation == Gtk.Orientation.HORIZONTAL else container.get_height()
+        outer_positions = SplitPaneController.capture_ancestor_positions(container)
+        inner_positions = []
+        pending = [subtree]
+        while pending:
+            child = pending.pop()
+            if isinstance(child, Gtk.Paned):
+                size = child.get_width() if child.get_orientation() == Gtk.Orientation.HORIZONTAL else child.get_height()
+                if size > 0:
+                    inner_positions.append((child, child.get_position() / size))
+                pending.extend((child.get_start_child(), child.get_end_child()))
+
+        split = SplitPaneController.build_paned(orientation)
+        self.set_focus(None)
+        if not self.replace_terminal_pane(container, split):
+            return False
+        source.page.remove(subtree)
+        root = source.pane_for_terminal(source.terminal)
+        if root is not None:
+            for name in (
+                "duration_recorded", "history_start_recorded", "history_end_recorded",
+                "history_kind", "history_started_at", "history_title", "history_server_name",
+                "history_host", "history_user", "history_port",
+            ):
+                setattr(root, name, getattr(source, name))
+
+        for terminal_id, moved in source.panes.items():
+            moved.session_ref = weakref.ref(target)
+            moved.release_exit_handler()
+            moved.container.add_css_class("in-split")
+            moved.status_bar.remove_css_class("active")
+            target.panes[terminal_id] = moved
+            target.split_terminals.append(moved.terminal)
+            if moved.child_process is not None:
+                target.split_processes[terminal_id] = moved.child_process
+                target.split_child_pids[terminal_id] = moved.child_process.pid
+                self.connect_split_exit_handler(target, moved)
+                self.start_terminal_timer(target, moved.terminal)
+        target.active_terminal_ids.update(source.active_terminal_ids)
+        for transfer in self.file_transfer_controllers:
+            if transfer.owner_session_id == source.id:
+                transfer.owner_session_id = target.id
+
+        container.add_css_class("in-split")
+        first, second = (subtree, container) if direction in {"left", "up"} else (container, subtree)
+        split.set_start_child(first)
+        split.set_end_child(second)
+        SplitPaneController.initialize_split_position(split, orientation, target_size)
+        for child, ratio in inner_positions:
+            self.restore_workspace_split_position(child, ratio, preserve_edges=True)
+        SplitPaneController.restore_ancestor_positions(outer_positions)
+        GLib.idle_add(SplitPaneController.restore_ancestor_positions, outer_positions)
+
+        source.panes.clear()
+        self.session_registry.remove(source.id)
+        source.retire()
+        self.remove_session_from_main_view(source)
+        self.sync_window_title_with_visible_session()
+        self.set_active_session(target.id)
+        pane.terminal.grab_focus()
         return True
 
     def move_terminal_tab_focus(self, session: TerminalSession, delta: int) -> None:
@@ -1760,9 +1978,10 @@ class TerminalSessionsMixin:
             local_profile_id=source.local_profile_id if source is not None else session.local_profile_id,
         )
         session.panes[id(terminal)] = pane
+        self.configure_pane_reorder(session, pane)
         self.update_pane_status(pane, "")
-        pane.ui_signals.connect(focus_button, "clicked", self.on_hide_pane_status_bar, session, terminal)
-        pane.ui_signals.connect(disconnect_button, "clicked", self.on_request_disconnect_pane, session, terminal)
+        self.connect_pane_action(pane, focus_button, "clicked", self.on_hide_pane_status_bar, terminal)
+        self.connect_pane_action(pane, disconnect_button, "clicked", self.on_request_disconnect_pane, terminal)
         self.configure_terminal_interactions(terminal, session)
         session.split_terminals.append(terminal)
         session.active_terminal_ids.add(id(terminal))
@@ -1816,7 +2035,7 @@ class TerminalSessionsMixin:
         pane.connected = True
         pane.pending_reconnect = False
         pane.disconnect_requested = False
-        self.set_status_button_action(pane.disconnect_button, self.t("disconnect"))
+        self.set_status_button_action(pane.disconnect_button, self.t("disconnect"), visible=False)
         pane.disconnect_button.set_sensitive(True)
         self.update_pane_status(pane, "")
         session.connected = True
@@ -1897,7 +2116,7 @@ class TerminalSessionsMixin:
         pane.connected = True
         pane.pending_reconnect = False
         pane.disconnect_requested = False
-        self.set_status_button_action(pane.disconnect_button, self.t("disconnect"))
+        self.set_status_button_action(pane.disconnect_button, self.t("disconnect"), visible=False)
         pane.disconnect_button.set_sensitive(True)
         self.update_pane_status(pane, "")
         session.connected = True
@@ -2226,7 +2445,7 @@ class TerminalSessionsMixin:
         if can_reopen_terminal(session, pane):
             self.set_status_button_action(
                 pane.disconnect_button, self.t(terminal_action_label_key(session, pane)),
-                "view-refresh-symbolic",
+                "view-refresh-symbolic", visible=True,
             )
             pane.disconnect_button.remove_css_class("destructive-action")
             pane.disconnect_button.set_sensitive(True)
@@ -2303,30 +2522,6 @@ class TerminalSessionsMixin:
     ) -> None:
         popover.popdown()
         self.on_terminal_settings(None, self.window_for_session(session))
-
-    def on_send_files_to_server(
-        self,
-        popover: Gtk.Popover,
-        session: TerminalSession | None,
-        server: Server,
-    ) -> None:
-        popover.popdown()
-        parent = self if session is None else self.window_for_session(session)
-        controller = FileTransferController(
-            parent,
-            self.t,
-            self.toast_label,
-            self.add_dialog_action_button,
-            inspect_known_host_async,
-            self.unregister_file_transfer,
-            session.id if session is not None else None,
-        )
-        controllers = getattr(self, "file_transfer_controllers", None)
-        if controllers is None:
-            controllers = set()
-            self.file_transfer_controllers = controllers
-        controllers.add(controller)
-        controller.open_file_selection(server)
 
     def unregister_file_transfer(self, controller: ManagedTransfer) -> None:
         controllers = getattr(self, "file_transfer_controllers", None)

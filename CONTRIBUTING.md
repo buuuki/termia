@@ -63,10 +63,10 @@ from the published baseline, as described in [Versioning](docs/VERSIONING.md).
 Handle maintenance and future development sequentially; do not work on
 multiple issues/branches or publish multiple open PRs concurrently.
 
-Use `0.6.4-dev` until `v0.6.4-beta` is published. After publication, create
-`0.6.5-dev` from the updated `main` for further maintenance. Retain the previous
-branches unless their cleanup is approved. Preparation of the `0.6.4-beta`
-maintenance delivery is tracked in #532. Follow [Versioning](docs/VERSIONING.md)
+Use `0.6.5-dev` until `v0.6.5-beta` is published. After publication, create
+`0.6.6-dev` from the updated `main`. Retain the previous branches unless
+their cleanup is approved. Preparation of the `0.6.5-beta` delivery is
+tracked in #582. Follow [Versioning](docs/VERSIONING.md)
 for candidate validation and publication. Future feature deliveries and stable
 promotion require separate approval.
 
@@ -121,8 +121,10 @@ For UI, keyboard shortcut, SSH, settings, import/export, or terminal color chang
 
 If a check cannot be run, mention that in the pull request with the reason.
 
-GitHub Actions runs the unittest suite, translation validation, and Python
-syntax checks automatically for every pull request and every push to `main`.
+GitHub Actions runs both unittest suites with combined coverage, translation
+validation and Python syntax checks on code pull requests and pushes to
+`main`. Documentation-only pull requests run the lightweight documentation
+checks and comparative static analysis.
 
 ### Coverage with unittest
 
@@ -151,10 +153,23 @@ coverage json -o htmlcov/coverage.json
 Open `htmlcov/index.html` for module details and missing branches. A focused
 run can use `coverage run scripts/run_sandbox_tests.py tests.test_terminal_cleanup`;
 its results are not a full-suite baseline. Erase old data before a new baseline.
-All production Python under `src/termia` is included, even if never imported.
+The commands above measure all host production Python under `src/termia`,
+including unimported modules. Diagnostics, Statistics, SCP and SFTP sources and tests live in the
+separate sibling `termia-plugins` checkout. For plugin or shared-contract work,
+also run its suite and the combined coverage procedure in that checkout's
+`README.md`; a host-only report does not establish plugin coverage. Keep separate
+Termia, Diagnostics, Statistics, SCP and SFTP subtotals and a combined result. Missing plugin sources must
+block combined validation rather than silently reduce its scope.
 Dependencies, tests and generated reports are outside that measurement scope.
-There is initially no minimum percentage. CI preserves HTML and JSON reports
-for 14 days; test failures and report-generation failures still fail CI.
+There is initially no minimum percentage. The combined CI checks out
+`${{ github.repository_owner }}/termia-plugins` at the full commit SHA pinned in
+`.github/workflows/tests.yml`. It must fail if that repository or revision is
+unavailable; there is no host-only fallback. The plugin repository and pinned
+revision must be published before running this workflow remotely. Updating the
+pin requires reviewing that revision and validating both suites locally first.
+CI checks the production-module inventory, reports host/plugin totals, and
+preserves HTML and JSON reports for 14 days. Test failures and report-generation
+failures still fail CI. Local standalone commands above remain host-only.
 
 Coverage records Python lines and branches, including supported Python
 subprocesses. It does not measure native GTK/VTE code, remote SSH execution or
@@ -170,12 +185,12 @@ Install the development-only tools in a virtual environment, then compare your
 working changes against the target branch of the change. For ordinary maintenance,
 use the active development branch named above; for a release promotion into `main`,
 use `origin/main`. Confirm that the corresponding local remote-tracking reference
-is current. The example below targets `0.6.4-dev`; replace it when the target changes.
+is current. The example below targets `0.6.5-dev`; replace it when the target changes.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-ci.txt
-TERMIA_ANALYSIS_BASE=$(git merge-base HEAD origin/0.6.4-dev)
+TERMIA_ANALYSIS_BASE=$(git merge-base HEAD origin/0.6.5-dev)
 PATH="$PWD/.venv/bin:$PATH" python3 scripts/check_static_analysis.py --base "$TERMIA_ANALYSIS_BASE"
 ```
 

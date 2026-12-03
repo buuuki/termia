@@ -3,8 +3,9 @@
 The titlebar tool grid uses native menu-button, popover and button styling.
 `termia-tool-grid` and `termia-tool-tile` add subtle focus/hover accents only
 inside the Retron root scope in `theme_styles.py`. Standard themes receive no
-launcher-specific colors, borders or glow. Diagnostics reuses the shared dialog
-panel and GTK labels, expanders and scrollers.
+launcher-specific colors, borders or glow. The external Diagnostics plugin uses
+GTK labels, expanders and scrollers; its own dialog composition requests the
+host's panel, content and text-frame styles through explicit callbacks.
 
 Retron window controls retain GTK buttons and native hit targets. Their outer
 buttons are transparent; the compact child images carry the Retron frame,
@@ -510,13 +511,23 @@ layout space, and ancestors may clip outer shadows.
 
 ### Terminal status bars
 
+While dragging a tab, the tab strip stays in place. Holding the pointer over
+another tab shows its panes. Over an eligible terminal, a translucent overlay
+with an inset outline highlights the half that will receive the dragged tab.
+
+During a pane-name drag, GTK paints the actual status bar as the drag preview,
+using the same selection tint and opacity as a dragged tab. The eligible target
+pane retains its inset outline, which does not change pane allocation or divider
+thickness. The panes swap when dropped.
+
 In System/Light/Dark, bars use terminal foreground and opaque background,
 with a subtle 4% foreground mix for the active pane, no focus stripe, border
 or outer margins, and `4px 8px` padding. Split bars reach the divider
-independently of the terminal text inset. Native icon buttons place
-End/Disconnect before Hide; tooltips and accessible labels name the actions.
+independently of the terminal text inset. The Hide arrow is the only action in the bar during a live session. When a
+retained terminal can reopen, its reconnect button appears before Hide.
 The reveal button sits in a native overlay at the terminal's upper-right
-corner with 4px top/end margins and terminal colors. Its preference is
+corner with 4px top and 8px horizontal margins and terminal colors. It matches
+the hide button's dimensions and states without a focus glow. Its preference is
 independent of bar visibility. VTE remains inside its existing scroller.
 
 #### Retron
@@ -530,7 +541,7 @@ override the base split-status padding. Labels and buttons use the retro
 monospace stack `"Ubuntu Mono", "DejaVu Sans Mono", monospace`; the shell's
 configured font is unchanged. Labels retain the configured foreground at full opacity for
 contrast with custom light or dark terminal backgrounds. Native Hide and
-Disconnect buttons use transparent backgrounds, no border/shadow, minimum
+Reconnect buttons use transparent backgrounds, no border/shadow, minimum
 content height `18px`, padding `2px 6px`, radius `6px` and font size `1em`
 relative to the status bar. Hover/pressed backgrounds use terminal foreground
 at alpha `0.08`/`0.13`; disabled buttons use opacity `0.45`. The existing
@@ -598,7 +609,7 @@ top/right/bottom/left; two-value padding is vertical/horizontal.
 | `.termia-tab-title` | Font size `1.05em` |
 | `.termia-tab-close` | Padding `0`, minimum width/height `24px`, base radius `9999px`; base hover black alpha `0.16`, active black alpha `0.24`, hover shadow `none` |
 | `.termia-tab-overflow-button` | Padding `0`, minimum width `0`, minimum height `24px`, margin `1px 0 6px 0`; inner button horizontal padding `1px`, minimum width `16px` |
-| `.termia-status-hide`, `.termia-disconnect-button` | Standard themes: padding `2px 8px`, minimum height `20px`; Retron uses its compact overrides above |
+| `.termia-status-hide`, `.termia-status-reveal`, `.termia-disconnect-button` | Standard themes: padding `2px 8px`, minimum height `20px`; Retron uses its compact overrides above |
 | Notes notebook, stack, header and header tabs | Background transparent, border `0`, shadow `none` before the Retron header background override |
 | Notes header tab | Radius `8px 8px 0 0`; checked background `alpha(@theme_fg_color, 0.13)`; Retron overrides states as above |
 | `.termia-notes-editor` | Border `1px solid @borders`, radius `8px`, default background `#001B33`; text view foreground `#FFFFFF` and background `#001B33` before saved appearance overrides |

@@ -33,8 +33,11 @@ The titlebar launcher (`tool_launcher.py`) uses native `Gtk.MenuButton`,
 focus, activation and dismissal; Termia owns availability and deferred dispatch.
 The Notes tile reuses the existing management window; each management
 invocation hides its native sidebar while retaining its toggle and width.
-Diagnostics (`diagnostics_view.py`) reuses `DialogWindow`, labels, grids,
-expanders, text views and scrollers; its controller owns sampling lifetime.
+The external Diagnostics plugin's `diagnostics_view.py`, under
+`diagnostics/src/termia_diagnostics/` in the separate `termia-plugins` source
+tree, uses its
+plugin-owned `DialogWindow`, labels, grids, expanders, text views and scrollers.
+Its controller owns sampling lifetime; the host supplies styling callbacks.
 Named configurations use a native `Gtk.DropDown` with bounded labels and standard
 buttons. Save as and Rename reuse `DialogWindow` with `Gtk.Entry`; unsaved-switch
 and delete confirmations use `Gtk.AlertDialog`. Termia owns name validation,
@@ -146,6 +149,7 @@ See [the laboratory record](DOCKER_LABORATORY.md) for the investigations.
 
 Keyboard Shortcuts uses an independent non-modal, resizable `DialogWindow`
 with full-width capture labels; the snippet editor retains compact labels.
+The shortcut list scrolls inside the dialog without an additional frame.
 The settings window closes when its owning main window is destroyed.
 
 `KeybindingCaptureRow` is shared by preferences and the snippet editor. It uses
@@ -208,3 +212,18 @@ alternatives, affected components, and likely regressions and obtain explicit
 requester confirmation before editing code. Update this inventory when the
 implementation changes; apply the relevant checks in
 [Regression Checks](REGRESSION_CHECKS.md).
+
+
+### External SCP file selection
+
+The SCP plugin builds a standard GTK 4 `Gtk.FileChooserNative` for multiple
+local files. The host sets its transient parent, handles the response, and
+destroys it on cancellation. Explicit destruction also handles cancellation
+immediately after opening. Destination and progress dialogs retain Termia's
+native GTK widgets and layout. See `src/termia/file_transfer.py` and
+`scp/src/termia_scp/` in the plugins repository.
+
+### Split-pane reordering
+
+The status label uses a native GTK DragSource and the pane uses a native
+DropTarget. The existing Gtk.Paned controls still own divider resizing.

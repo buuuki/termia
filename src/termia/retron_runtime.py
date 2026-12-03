@@ -47,20 +47,30 @@ class RetronRuntime:
         if self.closed:
             return
         profile = validate_profile(profile)
-        candidate = None
-        if self.enabled:
-            context = self.style_context(profile)
-            css = build_dark_glow_css(context["accent"]) + build_interaction_css(
-                "dark_glow", context["terminal_background"], self.context().get("terminal_foreground", "#839496"), context["accent"],
-            ) + build_profile_css(profile, **{key: value for key, value in context.items() if key != "terminal_foreground"})
-            if css:
-                candidate = Gtk.CssProvider()
-                errors = []
-                handler = candidate.connect("parsing-error", lambda _p, _s, error: errors.append(str(error)))
-                candidate.load_from_string(css)
-                candidate.disconnect(handler)
-                if errors:
-                    raise ValueError("Invalid Retron CSS")
+        self._activate(profile, self._prepare_provider(profile))
+
+    def _prepare_provider(self, profile: dict) -> Gtk.CssProvider | None:
+        if not self.enabled:
+            return None
+        context = self.style_context(profile)
+        foreground = context.pop("terminal_foreground", "#839496")
+        css = build_dark_glow_css(context["accent"]) + build_interaction_css(
+            "dark_glow", context["terminal_background"], foreground, context["accent"],
+        ) + build_profile_css(profile, **context)
+        if not css:
+            return None
+        candidate = Gtk.CssProvider()
+        errors = []
+        handler = candidate.connect("parsing-error", lambda _p, _s, error: errors.append(str(error)))
+        try:
+            candidate.load_from_string(css)
+        finally:
+            candidate.disconnect(handler)
+        if errors:
+            raise ValueError("Invalid Retron CSS")
+        return candidate
+
+    def _activate(self, profile: dict, candidate: Gtk.CssProvider | None) -> None:
         previous = self.provider
         if candidate is not None:
             Gtk.StyleContext.add_provider_for_display(self.display, candidate, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
@@ -91,24 +101,26 @@ class RetronRuntime:
             self.apply(original)
 
     def save(self, profile: dict, name: str | None = None) -> None:
-        presets = deepcopy(self.store.presets)
-        if name is not None:
-            if name not in presets:
-                raise ValueError("Unknown Retron preset")
-            presets[name] = validate_profile(profile)
-        self.apply(profile)
-        self.store.save(self.profile, presets=presets, active_name=name)
-        self.opening = None
+        if name is not None and name not in self.store.presets:
+            raise ValueError("Unknown Retron preset")
+        self._save_profile(profile, name)
 
     def save_as(self, profile: dict, name: str) -> str:
         name = self.available_name(name)
         if len(self.store.presets) >= MAX_PRESETS:
             raise ValueError("retron_preset_limit")
-        presets = {**self.store.presets, name: validate_profile(profile)}
-        self.apply(profile)
-        self.store.save(self.profile, presets=presets, active_name=name)
-        self.opening = None
+        self._save_profile(profile, name)
         return name
+
+    def _save_profile(self, profile: dict, name: str | None) -> None:
+        profile = validate_profile(profile)
+        candidate = self._prepare_provider(profile)
+        presets = dict(self.store.presets)
+        if name is not None:
+            presets[name] = profile
+        self.store.save(profile, presets=presets, active_name=name)
+        self._activate(profile, candidate)
+        self.opening = None
 
     def available_name(self, name: str, original: str | None = None) -> str:
         name = preset_name(name)

@@ -37,8 +37,136 @@ def get_translation(language: str | None) -> gettext.NullTranslations:
 
 
 def translate_key(key: str, language: str | None) -> str:
+    if key in ADDON_MESSAGES:
+        return ADDON_MESSAGES[key][normalize_language(language)]
     message = MESSAGES.get(key, key)
     return get_translation(language).gettext(message)
+
+
+ADDON_MESSAGES = {'addon_diagnostics_external': {'en': 'Diagnostics · External', 'es': 'Diagnósticos · Externo', 'ca': 'Diagnòstics · Extern'}, 'addon_active': {'en': 'Available · active', 'es': 'Disponible · activo', 'ca': 'Disponible · actiu'}, 'addon_disabled': {'en': 'Available · disabled', 'es': 'Disponible · desactivado', 'ca': 'Disponible · desactivat'}, 'addon_missing': {'en': 'External add-on not found', 'es': 'No se encuentra el add-on externo', 'ca': 'No es troba el complement extern'}, 'addon_launch_disabled': {'en': 'Disabled by launcher (--without-addon)', 'es': 'Desactivado por el lanzador (--without-addon)', 'ca': 'Desactivat pel llançador (--without-addon)'}, 'addon_failed': {'en': 'Loading failed or incompatible API', 'es': 'Fallo de carga o API incompatible', 'ca': 'Error de càrrega o API incompatible'}, 'addon_change_failed': {'en': 'Could not apply the change. Check the launcher output.', 'es': 'No se pudo aplicar el cambio. Revisa la salida del lanzador.', 'ca': 'No s’ha pogut aplicar el canvi. Revisa la sortida del llançador.'}, 'addon_immediate': {'en': 'Diagnostics changes apply and save immediately. Cancel does not undo them.', 'es': 'Los cambios de Diagnósticos se aplican y guardan al instante. Cancelar no los deshace.', 'ca': 'Els canvis de Diagnòstics s’apliquen i es desen immediatament. Cancel·lar no els desfà.'}, 'addon_builtin_restart': {'en': 'Statistics and SFTP: Save and restart Termia to apply changes.', 'es': 'Estadísticas y SFTP: guarda y reinicia Termia para aplicar los cambios.', 'ca': 'Estadístiques i SFTP: desa i reinicia Termia per aplicar els canvis.'}}
+
+
+ADDON_MESSAGES.update({
+    'addon_diagnostics_applied': {'en': 'Diagnostics: change applied and saved. No restart required.', 'es': 'Diagnósticos: cambio aplicado y guardado. No es necesario reiniciar.', 'ca': 'Diagnòstics: canvi aplicat i desat. No cal reiniciar.'},
+    'addon_pending_save_restart': {'en': '{addons}: save and restart Termia to apply changes.', 'es': '{addons}: guarda y reinicia Termia para aplicar los cambios.', 'ca': '{addons}: desa i reinicia Termia per aplicar els canvis.'},
+    'addon_pending_restart': {'en': '{addons}: changes saved; restart Termia to apply them.', 'es': '{addons}: cambios guardados; reinicia Termia para aplicarlos.', 'ca': '{addons}: canvis desats; reinicia Termia per aplicar-los.'},
+    'addon_save_no_restart': {'en': 'Save to keep this choice. No restart required.', 'es': 'Guarda para conservar esta elección. No es necesario reiniciar.', 'ca': 'Desa per conservar aquesta opció. No cal reiniciar.'},
+    'addon_saved_no_restart': {'en': 'Changes saved. No restart required.', 'es': 'Cambios guardados. No es necesario reiniciar.', 'ca': 'Canvis desats. No cal reiniciar.'},
+})
+
+
+ADDON_MESSAGES["addon_diagnostics_pending"] = {
+    "en": "Diagnostics: pending change. Save to apply it; no restart required.",
+    "es": "Diagnósticos: cambio pendiente. Guarda para aplicarlo; no es necesario reiniciar.",
+    "ca": "Diagnòstics: canvi pendent. Desa per aplicar-lo; no cal reiniciar.",
+}
+
+
+ADDON_MESSAGES.update({
+    'addon_external_pending': {'en': '{addons}: pending activation changes. Save to apply.', 'es': '{addons}: cambios de activación pendientes. Guarda para aplicarlos.', 'ca': '{addons}: canvis d’activació pendents. Desa per aplicar-los.'},
+    'addon_external_applied': {'en': '{addons}: activation changes applied and saved.', 'es': '{addons}: cambios de activación aplicados y guardados.', 'ca': '{addons}: canvis d’activació aplicats i desats.'},
+    'addon_external_failed': {'en': '{name}: could not apply the change.', 'es': '{name}: no se pudo aplicar el cambio.', 'ca': '{name}: no s’ha pogut aplicar el canvi.'},
+})
+
+
+ADDON_MESSAGES.update({
+    'addon_incompatible': {'en': 'Incompatible plugin or required capabilities.', 'es': 'Plugin o capacidades requeridas incompatibles.', 'ca': 'Plugin o capacitats requerides incompatibles.'},
+    'addon_metadata_failed': {'en': 'Invalid plugin metadata.', 'es': 'Metadatos del plugin no válidos.', 'ca': 'Metadades del plugin no vàlides.'},
+    'addon_state_failed': {'en': 'Could not read the saved plugin preference.', 'es': 'No se pudo leer la preferencia guardada del plugin.', 'ca': 'No s’ha pogut llegir la preferència desada del plugin.'},
+    'addon_load_failed': {'en': 'Plugin could not start. You can disable it; restart after correcting the problem.', 'es': 'No se pudo iniciar el plugin. Puedes desactivarlo; reinicia tras corregir el problema.', 'ca': 'No s’ha pogut iniciar el plugin. Pots desactivar-lo; reinicia després de corregir el problema.'},
+    'addon_open_failed': {'en': 'Plugin window could not open. You can disable it.', 'es': 'No se pudo abrir la ventana del plugin. Puedes desactivarlo.', 'ca': 'No s’ha pogut obrir la finestra del plugin. Pots desactivar-lo.'},
+    'addon_cleanup_pending': {'en': 'Plugin cleanup is incomplete. Restart Termia to finish closing it.', 'es': 'El cierre del plugin está incompleto. Reinicia Termia para terminar de cerrarlo.', 'ca': 'El tancament del plugin és incomplet. Reinicia Termia per acabar de tancar-lo.'},
+})
+
+
+ADDON_MESSAGES.update({
+    "addon_catalog_diagnostics": {"en": "Diagnostics", "es": "Diagnósticos", "ca": "Diagnòstics"},
+    "addon_catalog_diagnostics_description": {
+        "en": "Monitor Termia’s resource usage and local processes.",
+        "es": "Consulta el consumo de recursos y los procesos locales de Termia.",
+        "ca": "Consulta el consum de recursos i els processos locals del Termia.",
+    },
+    "addon_catalog_statistics": {"en": "Statistics", "es": "Estadísticas", "ca": "Estadístiques"},
+    "addon_catalog_statistics_description": {
+        "en": "See how often you connect and how long sessions last.",
+        "es": "Consulta la frecuencia de conexión y la duración de las sesiones.",
+        "ca": "Consulta la freqüència de connexió i la durada de les sessions.",
+    },
+    "addon_catalog_scp": {"en": "SCP", "es": "SCP", "ca": "SCP"},
+    "addon_catalog_scp_description": {
+        "en": "Send local files to an SSH server.",
+        "es": "Envía archivos locales a un servidor SSH.",
+        "ca": "Envia fitxers locals a un servidor SSH.",
+    },
+    "addon_catalog_sftp": {"en": "SFTP", "es": "SFTP", "ca": "SFTP"},
+    "addon_catalog_sftp_description": {
+        "en": "Browse remote folders and transfer files in both directions.",
+        "es": "Explora carpetas remotas y transfiere archivos en ambos sentidos.",
+        "ca": "Explora carpetes remotes i transfereix fitxers en tots dos sentits.",
+    },
+    "addon_catalog_not_installed": {"en": "Not installed", "es": "Sin instalar", "ca": "Sense instal·lar"},
+    "addon_install_button": {
+        "en": "Download and install",
+        "es": "Descargar e instalar",
+        "ca": "Descarrega i instal·la",
+    },
+    "addon_install_in_progress": {
+        "en": "Downloading and verifying…",
+        "es": "Descargando y verificando…",
+        "ca": "S’està descarregant i verificant…",
+    },
+    "addon_install_ready": {
+        "en": "Installed. Turn it on and click Save.",
+        "es": "Instalado. Actívalo y pulsa Guardar.",
+        "ca": "Instal·lat. Activa’l i prem Desa.",
+    },
+    "addon_reinstall_button": {"en": "Reinstall", "es": "Reinstalar", "ca": "Reinstal·la"},
+    "addon_reinstall_title": {
+        "en": "Reinstall {name}?",
+        "es": "¿Reinstalar {name}?",
+        "ca": "Vols reinstal·lar {name}?",
+    },
+    "addon_reinstall_detail": {
+        "en": "The official package will replace the installed files when you restart Termia.",
+        "es": "El paquete oficial reemplazará los archivos instalados cuando reinicies Termia.",
+        "ca": "El paquet oficial reemplaçarà els fitxers instal·lats quan reiniciïs el Termia.",
+    },
+    "addon_install_restart": {
+        "en": "Package verified. Restart Termia to apply the replacement.",
+        "es": "Paquete verificado. Reinicia Termia para aplicar el reemplazo.",
+        "ca": "Paquet verificat. Reinicia el Termia per aplicar el reemplaçament.",
+    },
+    "addon_install_checksum_failed": {
+        "en": "The package failed SHA-256 verification.",
+        "es": "El paquete no ha superado la verificación SHA-256.",
+        "ca": "El paquet no ha superat la verificació SHA-256.",
+    },
+    "addon_install_download_failed": {
+        "en": "The official package could not be downloaded. Check your connection and try again.",
+        "es": "No se pudo descargar el paquete oficial. Comprueba la conexión y vuelve a intentarlo.",
+        "ca": "No s’ha pogut descarregar el paquet oficial. Comprova la connexió i torna-ho a provar.",
+    },
+    "addon_install_invalid_archive": {
+        "en": "The package contents are invalid or incompatible with Termia.",
+        "es": "El contenido del paquete no es válido o es incompatible con Termia.",
+        "ca": "El contingut del paquet no és vàlid o no és compatible amb el Termia.",
+    },
+    "addon_install_failed": {
+        "en": "The package could not be installed. Check the add-on folder permissions.",
+        "es": "No se pudo instalar el paquete. Comprueba los permisos de la carpeta de complementos.",
+        "ca": "No s’ha pogut instal·lar el paquet. Comprova els permisos de la carpeta de complements.",
+    },
+    "addon_install_destination_exists": {
+        "en": "An installation already exists. Reopen Add-ons to review it.",
+        "es": "Ya existe una instalación. Vuelve a abrir Complementos para revisarla.",
+        "ca": "Ja hi ha una instal·lació. Torna a obrir Complements per revisar-la.",
+    },
+    "addon_install_register_failed": {
+        "en": "Installed. Restart Termia to detect the add-on.",
+        "es": "Instalado. Reinicia Termia para detectar el complemento.",
+        "ca": "Instal·lat. Reinicia el Termia per detectar el complement.",
+    },
+})
 
 
 MESSAGES = {'servers': 'Show or hide server list',
@@ -344,6 +472,26 @@ MESSAGES = {'servers': 'Show or hide server list',
  'open_connection_in_split': 'Open connection in split…',
  'split_direction': 'Split direction',
  'connection': 'Connection',
+ 'ssh_tunnels': 'SSH Tunnels',
+ 'tunnel_create': 'Create SSH tunnel…',
+ 'tunnel_local_port': 'Local port',
+ 'tunnel_destination_host': 'Destination host',
+ 'tunnel_destination_port': 'Destination port',
+ 'tunnel_destination_hint': 'Use 127.0.0.1 if the service runs on the SSH server itself.',
+ 'tunnel_empty': 'No SSH tunnels yet.',
+ 'tunnel_start': 'Start tunnel',
+ 'tunnel_stop': 'Stop tunnel',
+ 'tunnel_remove': 'Remove from list',
+ 'tunnel_connecting': 'Connecting…',
+ 'tunnel_active': 'Tunnel active',
+ 'tunnel_stopping': 'Stopping tunnel…',
+ 'tunnel_stopped': 'Tunnel stopped',
+ 'tunnel_failed': 'The SSH tunnel closed unexpectedly.',
+ 'tunnel_timeout': 'Timed out waiting for the SSH tunnel.',
+ 'tunnel_invalid_host': 'Enter a valid destination hostname or IP address.',
+ 'tunnel_invalid_port': 'Enter ports between 1 and 65535.',
+ 'tunnel_port_in_use': 'A tunnel is already using that local port.',
+ 'tunnel_launch_failed': 'Could not start OpenSSH for the tunnel.',
  'search_connections': 'Search connections',
  'no_matching_connections': 'No matching connections.',
  'split_ssh_option': 'SSH · {name}',
@@ -448,6 +596,10 @@ MESSAGES = {'servers': 'Show or hide server list',
  'keybinding_action_focus_split_right': 'Focus split pane to the right',
  'keybinding_action_focus_split_up': 'Focus split pane above',
  'keybinding_action_focus_split_down': 'Focus split pane below',
+ 'keybinding_action_swap_split_down': 'Swap with split pane below',
+ 'keybinding_action_swap_split_up': 'Swap with split pane above',
+ 'keybinding_action_swap_split_right': 'Swap with split pane to the right',
+ 'keybinding_action_swap_split_left': 'Swap with split pane to the left',
  'close_app': 'Close Termia',
  'close_app_confirm': 'Do you want to close Termia?',
  'font_size': 'Font and size',
@@ -660,12 +812,14 @@ MESSAGES = {'servers': 'Show or hide server list',
  'help_workspaces_body': 'Save a workspace to reopen its terminal layout later. Closing a tab or pane ends its managed terminal processes; closing Termia also stops its managed processes. Restoring a layout starts sessions again, rather than preserving running processes.',
  'help_notes_body': 'Open Notes from the main menu for personal or server-associated notes. Organize them in categories and subcategories, search them and open several editor tabs. Changes are saved automatically; empty notes are not saved. Import and export are separate from connection configuration. Notes are never executed in terminals.',
  'help_snippets_body': 'Save reusable command snippets, organize them in categories and restrict their scope where needed. Review commands and variables before execution. Snippet shortcuts can be assigned in preferences; they apply to eligible active terminal panes.',
- 'help_addons_body': 'Enable or disable Statistics and the SFTP browser in Add-ons, then restart Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled.',
+ 'help_addons_body': 'Install, enable or disable add-ons in Add-ons. Save applies activation changes. Reinstalling an add-on requires restarting Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled.',
  'help_security_body': 'Use Security preferences to configure local storage protection. Obfuscation is not encryption. Encrypted storage requires a master password, which cannot be recovered if lost. Connection exports may contain credentials: keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup.',
  'help_updates_body': 'Open About and choose Check for updates to consult official releases. Automatic installation depends on the installation type and compatible release assets; development checkouts or local changes may require a manual update. Installation can request administrator authorization. Restart Termia after a successful update.',
  'help_shortcuts': 'Your keyboard shortcuts',
  'help_shortcuts_body': 'These are your current application shortcuts, including custom assignments. Change them in preferences. Disabled combinations are not handled by Termia. Snippet-specific assignments are managed separately in preferences.',
  'about_content': 'SSH connection manager with embedded terminals',
+ 'about_branch': 'Branch: {branch}',
+ 'about_commit': 'Commit: {commit}',
  'manage_snippets': 'Manage snippets',
  'manage_notes': 'Manage notes',
  'optional_tools': 'Add-ons',

@@ -2,11 +2,123 @@
 
 ## Unreleased
 
+## 0.6.5-beta - 2026-12-03
+
+Integrated beta since `0.6.4-beta`. Diagnostics, Statistics, SCP and SFTP are
+distributed separately. Back up your profile before upgrading. Preparation,
+validation and publication status are tracked in [#582](https://github.com/buuuki/termia/issues/582).
+
+### Added
+
+- Show the development cycle, branch and short commit in About for source
+  checkouts (#565).
+
+- Add a searchable SSH tunnel manager for local port forwarding from saved
+  connections, available from Tools and the connection menu (#563).
+
+- Merge live terminal tabs into split panes with a drop preview, preserving
+  their nested layouts and running processes (#561).
+
+- Discover, download and install official add-ons from a resizable, non-modal
+  Add-ons window, with checksum verification (#554).
+
+- Swap live split panes through configurable directional shortcuts or by
+  dragging the pane name in its status bar, using a preview of that bar (#316).
+
+### Fixed
+
+- Require a connection choice when the SSH tunnel search has multiple matches (#582).
+
+- Isolate simulated notification timer IDs from GLib in tests (#580).
+
+- Limit saved SSH tunnel passwords to the authentication phase (#572).
+
+- Keep About responsive while it reads checkout details from Git (#570).
+
+- Keep the active Retron appearance if saving a profile fails (#568).
+
+- Make the SCP cancellation test independent of real process sessions (#556).
+
+- Align the terminal status bar reveal button with the hide button and remove its focus glow (#552).
+
+- Remove the extra frame around the keyboard shortcut list (#550).
+
+- Hide the terminal status bar close icon to prevent accidental disconnects (#547).
+
+- Flush pending external Statistics data when a terminal session ends (#538).
+
+### Changed
+
+- Use lightweight CI checks for documentation-only pull requests (#559).
+
+- Record the closure of the Notes movement observation (#489).
+
+- Show plugin names without the External suffix in Add-ons (#545).
+
+- Distribute the SFTP explorer separately and apply activation on Save. Keep
+  authentication, worker operations and transfer cleanup in Termia (#543).
+
+- Keep SFTP shutdown state and worker inspection in the host service (#543).
+
+- Route SFTP views through named operations and create the worker service in
+  the host connection adapter (#543).
+
+- Keep SFTP endpoint credentials and host-key persistence behind the
+  connection adapter (#543).
+
+- Pass an operation endpoint and owner ID to the bundled SFTP launcher (#543).
+
+- Distribute the SCP upload UI as a contextual external plugin. Keep host key
+  decisions, credentials and transfer cleanup in Termia; disabling SCP cancels
+  its transfers while preserving SFTP (#540).
+
+- Distribute Statistics as an external plugin. Preserve profile data and the
+  previous activation choice, apply activation on Save, and include the plugin
+  in combined CI tests and coverage (#538).
+
+- Pin external Diagnostics sources in CI, run host and plugin integration suites,
+  and verify combined coverage inventory with separate totals (#536).
+
+- Separate Diagnostics sources, packaging and plugin tests into the local
+  `termia-plugins` tree; retain host contract tests and require both suites
+  for combined integration and coverage validation (#536).
+
+- Include external Diagnostics production modules in line and branch coverage
+  and document separate application/plugin reporting (#536).
+
+- Cover external-plugin Save/Cancel, locked profiles and partial-failure retry
+  in the optional tools dialog regression tests (#536).
+
+- Define experimental API 2 for trusted external plugins, separate Diagnostics
+  distribution, lifecycle contracts and in-process security limits (#536).
+
+- Document separate Diagnostics distribution and manual installation for
+  existing users in English, Spanish and Catalan (#536).
+
+### Refactored
+
+- Share the initial selection helper across the main, tab and sidebar menus (#578).
+
+### Removed
+
+- Remove unused Notes and dialog methods and test their supported UI actions (#576).
+
+- Remove the obsolete BuiltInTools adapter and verify legacy preferences through
+  the active plugin configuration path (#574).
+
+- Remove the bundled Statistics UI and collector and move their coverage to
+  the external plugin. Connection history retains its duration formatting (#538).
+
+- Remove the duplicate built-in Diagnostics implementation; retain its Core
+  context contract and run sampler/window regression tests against the external
+  plugin sources (#536).
+
 ## 0.6.4-beta - 2026-11-15
 
 Maintenance since `0.6.3-beta`. Publication status and validation limits are
 tracked in [#532](https://github.com/buuuki/termia/issues/532).
-The GTK/Wayland crash (#499) and Notes observation (#489) remain open.
+At publication, the GTK/Wayland crash (#499) and Notes observation (#489)
+remained open.
 Back up settings before upgrading: older clients reject the new terminal
 status-bar reveal preference and may recover terminal preferences using defaults.
 Restore compatible pre-upgrade settings before downgrading; see
@@ -91,8 +203,9 @@ Publication, annotated tag and fresh public asset checks verified in #508.
 
 Integrated beta delivery prepared in #508. This release includes the paste
 and Notes interaction changes as a release-specific PATCH scope exception.
-The reported GTK/Wayland crash (#499) and broader Notes movement investigation
-(#489) remain open; this delivery does not claim to resolve them.
+At publication, the reported GTK/Wayland crash (#499) and broader Notes
+movement investigation (#489) remained open; this delivery did not claim to
+resolve them.
 
 ### Changed
 

@@ -4,15 +4,10 @@ Termia és un gestor de connexions SSH i espais de treball de terminal per a Lin
 Reuneix sessions locals i remotes, espais de treball desats i transferències de
 fitxers en terminals VTE integrats amb GTK 4.
 
-**Aquest README descriu `0.6.4-beta`, una versió preliminar de manteniment.**
-Inclou correccions de temes, barres laterals, barres d'estat i divisions del
-terminal, Notes, previsualització d'enganxament, snippets i llançadors. Han passat
-les proves de l'aplicació i les comprovacions d'instal·lació, actualització
-i Wayland del paquet als laboratoris existents d'Ubuntu 24/26.
-Els resultats, les limitacions i l'estat de publicació són a
-[#532](https://github.com/buuuki/termia/issues/532). Els enllaços de descàrrega i
-les ordres d'actualització mitjançant l'etiqueta estaran disponibles quan es
-publiqui aquesta versió.
+**Aquest README descriu `0.6.5-beta`.**
+Inclou túnels SSH locals, controls de panells dividits amb sessions actives
+i complements separats de Diagnòstics, Estadístiques, SCP i SFTP. Segueix-ne
+la validació i la publicació a [#582](https://github.com/buuuki/termia/issues/582).
 
 ![Termia amb diverses sessions SSH integrades](../img/termia-screenshot.png)
 
@@ -35,6 +30,12 @@ publiqui aquesta versió.
   La drecera no detecta peticions de contrasenya. La protecció depèn de
   Seguretat; consulta la [compatibilitat](STORAGE_MIGRATIONS.md) abans d'actualitzar.
 - Espais de treball desats i restauració opcional de la sessió anterior.
+- Intercanvia panells arrossegant-ne el nom sobre un altre de la mateixa pestanya.
+  Pots assignar les dreceres d’intercanvi a les preferències de teclat.
+- Per fusionar pestanyes, arrossega la d’origen i mantén el punter sobre la de
+  destinació. Baixa al terminal i deixa anar la pestanya a la vora ressaltada.
+  Les sessions actives i els seus panells es mouen junts. Deixa anar la pestanya
+  a la barra per reordenar-la.
 - Cada barra d'estat mostra el nom de la connexió i un indicador d'estat amb
   color; en passar-hi el ratolí es veuen els detalls del procés o error.
   Els terminals locals mostren Iniciant, En execució o Finalitzat i fan servir
@@ -114,7 +115,19 @@ compartits de Notes, snippets, SFTP, preferències i registres de l’actualitza
 colors de l’editor de Notes són independents; els diàlegs del portal de l’escriptori
 poden conservar el tema del sistema.
 
-**Eines** també obre **Diagnòstic de Termia**, una finestra independent compartida
+Diagnòstics, Estadístiques, SCP i SFTP
+es distribueixen per separat. Obre **Complements** i prem **Descarrega i
+instal·la** per al complement oficial que vulguis. Termia verifica la suma i el
+registra a la sessió. Activa'l i prem **Desa** per utilitzar-lo sense reiniciar.
+La reinstal·lació d'un complement existent s'aplica en reiniciar.
+
+La finestra es pot redimensionar i es manté disponible mentre fas servir els
+terminals. Els plugins s'executen amb els permisos de Termia. Instal·la només
+plugins de confiança. Les sumes fixades a Termia verifiquen els paquets
+oficials seleccionats per a aquesta versió.
+
+Amb el plugin instal·lat i activat, **Eines** obre
+**Diagnòstic de Termia**, una finestra independent compartida
 per les finestres del mateix procés. Separa CPU, memòria resident, fils i descriptors
 de Termia i els seus fills locals, i mostra sessions, terminals VTE i clients SSH.
 Només supervisa mentre és oberta, aproximadament cada cinc segons. L’historial
@@ -128,16 +141,43 @@ la supervisió; no cobreix tots els processos històrics. Les mesures no disponi
 apareixen com un guió. No recull ordres, variables d’entorn ni credencials,
 i no acaba processos.
 
+Amb SCP activat, **Enviar fitxers al servidor** apareix als menús del servidor
+i del terminal SSH. Desactivar-lo cancel·la les seleccions i els enviaments
+pendents. Estadístiques conserva la preferència i l'historial en desactivar-lo
+o eliminar-lo.
+
+### Túnels SSH
+
+Obre **Eines → Túnels SSH** o fes clic dret en una connexió SSH desada i
+tria **Crea un túnel SSH…** per preseleccionar-la. Cerca pel nom de la connexió,
+usuari o servidor. Indica un port local lliure i el servidor i port de
+destinació, i prem **Inicia el túnel**. Si un servei web escolta al port 80
+del mateix servidor SSH, usa `127.0.0.1` i `80` com a destinació i `8080`
+com a port local. Quan estigui actiu, obre `http://127.0.0.1:8080` al teu
+equip.
+
+El port local només és accessible des del teu equip. El servidor SSH obre
+la connexió amb la destinació i ha de permetre el reenviament TCP. Termia
+usa les dades desades i els fitxers d'amfitrions coneguts predeterminats
+d'OpenSSH. La clau del servidor ha de ser de confiança prèviament. S'admeten
+contrasenyes desades i claus explícites, predeterminades o de l'agent.
+Els fitxers de configuració d'OpenSSH, incloses opcions com `ProxyJump`,
+i els avisos interactius d'autenticació queden fora de l'abast.
+
+Tancar la finestra de túnels o una pestanya de terminal deixa el túnel actiu.
+Per tancar-lo, prem **Atura el túnel** o surt de Termia. Els túnels s'esborren
+en sortir.
+
 ## Estat de la versió
 
-**[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** continua
-en beta i inclou correccions de temes, barres laterals, terminals, Notes
-i llançadors. Consulta [CHANGELOG.md](../CHANGELOG.md)
-per veure els canvis des de 0.6.3-beta.
-El tancament inesperat de GTK/Wayland (#499) i la investigació general sobre
-el moviment de Notes (#489) continuen oberts.
+El paquet i les ordres de l'etiqueta de més avall es podran fer servir un cop
+publicada `0.6.5-beta`. Consulta a [CHANGELOG.md](../CHANGELOG.md) els canvis
+des de [0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
+El tancament inesperat de GTK/Wayland (#499) segueix en observació.
 
 Abans d’actualitzar, tanca Termia i fes una còpia de seguretat del perfil.
+Instal·la per separat els complements que necessitis i comprova'n l'activació
+abans de reprendre la feina. Conserva la còpia per si tornes a la beta anterior.
 Abans de tornar de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
 previ: la versió anterior rebutja la nova preferència del botó per mostrar
 la barra d'estat i pot restablir les preferències del terminal als valors
@@ -150,10 +190,10 @@ les dades més recents per separat. Consulta la
 ## Instal·lar a Ubuntu 24.04 o posterior
 
 Paquet Debian:
-[termia_0.6.4.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.4-beta/termia_0.6.4.beta-1_all.deb).
+[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.4.beta-1_all.deb
+sudo apt install ./termia_0.6.5.beta-1_all.deb
 ```
 
 APT instal·la les dependències necessàries, el llançador i la icona.
@@ -199,14 +239,18 @@ Per a un checkout net, un cop publicada l'etiqueta:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.4-beta
-git merge --ff-only v0.6.4-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
+git merge --ff-only v0.6.5-beta
 ./scripts/termia-setup.sh install
 ```
 
 Atura't si la primera ordre mostra canvis locals o el merge no pot avançar
 mitjançant fast-forward. Completa el setup abans de reiniciar i consulta la
 [compatibilitat de dades](STORAGE_MIGRATIONS.md) abans de tornar a una versió anterior.
+
+Quant a s’obre amb la versió de l’aplicació. En una còpia de desenvolupament,
+mostra la versió de desenvolupament, la branca (si en té) i el commit abreujat
+quan Git respon. Les instal·lacions publicades mostren la versió oficial.
 
 Des de 0.6.1-beta, **Quant a → Cerca actualitzacions** detecta versions de
 manteniment beta/RC posteriors de la mateixa sèrie MAJOR.MINOR, incloses
@@ -223,8 +267,10 @@ Debian de la mateixa versió de l'aplicació.
 ## Ajuda i proves aïllades
 
 Obre **Ajuda** des del menú principal per consultar els fluxos d'ús i les dreceres.
-Els complements opcionals d'Estadístiques i SFTP es gestionen des de
-**Complements**; els canvis requereixen reiniciar i desactivar-los conserva les dades.
+Gestiona Estadístiques i SFTP des de **Complements**. Els canvis d’activació
+s’apliquen en prémer **Desa**. Instal·la el navegador des de la mateixa finestra. SFTP
+respecta la preferència anterior fins que desis una tria per al plugin.
+Desactivar-lo tanca els navegadors i cancel·la les transferències.
 
 Per provar un checkout amb un perfil buit o una còpia separada d'algunes dades:
 
@@ -272,7 +318,7 @@ sudo apt build-dep .
 dpkg-buildpackage -us -uc -b
 ```
 
-El paquet es crea al directori pare com a `termia_0.6.4~beta-1_all.deb`.
+El paquet es crea al directori pare com a `termia_0.6.5~beta-1_all.deb`.
 Una compilació local és independent del fitxer oficial de la release
 i no té necessàriament la mateixa suma de comprovació.
 

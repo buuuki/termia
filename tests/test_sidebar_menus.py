@@ -32,8 +32,11 @@ class ServerContextMenuTests(unittest.TestCase):
             read_only=False, encryption_locked=False,
             data=SimpleNamespace(servers=self.servers),
         )
+        self.host.terminal_menu_actions = SimpleNamespace(send_files=Mock(), browse_files=Mock())
         self.host.sftp_tool = SimpleNamespace(browse=Mock())
+        self.host.browse_sftp = self.host.sftp_tool.browse
         self.host.notes_dialogs = SimpleNamespace(show_for_server_after_popover=Mock())
+        self.host.ssh_tunnels = SimpleNamespace(show=Mock())
         self.host.t = lambda key: key
         self.host.get_sidebar_scroll_values = lambda: (11.0, 83.0)
         self.host.preserve_sidebar_scroll = Mock()
@@ -76,6 +79,15 @@ class ServerContextMenuTests(unittest.TestCase):
         self.assertIsInstance(menu, Gtk.PopoverMenu)
         return menu
 
+    def test_absent_scp_keeps_sftp_in_the_server_menu(self):
+        self.host.terminal_menu_actions.send_files = None
+        menu = self.open_menu()
+        model = menu.get_menu_model()
+        labels = [model.get_item_attribute_value(i, "label", None).unpack()
+                  for i in range(model.get_n_items())]
+        self.assertNotIn("send_files_to_server", labels)
+        self.assertIn("sftp_browse", labels)
+
     def entry(self, widget, label):
         if isinstance(widget, Gtk.Label) and widget.get_label() == label:
             return widget.get_parent()
@@ -90,7 +102,7 @@ class ServerContextMenuTests(unittest.TestCase):
     def test_variants_share_native_menu_anchor_order_and_scroll_preservation(self):
         old = None
         labels = ["add_favorite", "connect", "notes_view_server", "edit_server",
-                  "clone_connection", "send_files_to_server", "sftp_browse", "delete_server"]
+                  "clone_connection", "tunnel_create", "send_files_to_server", "sftp_browse", "delete_server"]
         for kind, x in (("server", 10), ("favorite", 80), ("recent", 160)):
             menu = self.open_menu(kind, x=x)
             if old is not None:
@@ -116,7 +128,8 @@ class ServerContextMenuTests(unittest.TestCase):
         for action, label in (("favorite", "add_favorite"), ("connect", "connect"),
                               ("edit", "edit_server"), ("clone", "clone_connection"),
                               ("send-files", "send_files_to_server"), ("delete", "delete_server"),
-                              ("notes", "notes_view_server"), ("sftp", "sftp_browse")):
+                              ("notes", "notes_view_server"), ("sftp", "sftp_browse"),
+                              ("ssh-tunnel", "tunnel_create")):
             with self.subTest(action=action):
                 menu = self.open_menu()
                 self.entry(menu, label).emit("clicked")
@@ -128,12 +141,15 @@ class ServerContextMenuTests(unittest.TestCase):
                     self.host.notes_dialogs.show_for_server_after_popover.assert_called_once_with(menu, "two")
                 elif action == "sftp":
                     self.host.sftp_tool.browse.assert_called_once_with(menu, None, self.servers[1])
+                elif action == "ssh-tunnel":
+                    self.host.ssh_tunnels.show.assert_called_once_with("two")
                 else:
                     self.commands[action].assert_called_once_with(None, menu, "two")
                 for command in self.commands.values():
                     command.reset_mock()
                 self.host.notes_dialogs.show_for_server_after_popover.reset_mock()
                 self.host.sftp_tool.browse.reset_mock()
+                self.host.ssh_tunnels.show.reset_mock()
 
     def test_read_only_locked_and_optional_sftp(self):
         self.host.store.read_only = True
@@ -143,7 +159,7 @@ class ServerContextMenuTests(unittest.TestCase):
         for label in ("connect", "notes_view_server", "send_files_to_server", "sftp_browse"):
             self.assertTrue(self.entry(menu, label).is_sensitive())
         self.host.close_active_context_menu()
-        self.host.sftp_tool = None
+        self.host.terminal_menu_actions.browse_files = None
         menu = self.open_menu()
         self.assertIsNone(self.entry(menu, "sftp_browse"))
         self.host.store.encryption_locked = True
@@ -203,7 +219,7 @@ class ServerContextMenuTests(unittest.TestCase):
         menu = self.open_menu()
         tool = self.host.sftp_tool
         self.entry(menu, "sftp_browse").emit("clicked")
-        self.host.sftp_tool = None
+        self.host.terminal_menu_actions.browse_files = None
         self.drain(wait=True)
         tool.browse.assert_not_called()
 
@@ -490,7 +506,8 @@ class GroupContextMenuTests(unittest.TestCase):
             self.assertIsNone(self.host.active_context_popover)
 
     def test_switching_server_and_group_menus_preserves_each_cached_popup(self):
-        self.host.sftp_tool = None
+        self.host.terminal_menu_actions = SimpleNamespace(send_files=Mock(), browse_files=Mock())
+        self.host.terminal_menu_actions.browse_files = None
         group_menu = self.open_menu()
         self.host.show_row_context_menu(
             SidebarRow("server", "one", "Server"), self.button, 20, 10,

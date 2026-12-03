@@ -1,5 +1,22 @@
 # Regression Checks and Protected Behaviors
 
+## Official add-on installation
+
+- With an empty isolated plugin directory, install each official add-on from
+  Add-ons, activate it and save. Verify its actions become available without
+  restarting and the terminal remains usable while the window is open.
+- Check cancellation, download and checksum errors, read-only profiles,
+  concurrent windows and staged replacement after restart. Verify third-party
+  add-ons and saved enablement choices remain available.
+
+## Status bar reveal button
+
+- In System, Light, Dark and Retron, hide and reveal the status bar in local
+  and split terminals. Check that the reveal button aligns with the hide button
+  and uses matching sizing and hover states, without a focus border or glow.
+- Repeat with a customized Retron button profile and verify the reveal button
+  remains free of the profile's button glow.
+
 ## Desktop launcher instances
 
 - In an isolated GNOME laboratory, install the source launcher with
@@ -108,6 +125,14 @@ mouse/keyboard activation, arrows, Tab, Enter, Space, Escape, second-click and
 outside dismissal at small, maximized and restored window sizes. Repeat in
 System/Light/Dark/Retron and EN/ES/CA; only Retron offers the appearance editor.
 
+For the external Diagnostics implementation, launch
+`python3 tools/addon-lab/run.py` with its isolated laboratory profile and the
+sibling `termia-plugins` sources (or explicit `TERMIA_PLUGINS_DIR`). Repeat
+with `python3 tools/addon-lab/run.py --without-addon`: Diagnostics must be absent
+and ordinary terminal operations must remain available. No remote host is needed.
+In the enabled run, disable and re-enable Diagnostics through optional tools and
+Save; verify that disabling closes its window and stops monitoring.
+
 Open diagnostics from two application windows: both must use the same independent
 window and aggregate their sessions. Split/close local terminals and verify VTE
 counts and separate main/child CPU, resident memory, threads and descriptors.
@@ -119,9 +144,12 @@ selection; repeat when old rows expire at the 60-sample limit. Current metrics
 continue refreshing with history collapsed. Close during sampling and reopen: timers/workers must stop with
 no late UI updates. Closing diagnostics must preserve terminals and main windows.
 Recheck header controls, VTE focus, menus, tabs and splits. No remote host is needed.
-Run `python3 scripts/run_sandbox_tests.py tests.test_tool_launcher tests.test_diagnostics tests.test_diagnostics_view`
-for registry availability, window lifecycle, permission failures, reparenting and
-PID-reuse checks.
+Run the host checks with
+`python3 scripts/run_sandbox_tests.py tests.test_tool_launcher tests.test_diagnostics_contract tests.test_plugin_runtime`.
+Run the plugin's window, sampling, translation and packaging checks separately:
+`python3 scripts/run_sandbox_tests.py discover -s ../termia-plugins/termia_plugins_tests -t ../termia-plugins`.
+Both suites are required for plugin integration changes; missing external sources
+must fail validation. Neither suite replaces the other.
 
 
 - Launch `scripts/run_test_instance.sh retron-editor-486`, select Retron in
@@ -371,9 +399,14 @@ Long measurements and release-platform checks remain separate validation work.
   and dark appearance. Selection must highlight only the icon/title block with
   slightly rounded corners and space before/after its content, not the whole
   row. Check short/ellipsized long names and keyboard selection changes.
-- Private tab dragging must highlight the source tab without outlining or
-  illuminating the entire tab strip or header as a drop target. Dropping over
-  terminal content must not reorder tabs or insert a private ID.
+- Drag a tab and pause over another tab to reveal it while the strip order
+  stays fixed. Drop on the strip to reorder, or move into the terminal and
+  drop on the highlighted half to merge. Check each edge and cancel an
+  in-progress drag. The private drag ID must never reach terminal input.
+- Merge a tab with nested splits into a pane of another split tab. Check
+  divider proportions, focus, existing shell state, and exit or disconnect
+  of an individual moved pane. Verify workspace layout capture and the pane
+  limit when merging.
 - With at least twelve tabs overflowing a narrow window, drag one repeatedly
   across the visible tabs, pause at both strip edges to scroll, leave the header
   and return, then drop. Repeat in both directions without GTK aborts. Scrolling
@@ -1204,9 +1237,12 @@ Long measurements and release-platform checks remain separate validation work.
   Ubuntu Mono with DejaVu Sans Mono/monospace fallbacks, without changing the
   shell font. Check capsule corners, 8px below the bar and equal status
   padding in single/split panes. The rounded focus border encloses the terminal
-  scroller only. Check dark/light custom terminal colors, Hide, Disconnect,
+  scroller only. Check dark/light custom terminal colors, Hide, contextual Disconnect,
   timer/status updates and keyboard focus, including nested and detached panes.
   Showing/hiding the bar must retain divider positions and terminal focus.
+- Live panes and failed split panes show no close icon in the bar. Verify
+  Disconnect and End local terminal in the context menu, and the reconnect
+  button when the last pane is retained after a manual disconnect.
 - In all themes, each status bar shows a colored dot, a translated session
   state and its saved connection/profile name. Verify yellow while starting,
   green once the child process starts and muted on exit/disconnect/failure.
@@ -1218,6 +1254,13 @@ Long measurements and release-platform checks remain separate validation work.
   containing markup characters must display literally. Full names, PID and
   errors belong in tooltips; language changes must refresh all open labels,
   including disconnected panes. Retired panes must not receive UI updates.
+- Swap two live panes in the same tab by dragging their status label and using
+  configured shortcuts. During a drag, check the tinted status bar and its
+  preview, including the state and timer. The tint should clear on drop or
+  cancellation.
+  Check nested dividers, retained focus, running
+  terminals and workspace restoration. Cancel a drag over another tab,
+  a divider or the source pane. Check that VTE text selection still works.
 - Showing or hiding a pane status bar must preserve the existing position of
   every affected split divider.
 - Standard-theme bars must touch lower/right split dividers without clipping,
@@ -1282,21 +1325,31 @@ Long measurements and release-platform checks remain separate validation work.
 - Statistics collection must remain lightweight and should not continuously write to disk on every keypress.
 - Statistics must be disabled by default and must not record command or keystroke counters, even when enabled.
 - Disabling Statistics from **Add-ons** must stop new aggregate connection
-  and duration counters from being recorded or flushed after the next restart.
+  and duration counters from being recorded after Save.
 - Global and current-run connection counters must remain separate.
 - Per-session statistics must correspond to the selected terminal pane.
 - Statistics remains disabled by default. When it is off, its main and terminal
   menu actions must be absent, and no aggregate statistics writes may occur.
 - The SFTP browser remains on by default. Disabling it must hide both sidebar
   and terminal-menu actions without disabling SCP or changing saved credentials.
-- Optional-tool changes take effect only after restart and must never delete
-  statistics data or interrupt existing SFTP transfers.
+- SFTP activation changes take effect on Save. Disabling it closes its explorers
+  and cancels their transfers without stopping SCP.
 
-### Optional built-in tools
+### External SCP uploads
 
-- In an isolated test profile, toggle Statistics and SFTP in Add-ons,
-  restart Termia, and verify the main, server, and terminal menus reflect each
-  choice. Re-enable both, restart, and verify their previous data remains.
+- Check Send files in the saved server and SSH terminal menus with SCP
+  enabled, disabled and absent. Changing the saved choice updates menu actions.
+- Cancel during file selection, destination entry and process execution.
+  Closing an owner session must cancel its transfers. Disabling SCP must
+  cancel SCP transfers only. Verify that SFTP remains available.
+- Exercise fingerprint rejection, password cancellation and invalid paths using
+  synthetic fixtures. The external regression uses local substitute commands.
+
+### Optional tools
+
+- In an isolated profile, verify Statistics menu actions change on Save and
+  retained data survives removal and reinstallation. Toggle SFTP, save, and
+  verify the server and terminal menus reflect its saved choice.
 - With Statistics enabled, open and close local, SSH, and split panes; verify
   connection counts, duration counts, current-run counts, and shutdown flushes
   without duplicate records. Repeat with Statistics disabled and verify no
@@ -1306,6 +1359,26 @@ Long measurements and release-platform checks remain separate validation work.
   not affect SCP or terminal operation.
 
 ## Manual Regression Checklist
+
+### Local SSH tunnels
+
+- Open **Tools → SSH Tunnels** and filter several saved connections by name,
+  user and host. Check that a unique match is selected, multiple matches
+  require a choice, and **Create SSH tunnel…** preselects the connection from
+  the sidebar. Replace a search with no results with one that matches several
+  connections and verify that **Start tunnel** stays disabled until you choose
+  a connection.
+- With a trusted test SSH server and an HTTP service available from it, forward
+  a free local port and request the service through `127.0.0.1`. Verify that
+  the listener binds only to that address. Repeat with the port occupied and
+  with an untrusted SSH server. Both failures should appear in the manager.
+- With a synthetic saved password, verify forwarding after authentication
+  resources have been released. Repeat with key authentication. Check that bad
+  authentication, stopping while connecting, startup timeout, and application
+  shutdown leave no temporary authentication helper.
+- Hide and reopen the nonmodal window and close a terminal tab while the
+  tunnel is active. The forward should keep working until stopped. Verify
+  the port is released on **Stop tunnel** and when quitting Termia.
 
 ### About updates
 
@@ -1345,7 +1418,17 @@ Long measurements and release-platform checks remain separate validation work.
   transparent exterior; preserve version, license, issue link and native dialog appearance. Check keyboard access,
   light/dark themes, and English/Spanish/Catalan. Terminal and split geometry
   must remain unchanged; opening About alone must not query the network.
+- Delay the checkout lookup. About must open with the application version while
+  the main window stays responsive. Apply Git details when the lookup succeeds.
+  Close and reopen during a lookup; a late result must not update a closed
+  dialog or replace the new dialog's result. Keep the application version when
+  Git fails or times out.
 - Run from the development branch: no downgrade to beta.1 is offered and the
+  About version matches the development cycle. Verify an issue branch from
+  that cycle shows the same version, its own name and short commit. A detached
+  development checkout shows only the short commit beside the version. An
+  installed release and its detached release tag show the published version.
+  When testing updates, confirm the
   checkout restriction is explained. Verify no-update, offline, timeout,
   malformed metadata and newer compatible release states using injected clients.
 - Check numeric legacy beta ordering, unnumbered beta maintenance and
@@ -1899,8 +1982,11 @@ For a fresh line/branch coverage baseline, use the commands in
 [Contributing: Coverage with unittest](../CONTRIBUTING.md#coverage-with-unittest).
 Keep unittest and its existing test modules and runner. Coverage subprocess
 measurement must include the child test process, preserve the unittest exit
-status and keep GTK/SFTP resources isolated. Confirm all production modules
-appear in the reports, including those never imported. Review terminal/VTE
+status and keep GTK/SFTP resources isolated. Confirm all Termia, Diagnostics,
+Statistics, SCP and SFTP production modules appear in the combined reports, including
+those never imported. Use the separate plugin checkout's combined coverage
+procedure; the standalone host measurement covers only `src/termia`. Report separate application/plugin totals and the combined
+result; retain the plugin measurement when its sources move. Review terminal/VTE
 cleanup, orphan handling, SSH/SFTP shutdown, GTK signal disposal and add-on
 enabled/disabled paths. Record gaps and skipped tests without adding a minimum
 percentage or treating unexecuted/native code as verified.
@@ -1917,8 +2003,9 @@ tests.
 When practical, add targeted tests for pure logic such as prompt templates,
 config migration, import/export, and statistics.
 
-The automated equivalent runs in GitHub Actions for every pull request and
-every push to `main`.
+The automated equivalent runs in GitHub Actions for code pull requests and
+pushes to `main`. Documentation-only pull requests run lightweight checks
+and comparative static analysis.
 
 ### Updater preview tool hardening (#428)
 
