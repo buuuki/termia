@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- Keep the active Retron appearance if saving a profile fails (#568).
+
 - Make the SCP cancellation test independent of real process sessions (#556).
 
 - Align the terminal status bar reveal button with the hide button and remove its focus glow (#552).

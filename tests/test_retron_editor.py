@@ -290,11 +290,18 @@ class RetronEditorTests(unittest.TestCase):
         editor.response(Gtk.ResponseType.CANCEL)
         self.assertEqual(self.runtime.profile, saved)
         editor = self.editor()
+        editor.preview.set_active(False)
+        provider = self.runtime.provider
+        raw = self.path.read_bytes()
         editor._set("radius", 30)
         with patch.object(self.runtime.store, "save", side_effect=OSError("synthetic failure")):
             editor.response(Gtk.ResponseType.OK)
         self.assertIs(self.runtime.editor, editor)
         self.assertTrue(editor.error.get_text())
+        self.assertEqual(editor.draft["common"]["normal"]["radius"], 30)
+        self.assertEqual(self.runtime.profile, saved)
+        self.assertIs(self.runtime.provider, provider)
+        self.assertEqual(self.path.read_bytes(), raw)
         editor.response(Gtk.ResponseType.CANCEL)
         self.assertEqual(self.runtime.profile, saved)
 
@@ -511,6 +518,32 @@ class RetronEditorTests(unittest.TestCase):
             self.assertFalse(button.get_sensitive())
         with self.assertRaises(PermissionError):
             editor._store_name("Read only")
+
+    def test_failed_save_as_keeps_the_appearance_with_preview_disabled(self):
+        editor = self.editor()
+        editor._store_name("Soft")
+        editor.preview.set_active(False)
+        profile = deepcopy(self.runtime.profile)
+        provider = self.runtime.provider
+        raw = self.path.read_bytes()
+        editor._set("radius", 30)
+        draft = deepcopy(editor.draft)
+
+        with (
+            patch.object(self.runtime.store, "save", side_effect=OSError("synthetic failure")),
+            self.assertRaises(OSError),
+        ):
+            editor._store_name("Another")
+
+        self.assertEqual(editor.selection, "Soft")
+        self.assertEqual(editor.draft, draft)
+        self.assertEqual(self.runtime.profile, profile)
+        self.assertIs(self.runtime.provider, provider)
+        self.assertEqual(self.path.read_bytes(), raw)
+
+        editor._store_name("Another")
+        self.assertEqual(self.runtime.profile, draft)
+        self.assertEqual(self.runtime.store.active_name, "Another")
 
     def test_delete_selected_keeps_appearance_and_rename_does_not_commit_draft(self):
         editor = self.editor()
