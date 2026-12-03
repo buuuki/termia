@@ -252,7 +252,9 @@ Atura't si la primera ordre mostra canvis locals o el merge no pot avançar
 mitjançant fast-forward. Completa el setup abans de reiniciar i consulta la
 [compatibilitat de dades](STORAGE_MIGRATIONS.md) abans de tornar a una versió anterior.
 
-En una còpia de desenvolupament, Quant a mostra la versió de desenvolupament, la branca (si en té) i el commit abreujat. Les instal·lacions publicades mostren la versió oficial.
+Quant a s’obre amb la versió de l’aplicació. En una còpia de desenvolupament,
+mostra la versió de desenvolupament, la branca (si en té) i el commit abreujat
+quan Git respon. Les instal·lacions publicades mostren la versió oficial.
 
 Des de 0.6.1-beta, **Quant a → Cerca actualitzacions** detecta versions de
 manteniment beta/RC posteriors de la mateixa sèrie MAJOR.MINOR, incloses
