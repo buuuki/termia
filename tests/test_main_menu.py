@@ -98,22 +98,54 @@ class MainMenuResetTests(unittest.TestCase):
                     with patch("termia.about_version.__version__", release):
                         self.assertEqual(about_version(), (release, "", ""))
 
-    def test_about_is_independent_of_main_window(self) -> None:
+    def test_about_loads_checkout_details_without_blocking_the_dialog(self) -> None:
         host = MainMenuMixin()
-        host.t = lambda key: key
-        with (
-            patch("termia.main_menu.Gtk.AboutDialog") as about,
-            patch("termia.main_menu.about_version", return_value=("0.6.5-dev", "feature/example", "123abcd")),
-            patch("termia.main_menu.ABOUT_IMAGE") as image,
-            patch("termia.update_view.attach_updates"),
-        ):
-            image.exists.return_value = False
-            host.on_about(None)
+        translations = {"about_branch": "Branch: {branch}", "about_commit": "Commit: {commit}"}
+        host.t = lambda key: translations.get(key, key)
+        checkout = ("0.6.5-dev", "feature/example", "123abcd")
+        fallback = (__version__, "", "")
+        for metadata, mapped in ((checkout, True), (checkout, False), (fallback, True)):
+            with (
+                self.subTest(metadata=metadata, mapped=mapped),
+                patch("termia.main_menu.Gtk.AboutDialog") as about,
+                patch("termia.main_menu.about_version", return_value=metadata) as resolve,
+                patch("termia.main_menu.ABOUT_IMAGE") as image,
+                patch("termia.main_menu.Thread") as worker,
+                patch("termia.main_menu.GLib.idle_add") as schedule,
+                patch("termia.update_view.attach_updates"),
+            ):
+                image.exists.return_value = False
+                dialog = about.return_value
+                dialog.weak_ref.return_value.return_value = dialog
 
-        about.assert_called_once_with(modal=False)
-        about.return_value.set_version.assert_called_once_with("0.6.5-dev")
-        about.return_value.set_destroy_with_parent.assert_not_called()
-        about.return_value.present.assert_called_once_with()
+                host.on_about(None)
+
+                about.assert_called_once_with(modal=False)
+                dialog.present.assert_called_once_with()
+                dialog.set_destroy_with_parent.assert_not_called()
+                dialog.set_version.assert_called_once_with(__version__)
+                dialog.set_comments.assert_called_once_with("about_content")
+                resolve.assert_not_called()
+                worker.return_value.start.assert_called_once_with()
+
+                worker.call_args.kwargs["target"]()
+                if metadata == fallback:
+                    schedule.assert_not_called()
+                    continue
+
+                callback, *result = schedule.call_args.args
+                self.assertEqual(tuple(result), checkout)
+                dialog.set_version.assert_called_once_with(__version__)
+                dialog.get_mapped.return_value = mapped
+                self.assertEqual(callback(*result), GLib.SOURCE_REMOVE)
+                if mapped:
+                    dialog.set_version.assert_called_with(checkout[0])
+                    dialog.set_comments.assert_called_with(
+                        "about_content\n\nBranch: feature/example\nCommit: 123abcd",
+                    )
+                else:
+                    dialog.set_version.assert_called_once_with(__version__)
+                    dialog.set_comments.assert_called_once_with("about_content")
 
     def test_reset_main_menu_returns_to_top_level_without_replacing_content(self) -> None:
         popover = FakePopover()

@@ -1412,6 +1412,11 @@ Long measurements and release-platform checks remain separate validation work.
   transparent exterior; preserve version, license, issue link and native dialog appearance. Check keyboard access,
   light/dark themes, and English/Spanish/Catalan. Terminal and split geometry
   must remain unchanged; opening About alone must not query the network.
+- Delay the checkout lookup. About must open with the application version while
+  the main window stays responsive. Apply Git details when the lookup succeeds.
+  Close and reopen during a lookup; a late result must not update a closed
+  dialog or replace the new dialog's result. Keep the application version when
+  Git fails or times out.
 - Run from the development branch: no downgrade to beta.1 is offered and the
   About version matches the development cycle. Verify an issue branch from
   that cycle shows the same version, its own name and short commit. A detached

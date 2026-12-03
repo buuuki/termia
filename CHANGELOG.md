@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- Keep About responsive while it reads checkout details from Git (#570).
+
 - Keep the active Retron appearance if saving a profile fails (#568).
 
 - Make the SCP cancellation test independent of real process sessions (#556).
