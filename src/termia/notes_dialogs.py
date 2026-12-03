@@ -2456,10 +2456,6 @@ class NotesDialogs:
             return
         self.remove_editor_tab(key)
 
-    def close_active_editor_tab(self) -> None:
-        if self.active_editor_tab_key is not None:
-            self.close_editor_tab(self.active_editor_tab_key)
-
     def on_close_editor_tab_response(self, dialog: Gtk.AlertDialog, result: Gio.AsyncResult, key: str) -> None:
         try:
             response = dialog.choose_finish(result)
