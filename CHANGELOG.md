@@ -87,6 +87,9 @@
 
 ### Removed
 
+- Remove the obsolete BuiltInTools adapter and verify legacy preferences through
+  the active plugin configuration path (#574).
+
 - Remove the bundled Statistics UI and collector and move their coverage to
   the external plugin. Connection history retains its duration formatting (#538).
 

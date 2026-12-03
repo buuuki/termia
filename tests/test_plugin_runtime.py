@@ -1,10 +1,15 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
+from contextlib import closing, contextmanager
 from pathlib import Path
+from unittest.mock import Mock, patch
 
+from termia.models import AppSettings
 from termia.plugin_runtime import PluginRuntime
+from termia.stores import ConnectionStore
 
 CODE = """API_VERSION = 2
 class Controller:
@@ -85,6 +90,73 @@ Controller.on_session_event = record
         self.assertTrue(self.runtime(legacy_defaults={"sample": True}).plugins["sample"].requested_enabled)
         self.saved("disabled")
         self.assertFalse(self.runtime(legacy_defaults={"sample": True}).plugins["sample"].requested_enabled)
+
+    def test_application_uses_legacy_settings_until_plugin_choices_are_saved(self):
+        from termia.app import TermiaApp
+
+        for identifier in ("sftp", "statistics"):
+            directory = self.root / identifier
+            package = directory / "src/sample"
+            package.mkdir(parents=True)
+            (package / "__init__.py").touch()
+            (directory / "plugin.json").write_text(
+                json.dumps({**self.data, "id": identifier}),
+                encoding="utf-8",
+            )
+
+        root = Path(self.temp.name)
+        settings_path = root / "settings.json"
+
+        def open_store():
+            return closing(ConnectionStore(
+                root / "connections.json",
+                settings_path=settings_path,
+                statistics_path=root / "statistics.json",
+                lock_path=root / "instance.lock",
+                history_path=root / "history.jsonl",
+                notes_path=root / "notes.json",
+            ))
+
+        @contextmanager
+        def open_runtime(store):
+            app = TermiaApp()
+            # Keep real activation and persistence while the plugin loader
+            # tests cover importing executable packages.
+            with (
+                patch.object(PluginRuntime, "_create", side_effect=lambda _: Mock(spec=["show", "close"])),
+                patch("termia.app.PLUGINS_DIR", self.root),
+                patch("termia.app.PLUGIN_SETTINGS_DIR", self.profile),
+                patch.dict(os.environ, {"TERMIA_DISABLE_PLUGINS": "0"}),
+            ):
+                app.initialize_plugins(store)
+                with closing(app.plugins) as runtime:
+                    yield runtime
+
+        def active_ids(runtime):
+            return {identifier for identifier, plugin in runtime.plugins.items() if plugin.instance is not None}
+
+        with open_store() as store, open_runtime(store) as runtime:
+            self.assertEqual(active_ids(runtime), {"sftp"})
+
+        settings_path.write_text(json.dumps({"app": {"statistics_enabled": True}}), encoding="utf-8")
+        with open_store() as store:
+            with open_runtime(store) as runtime:
+                self.assertEqual(active_ids(runtime), {"sftp", "statistics"})
+            store.update_optional_tools(statistics_enabled=True, sftp_enabled=False)
+            store.update_app_settings(AppSettings(theme="system"))
+            store.data.statistics.connections = 4
+            store.save_statistics()
+
+        with open_store() as store, open_runtime(store) as runtime:
+            self.assertEqual(active_ids(runtime), {"statistics"})
+            runtime.set_enabled("statistics", False)
+            runtime.set_enabled("sftp", True)
+
+        with open_store() as store, open_runtime(store) as runtime:
+            self.assertEqual(active_ids(runtime), {"sftp"})
+            self.assertTrue(store.data.app.statistics_enabled)
+            self.assertFalse(store.data.app.sftp_enabled)
+            self.assertEqual(store.data.statistics.connections, 4)
 
     def test_new_plugin_is_disabled(self):
         runtime = self.runtime()
