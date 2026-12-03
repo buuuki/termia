@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- Isolate simulated notification timer IDs from GLib in tests (#580).
+
 - Limit saved SSH tunnel passwords to the authentication phase (#572).
 
 - Keep About responsive while it reads checkout details from Git (#570).

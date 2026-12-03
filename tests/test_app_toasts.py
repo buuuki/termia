@@ -1,6 +1,6 @@
 import unittest
 from types import MethodType, SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from termia.app import TOAST_VISIBLE_SECONDS, TermiaWindow
 from termia.notifications import (
@@ -62,11 +62,15 @@ class AppToastTests(unittest.TestCase):
     def test_group_keeps_the_highest_severity_icon_until_hidden(self) -> None:
         host = self.host()
 
-        with patch("termia.app.GLib.timeout_add_seconds", side_effect=[7, 8, 9]):
+        with (
+            patch("termia.app.GLib.source_remove") as source_remove,
+            patch("termia.app.GLib.timeout_add_seconds", side_effect=[7, 8, 9]),
+        ):
             host.show_toast("Connected", NotificationSeverity.SUCCESS)
             host.show_toast("Connection failed", NotificationSeverity.ERROR)
             host.show_toast("Closing connection", NotificationSeverity.INFORMATION)
 
+        self.assertEqual(source_remove.call_args_list, [call(7), call(8)])
         self.assertEqual(host.toast_severity, NotificationSeverity.ERROR)
         host.toast_icon.set_from_icon_name.assert_called_with(
             NOTIFICATION_ICONS[NotificationSeverity.ERROR]
