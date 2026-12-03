@@ -4,15 +4,10 @@ Termia es un gestor de conexiones SSH y espacios de trabajo de terminal para Lin
 Reúne sesiones locales y remotas, espacios de trabajo guardados y transferencias
 de archivos en terminales VTE integrados con GTK 4.
 
-**Este README describe `0.6.4-beta`, una versión preliminar de mantenimiento.**
-Incluye correcciones de temas, paneles laterales, barras de estado y divisiones
-del terminal, Notas, vista previa de pegado, snippets y lanzadores. Han pasado
-las pruebas de la aplicación y las comprobaciones de instalación, actualización
-y Wayland del paquete en los laboratorios existentes de Ubuntu 24/26.
-Los resultados, las limitaciones y el estado de publicación están en
-[#532](https://github.com/buuuki/termia/issues/532). Los enlaces de descarga y
-las órdenes de actualización mediante el tag estarán disponibles cuando se
-publique esta versión.
+**Este README describe `0.6.5-beta`.**
+Incluye túneles SSH locales, controles de paneles divididos con sesiones activas
+y complementos separados de Diagnósticos, Estadísticas, SCP y SFTP. Sigue
+la validación y la publicación en [#582](https://github.com/buuuki/termia/issues/582).
 
 ![Termia con varias sesiones SSH integradas](../img/termia-screenshot.png)
 
@@ -121,7 +116,7 @@ compartidos de Notas, snippets, SFTP, preferencias y registros del actualizador.
 colores del editor de Notas son independientes; los diálogos del portal del escritorio
 pueden conservar el tema del sistema.
 
-En esta rama de desarrollo, Diagnósticos, Estadísticas, SCP y SFTP se
+Diagnósticos, Estadísticas, SCP y SFTP se
 distribuyen por separado. Abre **Complementos** y pulsa **Descargar e instalar**
 para el complemento oficial que quieras. Termia verifica su suma y lo registra
 en la sesión. Actívalo y pulsa **Guardar** para usarlo sin reiniciar. La
@@ -129,7 +124,8 @@ reinstalación de un complemento existente se aplica al reiniciar.
 
 La ventana puede redimensionarse y permanece disponible mientras usas los
 terminales. Los plugins se ejecutan con los permisos de Termia. Instala solo
-plugins de confianza.
+plugins de confianza. Las sumas fijadas en Termia verifican los paquetes
+oficiales seleccionados para esta versión.
 
 Con el plugin instalado y activado, **Herramientas** abre
 **Diagnóstico de Termia**, una ventana independiente
@@ -174,14 +170,14 @@ al salir.
 
 ## Estado de la versión
 
-**[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** sigue
-en beta e incluye correcciones de temas, paneles laterales, terminales, Notas
-y lanzadores. Consulta [CHANGELOG.md](../CHANGELOG.md)
-para ver los cambios desde 0.6.3-beta.
-El cierre inesperado de GTK/Wayland (#499) sigue abierto. La investigación sobre
-el movimiento de Notas (#489) se cerró tras 20 días sin recurrencias comunicadas.
+El paquete y las órdenes del tag de abajo se podrán usar una vez publicada
+`0.6.5-beta`. Consulta en [CHANGELOG.md](../CHANGELOG.md) los cambios desde
+[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
+El cierre inesperado de GTK/Wayland (#499) sigue en observación.
 
 Antes de actualizar, cierra Termia y copia tu perfil como respaldo.
+Instala por separado los complementos que necesites y comprueba su activación
+antes de reanudar el trabajo. Conserva la copia por si vuelves a la beta anterior.
 Antes de volver de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
 previo: la versión anterior rechaza la nueva preferencia del botón para revelar
 la barra de estado y puede restablecer las preferencias del terminal a sus
@@ -194,10 +190,10 @@ los datos más recientes. Consulta la
 ## Instalar en Ubuntu 24.04 o posterior
 
 Paquete Debian:
-[termia_0.6.4.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.4-beta/termia_0.6.4.beta-1_all.deb).
+[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.4.beta-1_all.deb
+sudo apt install ./termia_0.6.5.beta-1_all.deb
 ```
 
 APT instala las dependencias necesarias, el lanzador y el icono.
@@ -243,8 +239,8 @@ Para un checkout limpio, una vez publicada la etiqueta:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.4-beta
-git merge --ff-only v0.6.4-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
+git merge --ff-only v0.6.5-beta
 ./scripts/termia-setup.sh install
 ```
 
@@ -322,7 +318,7 @@ sudo apt build-dep .
 dpkg-buildpackage -us -uc -b
 ```
 
-El paquete se crea en el directorio padre como `termia_0.6.4~beta-1_all.deb`.
+El paquete se crea en el directorio padre como `termia_0.6.5~beta-1_all.deb`.
 Una compilación local es independiente del archivo oficial de la release
 y no tiene necesariamente la misma suma de comprobación.
 

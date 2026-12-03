@@ -5,10 +5,43 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from gi.repository import GLib
+import gi
 
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, Gtk
+
+from termia.choice_widgets import choice_id
 from termia.models import Server
+from termia.ssh_tunnel_window import SshTunnelWindow
 from termia.ssh_tunnels import SshTunnels, TunnelError, forwarding_host
+
+
+@unittest.skipUnless(Gtk.init_check(), "GTK display unavailable")
+class SshTunnelWindowTests(unittest.TestCase):
+    def test_requires_a_choice_after_searching_for_multiple_matches(self):
+        servers = [
+            Server("alpha", "Shared Alpha", "alpha.invalid", "alice"),
+            Server("beta", "Shared Beta", "beta.invalid", "bob"),
+        ]
+        dialog = SshTunnelWindow(None, lambda: servers, lambda: True, str)
+        self.addCleanup(dialog.shutdown)
+        dialog.show("beta")
+        self.assertEqual(choice_id(dialog.connection), "beta")
+
+        dialog.connection_search.set_text("no-such-fixture")
+        self.assertFalse(dialog.start_button.get_sensitive())
+        dialog.connection_search.set_text("shared")
+        self.assertEqual(dialog.connection.get_model().get_n_items(), 3)
+        self.assertEqual(dialog.connection.get_selected_item().get_string(), "select_server")
+        self.assertFalse(choice_id(dialog.connection))
+        self.assertFalse(dialog.start_button.get_sensitive())
+
+        dialog.connection.set_selected(2)
+        dialog.show()
+        self.assertEqual(choice_id(dialog.connection), "beta")
+        self.assertTrue(dialog.start_button.get_sensitive())
+        dialog.connection_search.set_text("alice alpha.invalid")
+        self.assertEqual(choice_id(dialog.connection), "alpha")
 
 
 class SshTunnelTests(unittest.TestCase):

@@ -1365,7 +1365,9 @@ Long measurements and release-platform checks remain separate validation work.
 - Open **Tools → SSH Tunnels** and filter several saved connections by name,
   user and host. Check that a unique match is selected, multiple matches
   require a choice, and **Create SSH tunnel…** preselects the connection from
-  the sidebar.
+  the sidebar. Replace a search with no results with one that matches several
+  connections and verify that **Start tunnel** stays disabled until you choose
+  a connection.
 - With a trusted test SSH server and an HTTP service available from it, forward
   a free local port and request the service through `127.0.0.1`. Verify that
   the listener binds only to that address. Repeat with the port occupied and
@@ -1980,8 +1982,8 @@ For a fresh line/branch coverage baseline, use the commands in
 [Contributing: Coverage with unittest](../CONTRIBUTING.md#coverage-with-unittest).
 Keep unittest and its existing test modules and runner. Coverage subprocess
 measurement must include the child test process, preserve the unittest exit
-status and keep GTK/SFTP resources isolated. Confirm all application and
-Diagnostics plugin production modules appear in the combined reports, including
+status and keep GTK/SFTP resources isolated. Confirm all Termia, Diagnostics,
+Statistics, SCP and SFTP production modules appear in the combined reports, including
 those never imported. Use the separate plugin checkout's combined coverage
 procedure; the standalone host measurement covers only `src/termia`. Report separate application/plugin totals and the combined
 result; retain the plugin measurement when its sources move. Review terminal/VTE
@@ -2001,8 +2003,9 @@ tests.
 When practical, add targeted tests for pure logic such as prompt templates,
 config migration, import/export, and statistics.
 
-The automated equivalent runs in GitHub Actions for every pull request and
-every push to `main`.
+The automated equivalent runs in GitHub Actions for code pull requests and
+pushes to `main`. Documentation-only pull requests run lightweight checks
+and comparative static analysis.
 
 ### Updater preview tool hardening (#428)
 

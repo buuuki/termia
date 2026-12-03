@@ -33,23 +33,26 @@ class SshTunnelWindow:
             self.build_window()
         if server_id is not None:
             self.connection_search.set_text("")
-        self.refresh_connections(server_id)
+        self.refresh_connections(server_id or choice_id(self.connection))
         self.window.unminimize()
         self.window.present()
         if server_id is None:
             self.connection_search.grab_focus()
 
     def refresh_connections(self, server_id: str | None = None) -> None:
-        selected = server_id or choice_id(self.connection)
         query = self.connection_search.get_text().casefold().split()
-        clear_choices(self.connection)
+        matches = []
         for server in self.servers():
             label = f"{server.name} · {server.user}@{server.host}"
             if all(word in label.casefold() for word in query):
-                append_choice(self.connection, server.id, label)
-        restored = selected is not None and select_choice(self.connection, selected)
-        if query and not restored and self.connection.get_model().get_n_items() != 1:
-            self.connection.set_selected(Gtk.INVALID_LIST_POSITION)
+                matches.append((server.id, label))
+        clear_choices(self.connection)
+        if len(matches) > 1:
+            append_choice(self.connection, "", self.translate("select_server"))
+        for identifier, label in matches:
+            append_choice(self.connection, identifier, label)
+        if matches and (not server_id or not select_choice(self.connection, server_id)):
+            self.connection.set_selected(0)
         self.update_start_button()
 
     def build_window(self) -> None:
@@ -119,14 +122,15 @@ class SshTunnelWindow:
 
     def update_start_button(self, *_args) -> None:
         self.start_button.set_sensitive(
-            self.available() and choice_id(self.connection) is not None
+            self.available() and bool(choice_id(self.connection))
             and bool(self.destination_host.get_text().strip())
         )
 
     def start_tunnel(self, _button: Gtk.Button) -> None:
         if not self.available():
             return
-        server = find_server(self.servers(), choice_id(self.connection))
+        server_id = choice_id(self.connection)
+        server = find_server(self.servers(), server_id) if server_id else None
         if server is None:
             self.show()
             return
