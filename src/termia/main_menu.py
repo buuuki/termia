@@ -18,21 +18,7 @@ from .dialog_actions import add_dialog_action_button as add_shared_dialog_action
 from .dialog_window import DialogWindow
 from .keybindings import KEYBINDING_ACTIONS, keybinding_label
 from .main_menu_actions import MainMenuActions
-
-
-def _clear_initial_menu_selection(widget: Gtk.Widget) -> bool:
-    """Clear the initial native menu highlight once, preserving later navigation."""
-    if widget.get_css_name() == "modelbutton":
-        widget.unset_state_flags(Gtk.StateFlags.SELECTED)
-        return GLib.SOURCE_REMOVE
-    child = widget.get_first_child()
-    while child is not None:
-        if child.get_css_name() == "modelbutton":
-            child.unset_state_flags(Gtk.StateFlags.SELECTED)
-            return GLib.SOURCE_REMOVE
-        _clear_initial_menu_selection(child)
-        child = child.get_next_sibling()
-    return GLib.SOURCE_REMOVE
+from .menu_selection import clear_initial_menu_selection
 
 
 def _configure_submenu_dismissal(popover: Gtk.PopoverMenu) -> None:
@@ -61,7 +47,7 @@ def _configure_submenu_dismissal(popover: Gtk.PopoverMenu) -> None:
 
         def clear_highlight() -> bool:
             if panel.get_visible():
-                _clear_initial_menu_selection(panel)
+                clear_initial_menu_selection(panel)
             return GLib.SOURCE_REMOVE
 
         def mapped(_panel) -> None:
@@ -217,7 +203,7 @@ class MainMenuMixin:
         popover.insert_action_group("main-menu", action_group)
         popover.set_menu_model(model)
         _configure_submenu_dismissal(popover)
-        popover.connect("show", lambda source: GLib.idle_add(_clear_initial_menu_selection, source))
+        popover.connect("show", lambda source: GLib.idle_add(clear_initial_menu_selection, source))
         popover.connect("closed", lambda *_args: self.reset_main_menu(popover))
         return popover
 
