@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- Limit saved SSH tunnel passwords to the authentication phase (#572).
+
 - Keep About responsive while it reads checkout details from Git (#570).
 
 - Keep the active Retron appearance if saving a profile fails (#568).

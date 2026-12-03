@@ -1370,6 +1370,10 @@ Long measurements and release-platform checks remain separate validation work.
   a free local port and request the service through `127.0.0.1`. Verify that
   the listener binds only to that address. Repeat with the port occupied and
   with an untrusted SSH server. Both failures should appear in the manager.
+- With a synthetic saved password, verify forwarding after authentication
+  resources have been released. Repeat with key authentication. Check that bad
+  authentication, stopping while connecting, startup timeout, and application
+  shutdown leave no temporary authentication helper.
 - Hide and reopen the nonmodal window and close a terminal tab while the
   tunnel is active. The forward should keep working until stopped. Verify
   the port is released on **Stop tunnel** and when quitting Termia.
