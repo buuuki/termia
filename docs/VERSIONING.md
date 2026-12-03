@@ -73,13 +73,21 @@ GTK/Wayland crash (#499) and Notes movement investigation (#489) remained open.
 `0.6.4-beta` is PATCH maintenance of `0.6.3-beta`, collecting theme, sidebar,
 terminal status-bar/split, Notes, paste-preview, snippet and launcher corrections.
 Preparation is tracked in [#532](https://github.com/buuuki/termia/issues/532).
-It retains beta maturity. Application and laboratory package checks have passed;
-publication status, remaining gates and validation limits are tracked in #532.
+It was published as a beta. Application, package and public asset validation
+results and limits are recorded in #532.
 At publication, the GTK/Wayland crash (#499) and Notes observation (#489)
 remained open.
 Restore compatible pre-upgrade settings before downgrading because older
 terminal-settings constructors reject the new status-bar reveal preference;
 see [storage compatibility](STORAGE_MIGRATIONS.md#schema-inventory).
+
+### 0.6.5-beta release scope
+
+`0.6.5-beta` is the approved integrated beta from `0.6.5-dev`. It includes
+local SSH tunnels, split-pane controls, About improvements and external
+add-ons. Preparation and validation are tracked in
+[#582](https://github.com/buuuki/termia/issues/582). Complete source validation
+before packaging. Follow the draft and public asset gates below.
 
 A release candidate is optional. A beta may become the stable release directly
 once it meets the release criteria. Publish an `rc` when an additional round
@@ -123,11 +131,9 @@ state into `main`, create the matching annotated tag and GitHub release, and
 then create the next `<MAJOR.MINOR.PATCH>-dev` branch from the updated
 `main`.
 
-The previous delivery, `0.6.3-beta`, is tracked in
-[#508](https://github.com/buuuki/termia/issues/508). The `0.6.4-beta` preparation
-has been promoted from `0.6.4-dev` into `main`; publication status is tracked
-in #532. Promotion does not publish release assets. Keep `0.6.4-dev` active
-until publication completes, then create `0.6.5-dev`
+The published `0.6.4-beta` delivery is tracked in
+[#532](https://github.com/buuuki/termia/issues/532). Promotion does not publish
+release assets. Keep `0.6.5-dev` active until publication completes, then create `0.6.6-dev`
 from the updated `main`. Retain previous branches unless cleanup is approved.
 The branch transition does not change the application version. Future feature
 work or stable promotion requires separate approval; do not automatically

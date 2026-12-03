@@ -4,13 +4,10 @@ Termia is a GTK 4 terminal workspace and SSH connection manager for Linux.
 It brings local and remote sessions, saved workspaces, and file transfers
 together in embedded VTE terminals.
 
-**This README describes `0.6.4-beta`, a maintenance prerelease.**
-It includes theme, sidebar, terminal status-bar/split, Notes, paste-preview,
-snippet and launcher corrections. Application tests and package installation,
-upgrade and Wayland checks have passed in the existing Ubuntu 24/26 laboratories.
-Results, limitations and publication status are recorded in
-[#532](https://github.com/buuuki/termia/issues/532). Download links and tag-based
-update commands below become available when this release is published.
+**This README describes `0.6.5-beta`.**
+It includes local SSH tunnels, live split-pane controls and separate
+Diagnostics, Statistics, SCP and SFTP add-ons. Follow its validation and
+publication in [#582](https://github.com/buuuki/termia/issues/582).
 
 ![Termia showing multiple embedded SSH terminal sessions](img/termia-screenshot.png)
 
@@ -113,7 +110,7 @@ Retron also styles secondary window frames and shared Notes, snippets, SFTP, pre
 and update-log containers. Notes editor colors remain independent; native desktop portal
 dialogs may retain the system theme.
 
-In this development branch, Diagnostics, Statistics, SCP and SFTP are
+Diagnostics, Statistics, SCP and SFTP are
 separately distributed add-ons. Open **Add-ons** and choose **Download and
 install** for an official package. Termia verifies its checksum and registers
 the add-on immediately. Enable it and click **Save** to use it without
@@ -164,13 +161,14 @@ Closing the tunnel window or a terminal tab leaves the tunnel running. Select
 
 ## Release status
 
-**[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)** retains
-beta maturity with theme, sidebar, terminal, Notes and launcher corrections.
-See [CHANGELOG.md](CHANGELOG.md) for changes since 0.6.3-beta.
-The GTK/Wayland crash (#499) remains open. The Notes movement investigation
-(#489) was closed after 20 days without a reported recurrence.
+The package and tag commands below apply once `0.6.5-beta` is published.
+See [CHANGELOG.md](CHANGELOG.md) for changes since
+[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
+The GTK/Wayland crash (#499) remains under observation.
 
-Before upgrading, close Termia and back up your profile.
+Before upgrading, close Termia and back up your profile. Install the separate
+add-ons you need and verify their saved activation choices before resuming work.
+Keep the pre-upgrade backup available if you return to the previous beta.
 Before returning from `0.6.4-beta` to `0.6.3-beta`, restore the pre-upgrade
 `settings.json`: the older client rejects the new status-bar reveal-button
 preference and may reset terminal preferences to defaults. Sidebar width
@@ -182,10 +180,10 @@ See [storage compatibility](docs/STORAGE_MIGRATIONS.md#schema-inventory).
 ## Install on Ubuntu 24.04 or newer
 
 Debian package:
-[termia_0.6.4.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.4-beta/termia_0.6.4.beta-1_all.deb).
+[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.4.beta-1_all.deb
+sudo apt install ./termia_0.6.5.beta-1_all.deb
 ```
 
 APT installs the required dependencies, desktop launcher, and icon.
@@ -230,8 +228,8 @@ For a clean source checkout, after the release tag is published:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.4-beta
-git merge --ff-only v0.6.4-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
+git merge --ff-only v0.6.5-beta
 ./scripts/termia-setup.sh install
 ```
 
@@ -309,7 +307,7 @@ dpkg-buildpackage -us -uc -b
 ```
 
 The package is created in the parent directory as
-`termia_0.6.4~beta-1_all.deb`. A local build is separate from the official
+`termia_0.6.5~beta-1_all.deb`. A local build is separate from the official
 release asset and does not necessarily have the same checksum.
 
 ## Documentation

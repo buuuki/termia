@@ -1,3 +1,11 @@
+termia (0.6.5~beta-1) unstable; urgency=medium
+
+  * Prepare the integrated beta with local SSH tunnels, live split-pane
+    controls, and separately distributed official add-ons (#582).
+  * Update the English, Spanish, and Catalan release documentation.
+
+ -- Jordi Pons <jpons.git@proton.me>  Thu, 03 Dec 2026 15:00:04 +0100
+
 termia (0.6.4~beta-1) unstable; urgency=medium
 
   * Prepare beta maintenance with theme, sidebar, terminal status-bar and

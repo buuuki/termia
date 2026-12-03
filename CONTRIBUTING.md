@@ -63,10 +63,10 @@ from the published baseline, as described in [Versioning](docs/VERSIONING.md).
 Handle maintenance and future development sequentially; do not work on
 multiple issues/branches or publish multiple open PRs concurrently.
 
-Use `0.6.4-dev` until `v0.6.4-beta` is published. After publication, create
-`0.6.5-dev` from the updated `main` for further maintenance. Retain the previous
-branches unless their cleanup is approved. Preparation of the `0.6.4-beta`
-maintenance delivery is tracked in #532. Follow [Versioning](docs/VERSIONING.md)
+Use `0.6.5-dev` until `v0.6.5-beta` is published. After publication, create
+`0.6.6-dev` from the updated `main`. Retain the previous branches unless
+their cleanup is approved. Preparation of the `0.6.5-beta` delivery is
+tracked in #582. Follow [Versioning](docs/VERSIONING.md)
 for candidate validation and publication. Future feature deliveries and stable
 promotion require separate approval.
 
@@ -121,8 +121,10 @@ For UI, keyboard shortcut, SSH, settings, import/export, or terminal color chang
 
 If a check cannot be run, mention that in the pull request with the reason.
 
-GitHub Actions runs the unittest suite, translation validation, and Python
-syntax checks automatically for every pull request and every push to `main`.
+GitHub Actions runs both unittest suites with combined coverage, translation
+validation and Python syntax checks on code pull requests and pushes to
+`main`. Documentation-only pull requests run the lightweight documentation
+checks and comparative static analysis.
 
 ### Coverage with unittest
 
@@ -183,12 +185,12 @@ Install the development-only tools in a virtual environment, then compare your
 working changes against the target branch of the change. For ordinary maintenance,
 use the active development branch named above; for a release promotion into `main`,
 use `origin/main`. Confirm that the corresponding local remote-tracking reference
-is current. The example below targets `0.6.4-dev`; replace it when the target changes.
+is current. The example below targets `0.6.5-dev`; replace it when the target changes.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-ci.txt
-TERMIA_ANALYSIS_BASE=$(git merge-base HEAD origin/0.6.4-dev)
+TERMIA_ANALYSIS_BASE=$(git merge-base HEAD origin/0.6.5-dev)
 PATH="$PWD/.venv/bin:$PATH" python3 scripts/check_static_analysis.py --base "$TERMIA_ANALYSIS_BASE"
 ```
 

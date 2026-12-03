@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.6.5-beta - 2026-12-03
+
+Integrated beta since `0.6.4-beta`. Diagnostics, Statistics, SCP and SFTP are
+distributed separately. Back up your profile before upgrading. Preparation,
+validation and publication status are tracked in [#582](https://github.com/buuuki/termia/issues/582).
+
 ### Added
 
 - Show the development cycle, branch and short commit in About for source
@@ -20,6 +26,8 @@
   dragging the pane name in its status bar, using a preview of that bar (#316).
 
 ### Fixed
+
+- Require a connection choice when the SSH tunnel search has multiple matches (#582).
 
 - Isolate simulated notification timer IDs from GLib in tests (#580).
 

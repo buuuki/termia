@@ -26,8 +26,8 @@ Keep changes small, explicit, and aligned with the existing GTK/VTE architecture
 
 ## Development Workflow
 
-- Base issue branches on `0.6.4-dev` until `v0.6.4-beta` is published, then
-  on `0.6.5-dev`, created from the updated `main`. New target
+- Base issue branches on `0.6.5-dev` until `v0.6.5-beta` is published, then
+  on `0.6.6-dev`, created from the updated `main`. New target
   branches use `X.Y.Z-dev`, such as `0.6.1-dev`, without a `release/` prefix
   or a maturity suffix. Retain the previous branches unless cleanup is approved.
   Use `main` only for release preparation and
@@ -69,7 +69,8 @@ Keep changes small, explicit, and aligned with the existing GTK/VTE architecture
   apply on Save, including SFTP.
 - Keep external installation and updates manual. Plugin code runs in Termia's
   process with its permissions; injected capabilities are not a security boundary.
-  Installing or replacing plugin code requires restart. Do not introduce hot
+  Register newly installed official add-ons through Add-ons. Restart after
+  manual installation or replacement of plugin code. Do not introduce hot
   reload, sandboxing, marketplaces, automatic installation or updates, or a
   general dependency manager without a separately reviewed decision.
 - Keep architecture documentation aligned with the implementation. Distinguish

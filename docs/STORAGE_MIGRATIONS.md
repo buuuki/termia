@@ -149,7 +149,7 @@ credentials or private notes. Isolated test instances use their own profile.
   Before first launch with schema 4 support, close Termia and make an offline
   backup of connections.json. Writable startup migrates and saves older schemas;
   read-only loading does not rewrite them. Versions before `0.6.2-beta` cannot
-  read schema 4; `0.6.2-beta`, `0.6.3-beta` and the `0.6.4-beta` candidate can.
+  read schema 4; `0.6.2-beta` through the `0.6.5-beta` candidate can.
   Before downgrading to a version without schema 4 support, restore the
   pre-upgrade backup and keep a separate protected copy of newer data.
 - `settings.json`: object schema `1`; optional `app.connection_sidebar_width`
