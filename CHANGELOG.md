@@ -85,6 +85,10 @@
 - Document separate Diagnostics distribution and manual installation for
   existing users in English, Spanish and Catalan (#536).
 
+### Refactored
+
+- Share the initial selection helper across the main, tab and sidebar menus (#578).
+
 ### Removed
 
 - Remove unused Notes and dialog methods and test their supported UI actions (#576).

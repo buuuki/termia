@@ -26,6 +26,7 @@ from .connection_utils import (
     unique_workspace_clone_name,
 )
 from .dialog_window import DialogWindow
+from .menu_selection import clear_initial_menu_selection
 from .models import Group, LocalTerminalProfile, Server, Workspace
 from .sidebar_projection import SidebarRow as RowObject
 from .sidebar_projection import build_sidebar_projection
@@ -39,21 +40,6 @@ from .workspace_layout import (
 
 GROUP_START_CONFIRMATION_THRESHOLD = 10
 SERVER_GROUP_DND_MIME_TYPE = "application/x-termia-server-id"
-
-
-def _clear_initial_menu_selection(widget: Gtk.Widget) -> bool:
-    """Clear the initial native menu highlight once, preserving later navigation."""
-    if widget.get_css_name() == "modelbutton":
-        widget.unset_state_flags(Gtk.StateFlags.SELECTED)
-        return GLib.SOURCE_REMOVE
-    child = widget.get_first_child()
-    while child is not None:
-        if child.get_css_name() == "modelbutton":
-            child.unset_state_flags(Gtk.StateFlags.SELECTED)
-            return GLib.SOURCE_REMOVE
-        _clear_initial_menu_selection(child)
-        child = child.get_next_sibling()
-    return GLib.SOURCE_REMOVE
 
 
 class SidebarTreeNode(GObject.Object):
@@ -1140,7 +1126,7 @@ class SidebarMixin:
         popover.set_pointing_to(rect)
         self.active_context_popover = popover
         popover.popup()
-        GLib.idle_add(_clear_initial_menu_selection, popover)
+        GLib.idle_add(clear_initial_menu_selection, popover)
         self.preserve_sidebar_scroll()
 
     def build_server_context_menu(self) -> Gtk.PopoverMenu:
@@ -1248,7 +1234,7 @@ class SidebarMixin:
         popover.set_pointing_to(rect)
         self.active_context_popover = popover
         popover.popup()
-        GLib.idle_add(_clear_initial_menu_selection, popover)
+        GLib.idle_add(clear_initial_menu_selection, popover)
         self.preserve_sidebar_scroll()
 
     def build_group_context_menu(self) -> Gtk.PopoverMenu:
