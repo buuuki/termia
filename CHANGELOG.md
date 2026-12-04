@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Clarify where to check out `termia` and `termia-plugins` when developing or
+  testing add-ons (#586).
+
 ## 0.6.5-beta - 2026-12-03
 
 Integrated beta since `0.6.4-beta`. Diagnostics, Statistics, SCP and SFTP are
