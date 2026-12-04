@@ -154,12 +154,27 @@ Open `htmlcov/index.html` for module details and missing branches. A focused
 run can use `coverage run scripts/run_sandbox_tests.py tests.test_terminal_cleanup`;
 its results are not a full-suite baseline. Erase old data before a new baseline.
 The commands above measure all host production Python under `src/termia`,
-including unimported modules. Diagnostics, Statistics, SCP and SFTP sources and tests live in the
-separate sibling `termia-plugins` checkout. For plugin or shared-contract work,
-also run its suite and the combined coverage procedure in that checkout's
-`README.md`; a host-only report does not establish plugin coverage. Keep separate
-Termia, Diagnostics, Statistics, SCP and SFTP subtotals and a combined result. Missing plugin sources must
-block combined validation rather than silently reduce its scope.
+including unimported modules. Run them from the `termia` repository root.
+
+For plugin or shared-contract work, check out both repositories under the same
+parent directory:
+
+```text
+workspace/
+├── termia/
+└── termia-plugins/
+```
+
+From the `termia` root, `../termia-plugins` points to the plugin sources and
+tests. If the plugin checkout is elsewhere, use its actual path in test
+commands and set `TERMIA_PLUGINS_DIR` to that path when launching the add-on
+lab.
+
+Run the plugin suite and combined coverage procedure as described in the
+`termia-plugins` README. A host-only report does not establish plugin coverage.
+Keep separate Termia, Diagnostics, Statistics, SCP and SFTP subtotals and a
+combined result. Missing plugin sources must block combined validation rather
+than silently reduce its scope.
 Dependencies, tests and generated reports are outside that measurement scope.
 There is initially no minimum percentage. The combined CI checks out
 `${{ github.repository_owner }}/termia-plugins` at the full commit SHA pinned in
