@@ -9,6 +9,9 @@
 
 ### Changed
 
+- Enable the customized local Bash prompt by default and honor the selected
+  shell when starting a local terminal (#591).
+
 - Refine tab highlighting, simplify header and server-list icon buttons, and
   align the main window controls across appearance modes (#588).
 

@@ -14,6 +14,12 @@ from termia.terminal_config import (
 
 
 class TerminalConfigTests(unittest.TestCase):
+    def test_custom_local_prompt_defaults_to_soft_white(self) -> None:
+        settings = TerminalSettings()
+
+        self.assertTrue(settings.prompt_enabled)
+        self.assertEqual(settings.prompt_color, "#eeeeec")
+
     def test_prompt_template_defaults_and_preview(self) -> None:
         self.assertEqual(normalized_prompt_template(""), r"\u@\h:\w\$ ")
         self.assertEqual(normalized_prompt_template(r"\w \$ "), r"\u@\h:\w\$ ")

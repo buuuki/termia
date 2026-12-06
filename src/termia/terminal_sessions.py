@@ -120,20 +120,9 @@ class TerminalSessionsMixin:
         return os.environ.get("SHELL") or GLib.find_program_in_path("bash") or "/bin/sh"
 
     def build_local_terminal_command(self, profile: LocalTerminalProfile | None) -> list[str]:
-        if profile is None:
-            shell = self.default_local_terminal_shell()
-            command: list[str] = [shell]
-            if self.store.data.terminal.prompt_enabled:
-                bash_path = GLib.find_program_in_path("bash")
-                if bash_path is not None:
-                    return build_local_prompt_shell_command(
-                        self.store.data.terminal, bash_path,
-                        report_command_completion=True,
-                    )
-            return command
-
-        shell = profile.shell.strip() or self.default_local_terminal_shell()
-        shell_arguments = shlex.split(profile.arguments) if profile.arguments.strip() else []
+        profile_shell = profile.shell.strip() if profile is not None else ""
+        shell = profile_shell or self.default_local_terminal_shell()
+        shell_arguments = shlex.split(profile.arguments) if profile is not None else []
         if self.store.data.terminal.prompt_enabled and self.local_terminal_shell_supports_prompt(shell):
             return build_local_prompt_shell_command(
                 self.store.data.terminal,
@@ -141,8 +130,7 @@ class TerminalSessionsMixin:
                 shell_arguments,
                 report_command_completion=True,
             )
-        command = [shell, *shell_arguments]
-        return command
+        return [shell, *shell_arguments]
 
     def local_terminal_shell_supports_prompt(self, shell: str) -> bool:
         return Path(shell).name == "bash"
