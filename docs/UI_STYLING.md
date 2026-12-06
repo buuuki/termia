@@ -2,19 +2,15 @@
 
 The titlebar tool grid uses native menu-button, popover and button styling.
 `termia-tool-grid` and `termia-tool-tile` add subtle focus/hover accents only
-inside the Retron root scope in `theme_styles.py`. Standard themes receive no
-launcher-specific colors, borders or glow. The external Diagnostics plugin uses
+inside the Retron root scope in `theme_styles.py`. Tool tiles retain native
+styling in the standard appearance modes. The external Diagnostics plugin uses
 GTK labels, expanders and scrollers; its own dialog composition requests the
 host's panel, content and text-frame styles through explicit callbacks.
 
-Retron window controls retain GTK buttons and native hit targets. Their outer
-buttons are transparent; the compact child images carry the Retron frame,
-background and hover/focus feedback. Saved button appearance overrides target
-those images too, including automatic titlebars on secondary windows.
-Horizontal button padding and image margins are normalized so the native
-control group supplies one consistent 6px gap between visible frames.
-An independent 6px outer group margin keeps the last frame inside the titlebar,
-including automatic secondary-window decorations and reversed text direction.
+Window controls retain GTK buttons and their native actions. The icon itself
+provides pointer feedback and keyboard focus stays visible. Retron keeps a
+6 px outer margin on the control group, including on secondary windows and
+with reversed text direction.
 
 This inventory records the current sources and ownership of Termia's visual
 rules, originally recorded as a baseline for issue #302. It also defines the
@@ -445,18 +441,22 @@ their colored backgrounds remain in those states. The disabled-button rule
 is emitted after action-specific rules at equal specificity and replaces the
 background with `#182231`, foreground with `#B3C1D1`, and border with `#345667`.
 
-All button CSS nodes, including flat/header/sidebar buttons, toggle buttons,
-window controls and inner buttons of MenuButton/DropDown/SpinButton, receive
-the common background. `background-image: none` removes theme gradients/images
-that could obscure `background-color`; this is a static diagnosis of a possible
-cause, not a verified runtime finding. Existing flat/framed border widths,
-padding, sizes and interactions remain unchanged. No new border width is
-assigned to flat buttons. Enabled ordinary buttons use `#1C2A3C`, hover
-`#23364B`, pressed/checked `#29475A`, with text `#EDF3F8`; hover and
-pressed/checked borders use `#55BAC9`. Focus outline remains `2px solid
-#55BAC9` at offset `2px`. Suggested/destructive backgrounds remain `#264C3A`
-and `#5A2C37`, with green/red borders, except when disabled. Retron scope
-is unchanged; System/Light/Dark retain their GTK button colors.
+Ordinary button nodes use the states in the table. `background-image: none`
+lets the state color show through in place of theme gradients.
+
+In all four appearance modes, titlebar icon buttons and the six server-list
+toolbar buttons have transparent backgrounds and borders. In Light, Dark and
+System, their icons use theme colors with 75% opacity at rest, 100% on hover,
+keyboard focus or while a menu is open, and 55% while pressed. Retron uses cyan
+on hover and white on press or while a menu is open. Retron also uses this
+treatment for close buttons on terminal and Notes tabs and the terminal tab
+list selector. The Retron Buttons component styles ordinary buttons, while
+these icon controls retain their transparent treatment. Keyboard focus remains
+independent of pointer and pressed states.
+
+The main titlebar's Tools button and adjacent GTK window controls use a 32 px
+minimum content width and 6 px spacing. GTK still handles activation and window
+controls.
 
 Progress trough geometry and unspecified icon colors remain GTK-owned.
 Symbolic icons normally inherit widget foreground; multicolor image assets
@@ -473,8 +473,8 @@ offset, blur radius, optional spread radius, and color; `inset` draws inward.
 | `.termia-terminal-pane > scrolledwindow`, normal | `border: 1px solid alpha(A, 0.35); border-radius: 10px` |
 | `.termia-terminal-pane:focus-within > scrolledwindow` | `border-color: alpha(A, 0.50); box-shadow: 0 0 3px alpha(A, 0.05)` |
 | Terminal tab and Notes `header > tabs > tab`, normal | `box-shadow: inset 0 0 0 1px alpha(A, 0.35)` |
-| Both tab types, `:hover` | `background-color: H; box-shadow: inset 0 0 0 1px alpha(A, 0.65)` |
-| Terminal `.active` or Notes `:checked` | `background-color: S; box-shadow: inset 0 0 0 1px alpha(A, 0.65), 0 0 3px alpha(A, 0.08)` |
+| Both tab types, `:hover` | `background-color: alpha(H, 0.25); box-shadow: inset 0 0 0 1px alpha(A, 0.65)` |
+| Terminal `.active` or Notes `:checked` | `background-color: alpha(S, 0.75); box-shadow: inset 0 0 0 1px alpha(A, 0.65), 0 0 3px alpha(A, 0.08)` |
 | Both tab types, `:focus-visible` or `:focus-within` | `outline: 2px solid A; outline-offset: -3px` |
 | Terminal tab `.dragging` | Background `alpha(A, 0.25)`, whole-widget opacity `0.72` |
 
@@ -935,11 +935,11 @@ inside a `Gtk.ScrolledWindow`. This is a custom tab interaction composed from
 standard GTK widgets, selected explicitly for its laboratory appearance and
 horizontal scrolling. Notes keep their separate native Notebook.
 
-Scoped `termia-tab-label` styles use a theme-derived selected background,
-softer inactive hover, 7 px vertical and 10 px horizontal padding, 2 px side
-margins and 8 px rounded corners. Retron uses zero tab margins, 8px spacing
-between tabs and 10px rounded corners. Close buttons have
-the base circular radius, overridden to `10px` by Retron as recorded above.
+In Light, Dark and System, `termia-tab-label` uses the theme foreground at 3%
+opacity for the idle background of an inactive tab, 6% on hover and 13% for the
+selected tab. Tabs use 7 px vertical and 10 px horizontal padding, 2 px side
+margins and 8 px rounded corners. Retron uses zero tab margins, 8 px spacing
+between tabs and 10 px rounded corners.
 The strip's horizontal scrollbar uses GTK overlay scrolling and hides when idle.
 The adjacent native down-arrow menu button appears only when tabs overflow.
 

@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from . import retron_style_values as retron
+from .theme_styles import PROFILE_BUTTON_SELECTOR, build_flat_chrome_css
 
 SCHEMA_VERSION = 1
 MAX_PROFILE_BYTES = 65536
@@ -36,10 +37,7 @@ COMPONENTS = {
                       ("normal", "hover", "selected", "focus"), inset=True, opacity=0.0),
     "panels": Component((".termia-panel", ".termia-surface-panel:not(.termia-notes-tree)", ".stat-card", "frame.card",
                          "frame.termia-preference-frame", "frame.termia-notes-toolbar-frame"), inset=True),
-    "buttons": Component(("button:not(.termia-tab-close):not(.minimize):not(.maximize):not(.close):not(.termia-status-reveal)",
-                          "windowcontrols button.minimize > image",
-                          "windowcontrols button.maximize > image",
-                          "windowcontrols button.close > image"),
+    "buttons": Component((PROFILE_BUTTON_SELECTOR,),
                          ("normal", "hover", "pressed", "focus", "disabled"), background=retron.DARK_GLOW_COLORS["control"]),
     "fields": Component(("entry", "spinbutton"), ("normal", "focus", "disabled"),
                         background=retron.DARK_GLOW_COLORS["control"]),
@@ -185,9 +183,12 @@ def defaults(component: str, state: str, *, accent: str = ACCENT,
     if component == "fields":
         border_color = accent if state == "focus" else retron.DARK_GLOW_COLORS["border"]
         alpha = 1.0
+    background_opacity = spec.opacity
+    if component == "tabs":
+        background_opacity = retron.TAB_BACKGROUND_OPACITY.get(state, background_opacity)
     return {"border_color": border_color, "border_opacity": alpha, "border_width": retron.BORDER_WIDTH,
             "border_style": "solid", "radius": retron.BORDER_RADIUS, "background_color": background,
-            "background_opacity": 1.0 if component == "tabs" and state in ("hover", "selected") else spec.opacity,
+            "background_opacity": background_opacity,
             "background_mode": "solid", "gradient_color": retron.DARK_GLOW_COLORS["hover"], "gradient_angle": 90.0,
             "shadows": shadows}
 
@@ -281,4 +282,6 @@ def build_profile_css(profile: dict, **context) -> str:
                 for selector in spec.background_children:
                     # Paint the parent once. Scrolling children reveal that layer.
                     rules.append(selector_for(selector, state) + " { background: transparent; }")
+    if profile["common"] or profile["components"].get("buttons"):
+        rules.append(build_flat_chrome_css(ROOT))
     return "\n".join(rules)

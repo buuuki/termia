@@ -17,7 +17,7 @@ from termia.theme_styles import build_dark_glow_css, build_interaction_css
 
 
 class SecondaryThemeTests(unittest.TestCase):
-    def test_native_control_images_own_frames_and_profile_overrides(self):
+    def test_native_control_images_keep_spacing_under_button_profile_overrides(self):
         for automatic_style in (False, True):
             with self.subTest(automatic_style=automatic_style):
                 window = Gtk.Window(default_width=420, default_height=200)
@@ -26,6 +26,8 @@ class SecondaryThemeTests(unittest.TestCase):
                 if automatic_style:
                     header.add_css_class("default-decoration")
                 window.set_titlebar(header)
+                content_button = Gtk.Button(label="Synthetic action")
+                window.set_child(content_button)
                 provider = Gtk.CssProvider()
                 provider.load_from_data((build_dark_glow_css()
                                         + build_interaction_css("dark_glow", "#123456", "#55BAC9")).encode())
@@ -57,14 +59,14 @@ class SecondaryThemeTests(unittest.TestCase):
                     baseline = [b.get_style_context().get_border().top for b in buttons]
                     window.add_css_class("termia-dark-glow")
                     settle()
-                    frames = []
+                    icon_bounds = []
                     for button in buttons:
                         self.assertEqual(button.get_style_context().get_border().top, 0)
                         image = button.get_child()
                         self.assertIsInstance(image, Gtk.Image)
                         self.assertEqual(image.get_style_context().get_border().top, 1)
                         _, bounds = image.compute_bounds(window)
-                        frames.append(bounds)
+                        icon_bounds.append(bounds)
                         _, header_bounds = header.compute_bounds(window)
                         self.assertGreater(bounds.get_y(), header_bounds.get_y())
                         self.assertLess(bounds.get_y() + bounds.get_height(),
@@ -72,17 +74,18 @@ class SecondaryThemeTests(unittest.TestCase):
                         self.assertGreaterEqual(bounds.get_x() - header_bounds.get_x(), 4)
                         self.assertGreaterEqual(header_bounds.get_x() + header_bounds.get_width()
                                                 - bounds.get_x() - bounds.get_width(), 4)
-                    frames.sort(key=lambda bounds: bounds.get_x())
-                    for left, right in pairwise(frames):
+                    icon_bounds.sort(key=lambda bounds: bounds.get_x())
+                    for left, right in pairwise(icon_bounds):
                         self.assertAlmostEqual(right.get_x() - left.get_x() - left.get_width(), 6, delta=1)
                     profile = empty_profile()
                     profile["common"]["normal"] = {"border_width": 3}
                     custom.load_from_data(build_profile_css(profile).encode())
                     Gtk.StyleContext.add_provider_for_display(display, custom, 602)
                     settle()
+                    self.assertEqual(content_button.get_style_context().get_border().top, 3)
                     for button in buttons:
                         self.assertEqual(button.get_style_context().get_border().top, 0)
-                        self.assertEqual(button.get_child().get_style_context().get_border().top, 3)
+                        self.assertEqual(button.get_child().get_style_context().get_border().top, 1)
                     window.remove_css_class("termia-dark-glow")
                     settle()
                     self.assertEqual([b.get_style_context().get_border().top for b in buttons], baseline)

@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Refine tab highlighting, simplify header and server-list icon buttons, and
+  align the main window controls across appearance modes (#588).
+
 - Clarify where to check out `termia` and `termia-plugins` when developing or
   testing add-ons (#586).
 

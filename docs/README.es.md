@@ -85,6 +85,12 @@ preferencias del terminal: se guardan para el tema seleccionado. Los colores
 del editor de Notas siguen siendo independientes.
 Retron añade espacio interior al terminal y una barra de título tenue sin
 halo luminoso.
+
+Los botones de icono de la barra de título y del listado de servidores se
+realzan sin recuadro. Retron aplica el mismo estilo a las X y al selector de
+pestañas. El fondo de la pestaña seleccionada destaca más que el de la pestaña
+bajo el puntero.
+
 Con Retron activo, abre el editor de apariencia desde **Herramientas**, la cuadrícula de la barra de
 título, o desde **General**. Ambos accesos abren la misma ventana.
 **Campos de texto → Componente con foco** permite ajustar los bordes y halos de entradas

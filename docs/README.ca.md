@@ -86,6 +86,12 @@ preferències del terminal: es desen per al tema seleccionat. Els colors de
 l'editor de Notes continuen sent independents.
 Retron afegeix espai interior al terminal i una barra de títol tènue sense
 halo lluminós.
+
+Els botons amb icona de la barra de títol i de la llista de servidors es
+ressalten sense marc. Retron aplica el mateix estil a les X i al selector de
+pestanyes. El fons de la pestanya seleccionada destaca més que el de la pestanya
+sota el punter.
+
 Amb Retron actiu, obre l’editor d’aparença des d’**Eines**, la quadrícula de la barra de títol,
 o des de **General**. Tots dos accessos obren la mateixa finestra.
 **Camps de text → Component amb focus** permet ajustar les vores i resplendors de les

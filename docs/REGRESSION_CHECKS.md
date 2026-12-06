@@ -383,10 +383,12 @@ Long measurements and release-platform checks remain separate validation work.
   Hovering an inactive terminal tab must not introduce a dark bottom line.
   The active terminal tab must have no native blue underline; its highlighted
   background is the selection indicator. Check focused/unfocused windows in
-  System, Light, and Dark appearance.
+  System, Light, and Dark appearance. Check the inactive, hovered and selected
+  backgrounds at 3%, 6% and 13% opacity respectively.
 - Terminal tabs must retain compact vertical spacing, readable titles and usable
   close buttons, without a dark bottom border beneath the tab strip.
-- Tab close buttons must retain a circular dark hover without stretching.
+- In System, Light and Dark, tab close buttons must retain a circular dark
+  hover without stretching.
   The drag icon must use the source tab's paintable with the laboratory
   theme-selection tint and 72% opacity. Reordering must preserve the selected
   session. Retain 7 px vertical label padding and 4 px between neighboring tabs.
@@ -1175,8 +1177,9 @@ Long measurements and release-platform checks remain separate validation work.
   existing and new panes must restore ordinary overflow when leaving Dark
   Glow. Confirm no character, cursor, status control or scrollbar is cut off,
   including nested splits and detached windows. Active terminal/Notes tabs
-  use 65%-opacity borders and an 8%-opacity, 3px halo;
-  keyboard focus outlines remain distinct. Focused-terminal and active
+  use 75%-opacity backgrounds, 65%-opacity borders and an 8%-opacity, 3px halo;
+  inactive tab hover uses a 25%-opacity background by default.
+  Keyboard focus outlines remain distinct. Focused-terminal and active
   main-window borders use 50% opacity and their halos use 5% opacity with
   3px blur; inactive borders remain 35%. Tab emphasis retains 65%/8% values.
   Retron uses 8px content insets and gaps between the sidebar and terminal
@@ -1740,13 +1743,19 @@ Before merging changes that touch UI, terminals, tabs, or configuration, verify:
   backdrop states: background `#182231`, text `#EDF3F8`, no inherited gradient.
   Check client-side header rendering separately from window-manager titles.
   These checks remain pending; do not use real credentials or destructive data.
-- For #484 buttons, select Retron and inspect header/sidebar controls,
-  action buttons, flat close buttons, toggles, dropdown/menu inner buttons,
-  Notes and dialog buttons. Verify normal `#1C2A3C`, hover `#23364B`, pressed/
-  checked `#29475A`, disabled `#182231`, suggested `#264C3A`, destructive
+- For #484 buttons, select Retron and inspect ordinary action buttons, toggles,
+  dropdown/menu inner buttons and dialog buttons. Verify normal `#1C2A3C`, hover
+  `#23364B`, pressed/checked `#29475A`, disabled `#182231`, suggested `#264C3A`, destructive
   `#5A2C37`, readable symbolic icons and independent keyboard focus. Check
   disabled actions cannot activate and that switching back restores native
   System/Light/Dark button colors. Visual/runtime checks remain pending.
+- For #588, inspect titlebar icons and the six server-list toolbar buttons
+  in System, Light, Dark and Retron. Check icon hover/press feedback against
+  the titlebar and sidebar colors, keyboard focus, and disabled actions in
+  read-only mode. Compare Tools–Minimize and Minimize–Maximize spacing when
+  all three controls are present. In Retron, check terminal and Notes tab
+  close buttons and the terminal tab list selector, including with a
+  customized Buttons profile. Check titlebar icons on a secondary window.
 - For #484, check System/Light/Dark/Retron with individual terminals and
   nested horizontal/vertical splits. Verify subdued inactive pane/tab borders,
   brighter focused panes, active terminal/Notes tabs and separate keyboard
