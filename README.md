@@ -83,6 +83,11 @@ on the sidebar's dark background (`#182231`).
 Use Terminal preferences to change those colors for the selected theme at any
 time. Notes editor colors remain independent. Retron adds terminal content padding and a subdued
 main header without a halo.
+
+Titlebar and server-list icon buttons use icon feedback without a surrounding
+frame. Retron applies the same treatment to tab close buttons and the tab list
+selector. Selected tabs have a stronger fill than tabs under the pointer.
+
 With Retron active, use **Tools → Retron appearance editor** in the titlebar grid or
 **General → Retron appearance editor** to open the same visual editor.
 **Text fields → Focused component** controls entry and numeric-field borders and glows.

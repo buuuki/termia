@@ -860,6 +860,7 @@ class TermiaWindow(
             self.ssh_tunnels.show, self.ssh_tunnels.available,
         ))
         self.tool_launcher = ToolLauncher(self.tool_registry, self.t)
+        self.tool_launcher.add_css_class("termia-tools-launcher")
         self.connect("destroy", lambda *_: self.tool_launcher.close())
         header.pack_end(self.tool_launcher)
 
@@ -919,6 +920,7 @@ class TermiaWindow(
         body.set_shrink_end_child(True)
 
         sidebar_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        sidebar_actions.add_css_class("termia-sidebar-actions")
         add_group = Gtk.Button(icon_name="folder-new-symbolic")
         self.add_group_button = add_group
         add_group.connect("clicked", self.on_add_group)
