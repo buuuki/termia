@@ -46,6 +46,7 @@ from .known_hosts import inspect_known_host_async
 from .main_menu import MainMenuMixin
 from .main_menu_actions import MainMenuActions
 from .models import Server
+from .notes_contract import NotesData
 from .notes_dialogs import NotesDialogs
 from .notes_presenter import NotesPresenter
 from .notifications import (
@@ -249,14 +250,15 @@ class TermiaWindow(
             self.toast_label.set_label,
         )
         self.terminal_shortcut_handler = self.snippet_dialogs.on_terminal_shortcut
+        notes_data = NotesData(self.store)
         self.notes_presenter = NotesPresenter(
-            lambda: self.store.data.notes,
-            lambda: self.store.data.note_categories,
+            notes_data.notes,
+            notes_data.categories,
             lambda: self.store.data.servers,
         )
         self.notes_dialogs = NotesDialogs(
             self,
-            self.store,
+            notes_data,
             self.notes_presenter,
             self.t,
             self.ensure_writable,

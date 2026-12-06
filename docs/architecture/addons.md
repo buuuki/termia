@@ -105,6 +105,15 @@ worker. Monitoring starts on opening and stops on closing the window.
 The duplicate implementations in `src/termia` are removed. API 2 compatibility
 checks, trust limits and lifecycle requirements are defined in ADR-0002.
 
+## Notes data access
+
+Termia owns Notes profile storage, protection, backups, and import/export.
+The Notes interface receives `NotesData` from `app.py`. It returns note
+snapshots, category lists, and server identifiers and names. It delegates
+edits, preference saves, and import replacement to the host. The existing
+Notes window and its shutdown guard remain built into Termia during this
+step (#594).
+
 ## Further contract work
 
 Do not expand the runtime into a general package or dependency manager. When
