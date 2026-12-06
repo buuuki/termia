@@ -18,9 +18,9 @@ la validación y la publicación en [#582](https://github.com/buuuki/termia/issu
 - Terminales locales y SSH con pestañas, paneles divididos y ventanas separables.
   Usa `Ctrl+Shift+flechas` para moverte entre paneles de Termia; `Ctrl+flechas`
   queda disponible para aplicaciones del terminal como tmux.
-- Con la personalización del prompt local activa, si un comando de Bash
-  termina fuera de foco, emiten pulsos la pestaña, el borde del panel y la
-  barra de estado. El ✓ verde o el ! rojo sigue visible hasta que vuelves al terminal.
+- La opción **Personalizar prompt local** está activada por defecto para Bash.
+  Si un comando termina fuera de foco, emiten pulsos la pestaña, el borde del
+  panel y la barra de estado. El ✓ verde o el ! rojo sigue visible hasta que vuelves al terminal.
 - Conexiones organizadas en grupos anidados, favoritos y conexiones recientes.
   El sidebar de conexiones empieza oculto; usa su botón de cabecera para mostrarlo.
   Los paneles laterales de conexiones y Notas recuerdan su ancho entre sesiones.

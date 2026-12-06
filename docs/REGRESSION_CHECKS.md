@@ -19,8 +19,8 @@
 
 ## Local command completion
 
-- Start an isolated instance with `scripts/run_test_instance.sh --fresh` and
-  enable **Customize local prompt** before opening two local Bash panes.
+- Start an isolated instance with `SHELL=/bin/bash scripts/run_test_instance.sh --fresh`.
+  Confirm **Customize local prompt** is enabled by default and open two local Bash panes.
 - With one pane's status bar hidden, run `sleep 3; false` there and focus the
   other pane. Check for six red pulses on the tab, pane border, and revealed
   status bar. The tab and bar retain a red ! until the affected pane regains
@@ -29,6 +29,12 @@
   ✓ and confirm that the bar stays visible after returning to the pane.
 - Run a command while its pane stays focused and check that no alert appears.
   Repeat the unfocused case on another tab and check that only its tab alerts.
+- Launch `SHELL=/bin/bash scripts/run_test_instance.sh prompt-opt-out`,
+  disable **Customize local prompt**, and save. Close the instance and rerun
+  the same command to check that the setting stays off and new Bash terminals
+  keep their native prompt. Start another fresh instance with
+  `SHELL=/bin/dash scripts/run_test_instance.sh --fresh` on Ubuntu and
+  confirm the local terminal launches Dash.
 
 ## Desktop launcher instances
 
