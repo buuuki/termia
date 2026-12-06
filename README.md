@@ -18,6 +18,9 @@ publication in [#582](https://github.com/buuuki/termia/issues/582).
 - Local and SSH terminals with tabs, split panes, and detachable windows.
   Use `Ctrl+Shift+Arrow` to move between Termia panes; `Ctrl+Arrow` remains
   available to terminal applications such as tmux.
+- With **Customize local prompt** enabled, local Bash commands that finish
+  out of focus pulse on the tab, pane border, and status bar. A green ✓ or
+  red ! stays visible until you return to that terminal.
 - Connections organized in nested groups, favorites, and recent connections.
   The connections sidebar starts hidden; use its header button to show it.
   Connections and Notes remember their sidebar widths between sessions.

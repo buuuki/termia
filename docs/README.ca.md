@@ -18,6 +18,9 @@ la validació i la publicació a [#582](https://github.com/buuuki/termia/issues/
 - Terminals locals i SSH amb pestanyes, panells dividits i finestres separables.
   Fes servir `Ctrl+Shift+fletxes` per moure't entre panells de Termia;
   `Ctrl+fletxes` queda disponible per a aplicacions del terminal com tmux.
+- Amb la personalització de l'indicador d'ordres local activada, si una ordre
+  de Bash acaba fora de focus, la pestanya, la vora del panell i la barra
+  d'estat fan pulsacions. El ✓ verd o el ! vermell es manté fins que tornes al terminal.
 - Connexions organitzades en grups imbricats, preferits i connexions recents.
   La barra lateral de connexions comença oculta; mostra-la amb el botó de capçalera.
   Les barres laterals de connexions i Notes recorden l’amplada entre sessions.

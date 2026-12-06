@@ -295,7 +295,8 @@ def build_interaction_css(
          f"background-color: {terminal_background}; color: {terminal_foreground}; "
          f"border: {retron.BORDER_WIDTH:g}px solid alpha({accent}, {retron.FRAME_OPACITY:.2f}); border-radius: 999px; "
          "box-shadow: none; padding: 3px 12px; margin-bottom: 8px; font-size: 0.9em;")
-    rule(".termia-pane-status > label", f"color: {terminal_foreground}; opacity: 1;")
+    rule(".termia-pane-status > label:not(.termia-command-completion-badge)",
+         f"color: {terminal_foreground}; opacity: 1;")
     rule(".termia-status-reveal-container",
          f"margin: {3 + retron.BORDER_WIDTH:g}px {12 + retron.BORDER_WIDTH:g}px 0; font-size: 0.9em;")
     rule(".termia-pane-status > label,.termia-pane-status button,button.termia-status-reveal",

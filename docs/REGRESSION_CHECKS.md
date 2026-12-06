@@ -17,6 +17,19 @@
 - Repeat with a customized Retron button profile and verify the reveal button
   remains free of the profile's button glow.
 
+## Local command completion
+
+- Start an isolated instance with `scripts/run_test_instance.sh --fresh` and
+  enable **Customize local prompt** before opening two local Bash panes.
+- With one pane's status bar hidden, run `sleep 3; false` there and focus the
+  other pane. Check for six red pulses on the tab, pane border, and revealed
+  status bar. The tab and bar retain a red ! until the affected pane regains
+  focus, then the bar returns to its hidden state.
+- Repeat with an initially visible bar and `sleep 3; true`. Check for a green
+  ✓ and confirm that the bar stays visible after returning to the pane.
+- Run a command while its pane stays focused and check that no alert appears.
+  Repeat the unfocused case on another tab and check that only its tab alerts.
+
 ## Desktop launcher instances
 
 - In an isolated GNOME laboratory, install the source launcher with
