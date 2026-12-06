@@ -12,6 +12,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Vte", "3.91")
 from gi.repository import GObject, Gtk, Vte
 
+from .command_completion import CommandCompletionChannel
 from .sidebar_projection import SidebarRow as RowObject
 from .terminal_processes import TerminalProcess
 
@@ -71,6 +72,9 @@ class TerminalPane:
     retired: bool = False
     timer_generation: int = 0
     status_detail: str = ""
+    command_completion_channel: CommandCompletionChannel | None = field(default=None, repr=False, compare=False)
+    command_completion: tuple[int, int] | None = None
+    status_bar_visibility_before_completion: bool | None = None
     session_ref: ReferenceType[TerminalSession] | None = field(default=None, repr=False, compare=False)
 
     def release_exit_handler(self) -> None:
@@ -82,9 +86,15 @@ class TerminalPane:
     def retire(self) -> None:
         self.retired = True
         self.ui_signals.disconnect()
+        self.close_command_completion_channel()
         # A live child still needs its final accounting callback.
         if self.child_process is None:
             self.release_exit_handler()
+
+    def close_command_completion_channel(self) -> None:
+        if self.command_completion_channel is not None:
+            self.command_completion_channel.close()
+            self.command_completion_channel = None
 
 
 @dataclass

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Show success and failure indicators on unfocused local Bash tabs and panes
+  when the customized prompt is enabled (#588).
+
 ### Changed
 
 - Refine tab highlighting, simplify header and server-list icon buttons, and

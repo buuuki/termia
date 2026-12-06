@@ -27,6 +27,7 @@ from .choice_widgets import (
     select_choice,
     text_choice,
 )
+from .command_completion import COMMAND_COMPLETION_SOCKET, CommandCompletionChannel
 from .connection_utils import find_local_terminal_profile, find_server
 from .debug import log_event
 from .dialog_window import DialogWindow
@@ -125,7 +126,10 @@ class TerminalSessionsMixin:
             if self.store.data.terminal.prompt_enabled:
                 bash_path = GLib.find_program_in_path("bash")
                 if bash_path is not None:
-                    return build_local_prompt_shell_command(self.store.data.terminal, bash_path)
+                    return build_local_prompt_shell_command(
+                        self.store.data.terminal, bash_path,
+                        report_command_completion=True,
+                    )
             return command
 
         shell = profile.shell.strip() or self.default_local_terminal_shell()
@@ -135,12 +139,35 @@ class TerminalSessionsMixin:
                 self.store.data.terminal,
                 shell,
                 shell_arguments,
+                report_command_completion=True,
             )
         command = [shell, *shell_arguments]
         return command
 
     def local_terminal_shell_supports_prompt(self, shell: str) -> bool:
         return Path(shell).name == "bash"
+
+    def spawn_local_terminal_process(
+        self, pane: TerminalPane, working_directory: str | None, command: list[str], environment: list[str],
+    ) -> TerminalProcess:
+        pane.close_command_completion_channel()
+        prefix = f"{COMMAND_COMPLETION_SOCKET}="
+        environment = [assignment for assignment in environment if not assignment.startswith(prefix)]
+        if self.local_terminal_shell_supports_prompt(command[0]) and getattr(
+            self.store.data.terminal, "prompt_enabled", False,
+        ):
+            try:
+                channel = CommandCompletionChannel(lambda status: self.show_command_completion(pane, status))
+            except OSError:
+                log_event("command_completion.channel_unavailable")
+            else:
+                pane.command_completion_channel = channel
+                environment.append(prefix + channel.path)
+        try:
+            return spawn_terminal_process(pane.terminal, working_directory, command, environment)
+        except Exception:
+            pane.close_command_completion_channel()
+            raise
 
     def create_configured_terminal(self) -> Vte.Terminal:
         terminal = TerminalViewFactory(self.resolved_terminal_font_family).create(
@@ -169,6 +196,9 @@ class TerminalSessionsMixin:
         status_label.set_size_request(0, -1)
         status_label.set_ellipsize(Pango.EllipsizeMode.END)
         status_label.add_css_class("dim-label")
+        completion_badge = Gtk.Label(visible=False, can_target=False)
+        completion_badge.add_css_class("termia-command-completion-badge")
+        toolbar._termia_completion_badge = completion_badge
         timer_label = Gtk.Label(label="00:00:00")
         timer_label.add_css_class("termia-status-timer")
         focus_button = Gtk.Button()
@@ -182,6 +212,7 @@ class TerminalSessionsMixin:
         disconnect_button.set_size_request(-1, 18)
         toolbar.set_visible(self.should_show_session_status_bar())
         toolbar.append(status_label)
+        toolbar.append(completion_badge)
         toolbar.append(timer_label)
         toolbar.append(disconnect_button)
         toolbar.append(focus_button)
@@ -378,8 +409,8 @@ class TerminalSessionsMixin:
         terminal.grab_focus()
         self.store.record_history_start(session, "local")
         try:
-            child_process = spawn_terminal_process(
-                terminal,
+            child_process = self.spawn_local_terminal_process(
+                pane,
                 working_directory,
                 command,
                 envv or build_terminal_environment(self.store.data.terminal.ls_colors),
@@ -1014,6 +1045,8 @@ class TerminalSessionsMixin:
         focus = Gtk.EventControllerFocus.new()
         self.connect_pane_action(pane, focus, "enter", self.on_terminal_focus_enter, terminal)
         terminal.add_controller(focus)
+        if isinstance(pane, TerminalPane):
+            pane.ui_signals.connect(terminal, "notify::has-focus", self.on_command_completion_focus_changed, pane)
         right_click = Gtk.GestureClick.new()
         right_click.set_button(3)
         # Finish the pointer sequence before a popover takes the Wayland grab.
@@ -1028,6 +1061,42 @@ class TerminalSessionsMixin:
         self.connect_pane_action(pane, middle_click, "pressed", self.on_terminal_primary_paste_requested, terminal, paste_state)
         terminal.add_controller(middle_click)
         self.connect_pane_action(pane, terminal, "selection-changed", self.on_terminal_selection_changed)
+
+    def show_command_completion(self, pane: TerminalPane, status: int) -> None:
+        session = pane.session_ref() if pane.session_ref is not None else None
+        if (session is None or pane.retired or pane.child_process is None or pane.disconnect_requested
+                or id(pane.terminal) not in session.active_terminal_ids):
+            return
+        root = pane.terminal.get_root()
+        if not isinstance(root, Gtk.Window) or (root.is_active() and pane.terminal.has_focus()):
+            return
+        pane.command_completion = (time.monotonic_ns(), status)
+        self.update_command_completion(session, pane)
+
+    def on_command_completion_focus_changed(self, terminal: Vte.Terminal, _property, pane: TerminalPane) -> None:
+        if pane.command_completion is None or not terminal.has_focus():
+            return
+        session = pane.session_ref() if pane.session_ref is not None else None
+        if session is not None:
+            pane.command_completion = None
+            self.update_command_completion(session, pane)
+
+    def update_command_completion(self, session: TerminalSession, pane: TerminalPane) -> None:
+        status = pane.command_completion[1] if pane.command_completion is not None else None
+        self.style_command_completion(pane.container, status)
+        self.style_command_completion(pane.status_bar, status)
+        badge = pane.status_bar._termia_completion_badge
+        badge.set_label("✓" if status == 0 else "!")
+        badge.set_visible(status is not None)
+        if status is not None and pane.status_bar_visibility_before_completion is None:
+            was_visible = pane.status_bar.get_visible()
+            self.set_pane_status_bar_visibility(pane, True)
+            pane.status_bar_visibility_before_completion = was_visible
+        elif status is None and pane.status_bar_visibility_before_completion is not None:
+            was_visible = pane.status_bar_visibility_before_completion
+            pane.status_bar_visibility_before_completion = None
+            self.set_pane_status_bar_visibility(pane, was_visible)
+        self.update_tab_command_completion(session)
 
     @staticmethod
     def on_terminal_paste_unrealize(_terminal: Vte.Terminal, state: dict[str, Any]) -> None:
@@ -1466,6 +1535,8 @@ class TerminalSessionsMixin:
                 self.connect_split_exit_handler(target, moved)
                 self.start_terminal_timer(target, moved.terminal)
         target.active_terminal_ids.update(source.active_terminal_ids)
+        if any(moved.command_completion is not None for moved in source.panes.values()):
+            self.update_tab_command_completion(target)
         for transfer in self.file_transfer_controllers:
             if transfer.owner_session_id == source.id:
                 transfer.owner_session_id = target.id
@@ -1536,6 +1607,10 @@ class TerminalSessionsMixin:
 
     def set_pane_status_bar_visibility(self, pane: TerminalPane, visible: bool) -> None:
         """Toggle a pane bar without allowing its new width to move a split."""
+
+        if isinstance(pane, TerminalPane) and pane.status_bar_visibility_before_completion is not None:
+            pane.status_bar_visibility_before_completion = visible
+            visible = True
 
         parent_getter = getattr(pane.container, "get_parent", None)
         parent = parent_getter() if callable(parent_getter) else None
@@ -2056,8 +2131,8 @@ class TerminalSessionsMixin:
             session.started_at = pane.started_at
         self.store.record_history_start(history_owner, "local")
         try:
-            child_process = spawn_terminal_process(
-                terminal,
+            child_process = self.spawn_local_terminal_process(
+                pane,
                 working_directory,
                 command,
                 build_terminal_environment(self.store.data.terminal.ls_colors),
@@ -2336,6 +2411,8 @@ class TerminalSessionsMixin:
         self.replace_split_container(parent, sibling)
         session.panes.pop(id(terminal), None)
         pane.retire()
+        if pane.command_completion is not None:
+            self.update_tab_command_completion(session)
         log_event(
             "split.removed",
             session_id=session.id,
@@ -2395,6 +2472,11 @@ class TerminalSessionsMixin:
         terminal: Vte.Terminal,
         pane: TerminalPane,
     ) -> None:
+        if isinstance(pane, TerminalPane):
+            pane.close_command_completion_channel()
+            if pane.command_completion is not None:
+                pane.command_completion = None
+                self.update_command_completion(session, pane)
         process = pane.child_process
         if isinstance(process, TerminalProcess):
             retained = (
