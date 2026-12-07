@@ -182,7 +182,6 @@ class LocalProfilePointerFocusTests(unittest.TestCase):
                 window.prepare_terminal_sessions_for_shutdown()
                 window.terminate_open_terminal_processes(force=True)
                 window.snippet_dialogs.shutdown()
-                window.notes_dialogs.shutdown()
                 window.destroy()
                 store.close()
                 app.quit()
@@ -220,6 +219,7 @@ class NativeConnectionsTreeTests(unittest.TestCase):
         host.open_local_terminal_profile = Mock()
         host.open_workspace = Mock()
         host.terminal_menu_actions = SimpleNamespace(send_files=None, browse_files=None)
+        host.notes_available = Mock(return_value=False)
         host.sftp_tool = None
         host.preserve_sidebar_scroll = Mock()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

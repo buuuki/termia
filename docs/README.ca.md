@@ -67,8 +67,9 @@ la validació i la publicació a [#582](https://github.com/buuuki/termia/issues/
 - Notes personals o associades a servidors, amb desament automàtic,
   categories i importació/exportació. Fes clic dret en una pestanya per
   reanomenar, eliminar, clonar, desar o tancar-la; l’editor conserva l’estat
-  de desament i la data de modificació. Obre **Eines → Notes**; la barra
-  lateral s’oculta en cada obertura i pots mostrar-la amb el botó de capçalera.
+  de desament i la data de modificació. Instal·la i activa el complement Notes per obrir **Eines → Notes**.
+  Termia conserva les notes desades en desactivar o retirar el complement.
+  La barra lateral s’oculta en cada obertura i pots mostrar-la amb el botó de capçalera.
   El cursor d’inserció segueix el color del text de l’editor. Canvia els colors
   amb els selectors de la barra; arrossegar un color sobre la nota no l’insereix.
 - Dades de connexió locals amb xifratge opcional mitjançant contrasenya mestra.

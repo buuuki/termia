@@ -27,7 +27,6 @@ class AppShutdownTests(unittest.TestCase):
         plugins = SimpleNamespace(shutdown_blocker=Mock(return_value=blocker))
         host = SimpleNamespace(
             shutdown_in_progress=False,
-            notes_dialogs=SimpleNamespace(prepare_shutdown=Mock(return_value=True)),
             get_application=Mock(return_value=SimpleNamespace(plugins=plugins)),
             store=SimpleNamespace(data=SimpleNamespace(app=SimpleNamespace(language="en"))),
             toast_label=Mock(),

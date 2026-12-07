@@ -11,6 +11,9 @@
 
 ### Changed
 
+- Move the Notes editor to an external add-on while retaining profile storage,
+  encryption and backups in Termia (#594).
+
 - Pin the official Add-ons catalog to the published `v0.1.0.dev1` preview
   (#598).
 
