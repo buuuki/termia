@@ -9,6 +9,9 @@
 
 ### Changed
 
+- Separate the Notes interface from profile storage in preparation for an
+  external add-on (#594).
+
 - Enable the customized local Bash prompt by default and honor the selected
   shell when starting a local terminal (#591).
 

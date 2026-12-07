@@ -184,13 +184,13 @@ keybinding dialogs have comparatively small contracts.
 
 ### `NotesDialogs`
 
-- Composed with the parent window, `ConnectionStore`, `NotesPresenter`, a
+- Composed with the parent window, `NotesData`, `NotesPresenter`, a
   translation callback, writable guard, error callback, and toast callback.
-- Owns the reusable modeless notes/category windows and import/export flows;
-  it does not inherit `TermiaWindow` or manage terminal sessions.
-- Persists the native Notes sidebar position through `store.save_settings()`
-  on hide, window close or shutdown, excluding read-only and locked instances.
-  GTK owns resizing; no fixed sidebar width limits are added.
+- Owns the reusable modeless notes/category windows and the import/export UI.
+  `NotesData` handles import/export file operations, backups, and replacement.
+- Requests sidebar position persistence through `NotesData.save_sidebar_width()`
+  on hide, window close, or shutdown. `NotesData` skips writes for read-only
+  and locked profiles. GTK controls resizing.
 - `NotesPresenter` owns the personal/server/category tree, search filtering,
   server labels, and note ordering; `ConnectionStore` owns note persistence and
   per-scope category rules. `NotesDialogs` owns tree expansion, creation scope,

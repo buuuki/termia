@@ -34,7 +34,7 @@ from .dialog_actions import add_dialog_action_button, configure_action_area
 from .dialog_window import DialogWindow
 from .models import Note, NoteCategory
 from .notes import NoteError, normalized_note_categories, note_category_move_allowed
-from .notes_io import export_notes_file, import_notes_file
+from .notes_contract import NotesData
 from .notes_presenter import NotesPresenter, NoteTreeCategory
 
 NOTE_ROW_DND_MIME_TYPE = "application/x-termia-note-id"
@@ -140,7 +140,7 @@ class NotesDialogs:
     def __init__(
         self,
         parent: Gtk.Window,
-        store: Any,
+        notes_data: NotesData,
         presenter: NotesPresenter,
         translate,
         ensure_writable,
@@ -148,7 +148,7 @@ class NotesDialogs:
         show_toast,
     ) -> None:
         self.parent = parent
-        self.store = store
+        self.notes_data = notes_data
         self.presenter = presenter
         self.translate = translate
         self.ensure_writable = ensure_writable
@@ -184,7 +184,7 @@ class NotesDialogs:
         self.collapsed_note_categories: set[tuple[str | None, str]] = set()
 
     def show_manager(self, server_id: str | None = None) -> None:
-        if self.store.encryption_locked:
+        if self.notes_data.encryption_locked:
             self.ensure_writable()
             return
         opening_window = self.window is None or not self.window.get_visible()
@@ -198,7 +198,7 @@ class NotesDialogs:
             self.window.present()
             return
         self.window.present()
-        if opening_window and not self.store.read_only:
+        if opening_window and not self.notes_data.read_only:
             draft = next(
                 (tab for tab in self.editor_tabs.values()
                  if tab.note_id is None and tab.server_id == server_id),
@@ -278,7 +278,7 @@ class NotesDialogs:
 
         paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
         paned.add_css_class("termia-content-paned")
-        paned.set_position(self.store.data.app.notes_sidebar_width)
+        paned.set_position(self.notes_data.sidebar_width())
         paned.set_resize_start_child(False)
         paned.set_shrink_start_child(True)
         paned.set_shrink_end_child(True)
@@ -320,7 +320,7 @@ class NotesDialogs:
         paned.set_start_child(list_panel)
         self.notes_list_panel = list_panel
         self.notes_list_paned = paned
-        self.notes_list_width = self.store.data.app.notes_sidebar_width
+        self.notes_list_width = self.notes_data.sidebar_width()
         self.update_notes_list_toggle()
 
         detail_area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -393,7 +393,7 @@ class NotesDialogs:
         self.detail_stack.set_visible_child_name("empty")
 
     def build_editor_toolbar(self, editor: Gtk.Box) -> None:
-        settings = self.store.data.app.notes_editor
+        settings = self.notes_data.editor_settings()
         toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
         toolbar.add_css_class("termia-notes-toolbar")
         self.line_numbers_button = Gtk.ToggleButton(label="123")
@@ -471,14 +471,7 @@ class NotesDialogs:
         self.update_editor_appearance({"visible": button.get_active()})
 
     def update_editor_appearance(self, values: dict[str, Any]) -> None:
-        settings = {**self.store.data.app.notes_editor, **values}
-        # Read-only instances may customize their view without writing settings.
-        if not self.store.read_only and not self.store.encryption_locked:
-            self.store.update_notes_editor(values)
-            settings = self.store.data.app.notes_editor
-        else:
-            self.store.data.app.notes_editor = settings
-        self.apply_editor_appearance(settings)
+        self.apply_editor_appearance(self.notes_data.update_editor_settings(values))
 
     def apply_editor_appearance(self, settings: dict[str, Any]) -> None:
         font = settings.get("font", "").replace("\\", "\\\\").replace('"', '\\"')
@@ -508,7 +501,7 @@ class NotesDialogs:
         )
         self.expanded_server_groups = getattr(self, "expanded_server_groups", set())
         if mode == "personal" or (server_id and not any(
-            server.id == server_id for server in self.store.data.servers
+            server.id == server_id for server in self.notes_data.servers()
         )):
             server_id = None
         if not self.save_active_editor_if_valid():
@@ -596,10 +589,10 @@ class NotesDialogs:
         """Bulk navigation changes view state only, including in read-only mode."""
         self.expanded_note_sections = {"personal", "servers"} if expanded else set()
         self.expanded_server_groups = {
-            server.id for server in self.store.data.servers
+            server.id for server in self.notes_data.servers()
         } if expanded else set()
         self.collapsed_note_categories = set() if expanded else {
-            (item.server_id, item.name) for item in self.store.data.note_categories
+            (item.server_id, item.name) for item in self.notes_data.categories()
         }
         selected = (self.selected_note_id, self.selected_draft_key)
         self.refresh_list(self.selected_note_id)
@@ -612,9 +605,9 @@ class NotesDialogs:
             return
         server_scope = getattr(self, "scope_mode", "personal") == "server"
         server_id = getattr(self, "server_filter_id", None)
-        store = getattr(self, "store", None)
-        writable = not getattr(store, "read_only", False) and not getattr(
-            store, "encryption_locked", False
+        notes_data = getattr(self, "notes_data", None)
+        writable = not getattr(notes_data, "read_only", False) and not getattr(
+            notes_data, "encryption_locked", False
         )
         enabled = writable and (not server_scope or server_id is not None)
         add_button.set_tooltip_text(
@@ -650,7 +643,7 @@ class NotesDialogs:
         return popover
 
     def configure_write_controls(self) -> None:
-        writable = not self.store.read_only and not self.store.encryption_locked
+        writable = not self.notes_data.read_only and not self.notes_data.encryption_locked
         for widget in (
             self.category_add_button,
             self.add_button,
@@ -661,9 +654,9 @@ class NotesDialogs:
 
     def set_import_export_actions_visible(self, visible: bool) -> None:
         self.import_action.set_enabled(
-            visible and not self.store.read_only and not self.store.encryption_locked
+            visible and not self.notes_data.read_only and not self.notes_data.encryption_locked
         )
-        self.export_action.set_enabled(visible and not self.store.encryption_locked)
+        self.export_action.set_enabled(visible and not self.notes_data.encryption_locked)
         self.import_export_menu_button.set_visible(visible)
 
     def run_import_export_action(self, callback) -> None:
@@ -696,11 +689,7 @@ class NotesDialogs:
             return
         if self.notes_list_visible:
             self.notes_list_width = self.notes_list_paned.get_position()
-        if self.store.read_only or self.store.encryption_locked:
-            return
-        if self.store.data.app.notes_sidebar_width != self.notes_list_width:
-            self.store.data.app.notes_sidebar_width = self.notes_list_width
-            self.store.save_settings()
+        self.notes_data.save_sidebar_width(self.notes_list_width)
 
     def toggle_notes_list(self) -> None:
         if self.notes_list_visible:
@@ -739,9 +728,8 @@ class NotesDialogs:
         elif server_id is None:
             title = self.translate("notes_server_scope")
         else:
-            servers = getattr(getattr(self.store, "data", None), "servers", ())
             server = next(
-                (item for item in servers if item.id == server_id),
+                (item for item in self.notes_data.servers() if item.id == server_id),
                 None,
             )
             server_name = server.name if server else self.translate("notes_unknown_server")
@@ -777,7 +765,7 @@ class NotesDialogs:
         if self.scope_mode == "server" and self.server_filter_id is not None:
             server_ids.add(self.server_filter_id)
         tree = self.presenter.tree(query, server_ids)
-        server_names = {server.id: server.name for server in self.store.data.servers}
+        server_names = {server.id: server.name for server in self.notes_data.servers()}
 
         def matching_drafts(scope_id: str | None) -> list[NoteEditorTab]:
             drafts = drafts_by_scope.get(scope_id, [])
@@ -794,7 +782,7 @@ class NotesDialogs:
             drafts = matching_drafts(scope_id)
             by_name = {item.name: item for item in categories}
             stored = {
-                item.name: item for item in self.store.data.note_categories
+                item.name: item for item in self.notes_data.categories()
                 if item.server_id == scope_id
             }
             for tab in drafts:
@@ -1186,9 +1174,9 @@ class NotesDialogs:
         return target
 
     def on_category_group_drag_prepare(self, _source, _x, _y, name, server_id):
-        if self.store.read_only or self.store.encryption_locked:
+        if self.notes_data.read_only or self.notes_data.encryption_locked:
             return None
-        if not self.store.has_note_category(name, server_id):
+        if not self.notes_data.has_note_category(name, server_id):
             return None
         self.category_group_drag_origin = (server_id, name)
         self.category_group_drag_token = str(uuid4())
@@ -1213,11 +1201,11 @@ class NotesDialogs:
         origin = getattr(self, "category_group_drag_origin", None)
         return bool(
             origin is not None and origin[0] == server_id
-            and not self.store.read_only and not self.store.encryption_locked
+            and not self.notes_data.read_only and not self.notes_data.encryption_locked
             and getattr(self, "category_group_drag", None) is not None
             and drop.get_drag() == self.category_group_drag
             and drop.get_formats().contain_mime_type(NOTE_CATEGORY_DND_MIME_TYPE)
-            and note_category_move_allowed(self.store.data.note_categories, origin[1], parent, server_id)
+            and note_category_move_allowed(self.notes_data.categories(), origin[1], parent, server_id)
         )
 
     def on_category_group_drop_motion(self, target, drop, _x, _y, button, server_id, parent):
@@ -1241,7 +1229,7 @@ class NotesDialogs:
         if not self.ensure_writable():
             return False
         try:
-            self.store.move_note_category(name, parent, server_id)
+            self.notes_data.move_note_category(name, parent, server_id)
         except (NoteError, OSError, RuntimeError, ValueError):
             self.show_error(self.translate("notes_save_failed_detail"))
             return False
@@ -1251,7 +1239,7 @@ class NotesDialogs:
         else:
             self.expanded_note_sections.add("servers")
             self.expanded_server_groups.add(server_id)
-        parents = {item.name: item.parent for item in self.store.data.note_categories
+        parents = {item.name: item.parent for item in self.notes_data.categories()
                    if item.server_id == server_id}
         while parent is not None:
             self.collapsed_note_categories.discard((server_id, parent))
@@ -1262,7 +1250,7 @@ class NotesDialogs:
     def on_note_drag_prepare(
         self, _source: Gtk.DragSource, _x: float, _y: float, note_id: str
     ) -> Gdk.ContentProvider | None:
-        if self.find_note(note_id) is None or self.store.read_only or self.store.encryption_locked:
+        if self.find_note(note_id) is None or self.notes_data.read_only or self.notes_data.encryption_locked:
             return None
         return Gdk.ContentProvider.new_for_bytes(
             NOTE_ROW_DND_MIME_TYPE, GLib.Bytes.new(note_id.encode("utf-8"))
@@ -1293,7 +1281,7 @@ class NotesDialogs:
         note_id = getattr(self, "note_row_drag_id", None)
         return bool(
             note_id is not None and self.find_note(note_id) is not None
-            and not self.store.read_only and not self.store.encryption_locked
+            and not self.notes_data.read_only and not self.notes_data.encryption_locked
             and getattr(self, "note_row_drag", None) is not None
             and drop.get_drag() == self.note_row_drag
             and drop.get_formats().contain_mime_type(NOTE_ROW_DND_MIME_TYPE)
@@ -1358,13 +1346,13 @@ class NotesDialogs:
             getattr(self, "pending_note_drop", None) is token
             and received_id == expected_id and self.window is window
             and window is not None and window.get_visible()
-            and not self.store.encryption_locked
+            and not self.notes_data.encryption_locked
         )
         if accepted and mime_type == NOTE_CATEGORY_DND_MIME_TYPE:
-            accepted = not self.store.read_only and self.move_category_group(*destination)
+            accepted = not self.notes_data.read_only and self.move_category_group(*destination)
         elif accepted and mime_type == NOTE_ROW_DND_MIME_TYPE:
             accepted = (
-                not self.store.read_only and self.find_note(expected_id) is not None
+                not self.notes_data.read_only and self.find_note(expected_id) is not None
                 and self.move_note_to_category(expected_id, destination)
             )
         else:
@@ -1390,12 +1378,12 @@ class NotesDialogs:
         note = self.find_note(note_id)
         if note is None:
             return False
-        if category and not self.store.has_note_category(category, note.server_id):
+        if category and not self.notes_data.has_note_category(category, note.server_id):
             return False
         if note.category == category:
             return True
         try:
-            self.store.update_note(
+            self.notes_data.update_note(
                 note.id, note.title, note.content, category, note.server_id
             )
         except (NoteError, OSError, RuntimeError, ValueError):
@@ -1458,7 +1446,7 @@ class NotesDialogs:
         self, category: str, button: Gtk.Button, server_id: str | None = None,
         position: tuple[float, float] | None = None,
     ) -> None:
-        if not self.store.has_note_category(category, server_id):
+        if not self.notes_data.has_note_category(category, server_id):
             return
         valid, point = button.compute_point(
             self.window.get_child(), Graphene.Point().init(
@@ -1481,7 +1469,7 @@ class NotesDialogs:
         ):
             model.append(self.translate(label_key), f"note-category.{action}")
             self._category_context_actions[action].set_enabled(
-                not self.store.read_only and not self.store.encryption_locked,
+                not self.notes_data.read_only and not self.notes_data.encryption_locked,
             )
         popover.set_menu_model(model)
         self._category_context_menu_target = (category, server_id, self.window)
@@ -1559,8 +1547,8 @@ class NotesDialogs:
                 self.window is not window or window is None
                 or not window.get_visible()
                 or self.notes_list_panel.get_root() is not window
-                or self.store.read_only or self.store.encryption_locked
-                or not self.store.has_note_category(category, server_id)
+                or self.notes_data.read_only or self.notes_data.encryption_locked
+                or not self.notes_data.has_note_category(category, server_id)
             ):
                 return GLib.SOURCE_REMOVE
             if action in ("rename", "duplicate"):
@@ -1642,8 +1630,8 @@ class NotesDialogs:
         ):
             model.append(self.translate(label_key), f"note-list.{action}")
             self._note_context_actions[action].set_enabled(
-                not self.store.encryption_locked
-                and (action == "properties" or not self.store.read_only)
+                not self.notes_data.encryption_locked
+                and (action == "properties" or not self.notes_data.read_only)
             )
         popover.set_menu_model(model)
         self._note_context_menu_target = (note.id, self.window)
@@ -1724,8 +1712,8 @@ class NotesDialogs:
                 or self.window is not window or window is None
                 or not window.get_visible()
                 or self.notes_list_panel.get_root() is not window
-                or self.store.encryption_locked
-                or (action != "properties" and self.store.read_only)
+                or self.notes_data.encryption_locked
+                or (action != "properties" and self.notes_data.read_only)
             ):
                 return GLib.SOURCE_REMOVE
             if action == "edit":
@@ -1747,7 +1735,7 @@ class NotesDialogs:
         server_name = self.translate("notes_standalone")
         if note.server_id:
             server_name = next(
-                (server.name for server in self.store.data.servers if server.id == note.server_id),
+                (server.name for server in self.notes_data.servers() if server.id == note.server_id),
                 self.translate("notes_unknown_server"),
             )
         line_count = len(note.content.splitlines())
@@ -1858,9 +1846,9 @@ class NotesDialogs:
         popover.set_menu_model(model)
         self._note_tab_menu_target = (key, tab, parent, self.window)
         self._note_tab_rename_action.set_enabled(
-            not self.store.read_only and not self.store.encryption_locked
+            not self.notes_data.read_only and not self.notes_data.encryption_locked
         )
-        writable = not self.store.read_only and not self.store.encryption_locked
+        writable = not self.notes_data.read_only and not self.notes_data.encryption_locked
         for name, action in self._note_tab_actions.items():
             action.set_enabled(
                 name == "close" or (
@@ -1932,7 +1920,7 @@ class NotesDialogs:
             if name == "close":
                 self.close_editor_tab(key)
                 return GLib.SOURCE_REMOVE
-            if self.store.read_only or self.store.encryption_locked:
+            if self.notes_data.read_only or self.notes_data.encryption_locked:
                 return GLib.SOURCE_REMOVE
             if name not in ("save", "clone", "delete"):
                 return GLib.SOURCE_REMOVE
@@ -1970,8 +1958,8 @@ class NotesDialogs:
                 and window is not None
                 and window.get_visible()
                 and parent.get_root() is window
-                and not self.store.read_only
-                and not self.store.encryption_locked
+                and not self.notes_data.read_only
+                and not self.notes_data.encryption_locked
             ):
                 self.prompt_editor_tab_rename(key)
             return GLib.SOURCE_REMOVE
@@ -2099,7 +2087,7 @@ class NotesDialogs:
 
     def persist_note_title(self, note: Note, title: str) -> None:
         try:
-            self.store.update_note(
+            self.notes_data.update_note(
                 note.id, title, note.content, note.category, note.server_id
             )
         except (NoteError, OSError, RuntimeError, ValueError):
@@ -2125,7 +2113,7 @@ class NotesDialogs:
             return
         title = note.title + self.translate("notes_clone_suffix")
         try:
-            cloned = self.store.add_note(
+            cloned = self.notes_data.add_note(
                 title, note.content, note.category, note.server_id,
             )
         except (NoteError, OSError, RuntimeError, ValueError):
@@ -2136,7 +2124,7 @@ class NotesDialogs:
         self.show_toast(self.translate("notes_clone_success"))
 
     def find_note(self, note_id: str) -> Note | None:
-        return next((note for note in self.store.data.notes if note.id == note_id), None)
+        return self.notes_data.find_note(note_id)
 
     def show_idle_workspace(self) -> None:
         self.empty_label.set_label(self.translate("notes_double_click_to_open"))
@@ -2155,7 +2143,7 @@ class NotesDialogs:
         self.detail_stack.set_visible_child_name("empty")
 
     def load_editor(self, note: Note) -> None:
-        if self.store.encryption_locked:
+        if self.notes_data.encryption_locked:
             self.ensure_writable()
             return
         existing = next((tab for tab in self.editor_tabs.values() if tab.note_id == note.id), None)
@@ -2207,7 +2195,7 @@ class NotesDialogs:
         base = self.translate("notes_new_tab")
         existing = {
             note.title.casefold()
-            for note in self.store.data.notes
+            for note in self.notes_data.notes()
             if note.server_id == (server_id or None)
         }
         existing.update(
@@ -2287,7 +2275,7 @@ class NotesDialogs:
             return self.translate("notes_tab_personal_tooltip").format(title=title)
         server = next(
             (
-                item for item in getattr(self.store.data, "servers", ())
+                item for item in self.notes_data.servers()
                 if item.id == tab.server_id
             ),
             None,
@@ -2479,12 +2467,12 @@ class NotesDialogs:
             return
         try:
             if tab.note_id is None:
-                note = self.store.add_note(
+                note = self.notes_data.add_note(
                     tab.title, tab.content, tab.category, tab.server_id
                 )
                 tab.note_id = note.id
             else:
-                self.store.update_note(
+                self.notes_data.update_note(
                     tab.note_id, tab.title, tab.content, tab.category, tab.server_id
                 )
                 note = self.find_note(tab.note_id)
@@ -2556,7 +2544,7 @@ class NotesDialogs:
             self.loading_editor = False
 
     def set_editor_enabled(self, enabled: bool) -> None:
-        writable = enabled and not self.store.read_only and not self.store.encryption_locked
+        writable = enabled and not self.notes_data.read_only and not self.notes_data.encryption_locked
         self.text_view.set_sensitive(enabled)
         self.text_view.set_editable(writable)
         self.text_view.set_cursor_visible(writable)
@@ -2583,7 +2571,7 @@ class NotesDialogs:
         self.capture_active_editor_tab()
 
     def schedule_autosave(self) -> None:
-        if self.store.read_only or self.store.encryption_locked:
+        if self.notes_data.read_only or self.notes_data.encryption_locked:
             return
         self.cancel_autosave()
         self.status_label.set_label(self.translate("notes_saving"))
@@ -2617,12 +2605,12 @@ class NotesDialogs:
             return True
         try:
             if self.current_note_id is None:
-                note = self.store.add_note(
+                note = self.notes_data.add_note(
                     tab.title, content, tab.category, tab.server_id
                 )
                 self.current_note_id = note.id
             else:
-                self.store.update_note(
+                self.notes_data.update_note(
                     self.current_note_id, tab.title, content,
                     tab.category, tab.server_id,
                 )
@@ -2687,7 +2675,7 @@ class NotesDialogs:
         if response != 1:
             return
         try:
-            self.store.delete_note(note_id)
+            self.notes_data.delete_note(note_id)
         except (OSError, RuntimeError):
             self.show_error(self.translate("notes_save_failed_detail"))
             return
@@ -2703,7 +2691,7 @@ class NotesDialogs:
     ) -> None:
         if mode not in ("add", "rename", "duplicate"):
             return
-        if mode != "add" and not self.store.has_note_category(original, server_id):
+        if mode != "add" and not self.notes_data.has_note_category(original, server_id):
             return
         if not self.ensure_writable() or not self.save_active_editor_if_valid():
             return
@@ -2752,15 +2740,15 @@ class NotesDialogs:
             return
         if not self.ensure_writable() or not self.save_active_editor_if_valid():
             return
-        if mode != "add" and not self.store.has_note_category(original, server_id):
+        if mode != "add" and not self.notes_data.has_note_category(original, server_id):
             return
         try:
             if mode == "add":
-                self.store.add_note_category(name, server_id)
+                self.notes_data.add_note_category(name, server_id)
             elif mode == "rename":
-                self.store.rename_note_category(original, name, server_id)
+                self.notes_data.rename_note_category(original, name, server_id)
             elif mode == "duplicate":
-                self.store.duplicate_note_category(original, name, server_id)
+                self.notes_data.duplicate_note_category(original, name, server_id)
             else:
                 return
         except (NoteError, OSError, RuntimeError) as exc:
@@ -2792,13 +2780,13 @@ class NotesDialogs:
     def confirm_delete_category(
         self, name: str, server_id: str | None = None,
     ) -> None:
-        if not self.store.has_note_category(name, server_id):
+        if not self.notes_data.has_note_category(name, server_id):
             return
         if not self.ensure_writable() or not self.save_active_editor_if_valid():
             return
         count = sum(
             note.category == name and note.server_id == (server_id or None)
-            for note in self.store.data.notes
+            for note in self.notes_data.notes()
         )
         dialog = Gtk.AlertDialog(
             message=self.translate("notes_category_delete_confirm").format(name=name, count=count),
@@ -2823,7 +2811,7 @@ class NotesDialogs:
         if not self.ensure_writable():
             return
         try:
-            self.store.delete_note_category(name, server_id)
+            self.notes_data.delete_note_category(name, server_id)
         except (NoteError, OSError, RuntimeError) as exc:
             self.show_error(
                 self.translate(str(exc)) if isinstance(exc, NoteError)
@@ -2954,7 +2942,7 @@ class NotesDialogs:
         if not file or not file.get_path():
             return
         try:
-            export_notes_file(Path(file.get_path()), self.store.data.notes, self.store.data.note_categories, password)
+            self.notes_data.export_notes(Path(file.get_path()), password)
             self.show_toast(self.translate("notes_export_success"))
         except (OSError, ValueError) as exc:
             self.show_error(self.translate("notes_export_failed").format(error=exc))
@@ -2978,14 +2966,14 @@ class NotesDialogs:
 
     def read_import(self, password: str | None) -> None:
         try:
-            notes, categories = import_notes_file(self.import_path, password)
+            notes, categories = self.notes_data.read_import(self.import_path, password)
         except MissingMasterPasswordError:
             self.ask_password(self.translate("notes_import_credential"), self.on_import_password)
             return
         except (InvalidMasterPasswordError, OSError, ValueError, TypeError) as exc:
             self.show_error(self.translate("notes_import_failed").format(error=exc))
             return
-        server_ids = {server.id for server in self.store.data.servers}
+        server_ids = {server.id for server in self.notes_data.servers()}
         detached = 0
         for note in notes:
             if note.server_id and note.server_id not in server_ids:
@@ -3001,10 +2989,12 @@ class NotesDialogs:
             notes,
         )
         self.pending_import = (notes, categories, detached)
-        if self.store.data.notes or self.store.data.note_categories:
+        existing_notes = self.notes_data.notes()
+        existing_categories = self.notes_data.categories()
+        if existing_notes or existing_categories:
             dialog = Gtk.AlertDialog(
                 message=self.translate("notes_import_existing").format(
-                    notes=len(self.store.data.notes), categories=len(self.store.data.note_categories),
+                    notes=len(existing_notes), categories=len(existing_categories),
                 ),
                 detail=self.translate("notes_import_backup_detail"),
             )
@@ -3032,17 +3022,9 @@ class NotesDialogs:
 
     def replace_notes_with_import(self) -> None:
         notes, categories, detached = self.pending_import
-        old_notes = list(self.store.data.notes)
-        old_categories = list(self.store.data.note_categories)
         try:
-            if old_notes or old_categories:
-                self.store.notes_file_store.backup_current_file()
-            self.store.data.notes = notes
-            self.store.data.note_categories = categories
-            self.store.save_notes()
+            self.notes_data.replace_notes(notes, categories)
         except (OSError, ValueError, RuntimeError) as exc:
-            self.store.data.notes = old_notes
-            self.store.data.note_categories = old_categories
             self.show_error(self.translate("notes_import_failed").format(error=exc))
             return
         self.scope_mode = "personal"
