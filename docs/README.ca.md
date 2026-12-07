@@ -128,7 +128,12 @@ Diagnòstics, Estadístiques, SCP i SFTP
 es distribueixen per separat. Obre **Complements** i prem **Descarrega i
 instal·la** per al complement oficial que vulguis. Termia verifica la suma i el
 registra a la sessió. Activa'l i prem **Desa** per utilitzar-lo sense reiniciar.
-La reinstal·lació d'un complement existent s'aplica en reiniciar.
+La reinstal·lació d'un complement existent s'aplica en reiniciar i en
+conserva la preferència d’activació.
+
+El catàleg de `0.6.6-dev` ofereix la versió preliminar `v0.1.0.dev1` d’aquests
+quatre complements i incorpora **Consulta DNS**. Fa servir les ordres locals
+`dig` i `whois` per a les consultes DNS i WHOIS, respectivament.
 
 La finestra es pot redimensionar i es manté disponible mentre fas servir els
 terminals. Els plugins s'executen amb els permisos de Termia. Instal·la només

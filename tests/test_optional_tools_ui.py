@@ -9,6 +9,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, Gtk
 
 from termia.dialog_window import DialogWindow
+from termia.i18n import translate_key
 from termia.main_menu import MainMenuMixin
 from termia.optional_tools_dialog import OptionalToolsDialog
 
@@ -41,6 +42,29 @@ class OptionalToolsUITests(unittest.TestCase):
         self.assertIs(controller.window, dialog)
         dialog.response(Gtk.ResponseType.CANCEL)
         self.assertIsNone(controller.window)
+
+    def test_dns_lookup_is_installable_in_a_clean_profile(self) -> None:
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(read_only=False, encryption_locked=False)
+        installer = Mock()
+        installer.replacement_pending.return_value = False
+        controller = OptionalToolsDialog(
+            parent, store, lambda key: translate_key(key, "en"), Mock(), installer=installer,
+        )
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+
+        titles = [
+            child for child in descendants(dialog.get_content_area())
+            if isinstance(child, Gtk.Label) and child.get_text() == "DNS Lookup"
+        ]
+        self.assertEqual(len(titles), 1)
+        button = titles[0].get_mnemonic_widget()
+        self.assertIsInstance(button, Gtk.Button)
+        self.assertEqual(button.get_label(), "Download and install")
+        self.assertTrue(button.get_sensitive())
 
     def test_main_menu_only_shows_statistics_when_enabled(self) -> None:
         class Host(MainMenuMixin):

@@ -5,6 +5,12 @@
 - With an empty isolated plugin directory, install each official add-on from
   Add-ons, activate it and save. Verify its actions become available without
   restarting and the terminal remains usable while the window is open.
+- Install Diagnostics, Statistics, SCP, SFTP and DNS Lookup from the
+  `v0.1.0.dev1` catalog. Then start with the four published `v0.1.0.dev0`
+  add-ons and reinstall each through Add-ons. Exercise saved enabled and
+  disabled choices, verify the old versions remain active until restart,
+  and confirm that the new versions retain those choices after restart.
+  DNS Lookup has no published `v0.1.0.dev0` package.
 - Check cancellation, download and checksum errors, read-only profiles,
   concurrent windows and staged replacement after restart. Verify third-party
   add-ons and saved enablement choices remain available.
@@ -2015,7 +2021,7 @@ For a fresh line/branch coverage baseline, use the commands in
 Keep unittest and its existing test modules and runner. Coverage subprocess
 measurement must include the child test process, preserve the unittest exit
 status and keep GTK/SFTP resources isolated. Confirm all Termia, Diagnostics,
-Statistics, SCP and SFTP production modules appear in the combined reports, including
+Statistics, SCP, SFTP and DNS Lookup production modules appear in the combined reports, including
 those never imported. Use the separate plugin checkout's combined coverage
 procedure; the standalone host measurement covers only `src/termia`. Report separate application/plugin totals and the combined
 result; retain the plugin measurement when its sources move. Review terminal/VTE

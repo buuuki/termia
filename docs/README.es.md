@@ -129,7 +129,12 @@ Diagnósticos, Estadísticas, SCP y SFTP se
 distribuyen por separado. Abre **Complementos** y pulsa **Descargar e instalar**
 para el complemento oficial que quieras. Termia verifica su suma y lo registra
 en la sesión. Actívalo y pulsa **Guardar** para usarlo sin reiniciar. La
-reinstalación de un complemento existente se aplica al reiniciar.
+reinstalación de un complemento existente se aplica al reiniciar y conserva
+su preferencia de activación.
+
+El catálogo de `0.6.6-dev` ofrece la vista previa `v0.1.0.dev1` de estos cuatro
+complementos y añade **Consulta DNS**. Usa los comandos locales `dig` y `whois`
+para las consultas DNS y WHOIS, respectivamente.
 
 La ventana puede redimensionarse y permanece disponible mientras usas los
 terminales. Los plugins se ejecutan con los permisos de Termia. Instala solo

@@ -104,6 +104,12 @@ ADDON_MESSAGES.update({
         "es": "Explora carpetas remotas y transfiere archivos en ambos sentidos.",
         "ca": "Explora carpetes remotes i transfereix fitxers en tots dos sentits.",
     },
+    "addon_catalog_dns": {"en": "DNS Lookup", "es": "Consulta DNS", "ca": "Consulta DNS"},
+    "addon_catalog_dns_description": {
+        "en": "Look up DNS records, reverse IP addresses, and WHOIS information.",
+        "es": "Consulta registros DNS, búsquedas inversas de IP e información WHOIS.",
+        "ca": "Consulta registres DNS, cerques inverses d’IP i informació WHOIS.",
+    },
     "addon_catalog_not_installed": {"en": "Not installed", "es": "Sin instalar", "ca": "Sense instal·lar"},
     "addon_install_button": {
         "en": "Download and install",
