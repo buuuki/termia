@@ -282,6 +282,40 @@ Controller.on_session_event = record
         runtime.set_enabled("sample", False)
         self.assertEqual(self.state.read_text().strip(), "disabled")
 
+    def test_close_preflight_preserves_activation_and_allows_retry(self):
+        with closing(self.runtime()) as runtime:
+            runtime.set_enabled("sample", True)
+            plugin = runtime.plugins["sample"]
+            instance = plugin.instance
+            instance.prepare_close = Mock(return_value=False)
+
+            self.assertIs(runtime.shutdown_blocker(), plugin)
+            with self.assertRaisesRegex(RuntimeError, "not ready to close"):
+                runtime.set_enabled("sample", False)
+
+            self.assertTrue(plugin.requested_enabled)
+            self.assertEqual(self.state.read_text().strip(), "enabled")
+            self.assertIs(plugin.instance, instance)
+            self.assertFalse(instance.closed)
+
+            instance.prepare_close.return_value = True
+            self.assertIsNone(runtime.shutdown_blocker())
+            runtime.set_enabled("sample", False)
+            self.assertEqual(self.state.read_text().strip(), "disabled")
+            self.assertTrue(instance.closed)
+            self.assertIsNone(plugin.instance)
+
+    def test_close_preflight_exception_blocks_shutdown(self):
+        with closing(self.runtime()) as runtime:
+            runtime.set_enabled("sample", True)
+            plugin = runtime.plugins["sample"]
+            plugin.instance.prepare_close = Mock(side_effect=RuntimeError("synthetic save failure"))
+
+            with self.assertLogs("termia.plugin_runtime", level="ERROR"):
+                self.assertIs(runtime.shutdown_blocker(), plugin)
+
+            self.assertFalse(plugin.instance.closed)
+
     def test_close_failure_keeps_disabled_preference(self):
         runtime = self.runtime()
         runtime.set_enabled("sample", True)
@@ -319,6 +353,7 @@ Controller.on_session_event = record
         runtime = self.runtime()
         runtime.set_enabled("sample", True)
         instance = runtime.plugins["sample"].instance
+        self.assertIsNone(runtime.shutdown_blocker())
         runtime.close()
         self.assertTrue(instance.closed)
         self.assertIsNone(runtime.plugins["sample"].instance)

@@ -223,6 +223,21 @@ class PluginRuntime:
             for p in self.plugins.values()
         ]
 
+    @staticmethod
+    def _prepare_close(plugin: Plugin) -> bool:
+        try:
+            prepare = getattr(plugin.instance, "prepare_close", None)
+            return prepare is None or prepare() is True
+        except Exception:
+            logger.exception("Plugin could not prepare for closing: %s", plugin.id)
+            return False
+
+    def shutdown_blocker(self) -> Plugin | None:
+        for plugin in self.plugins.values():
+            if plugin.requested_enabled and not self._prepare_close(plugin):
+                return plugin
+        return None
+
     def set_enabled(self, identifier, enabled):
         plugin = self.plugins[identifier]
         if self.blocked or (enabled and plugin.problem):
@@ -255,6 +270,8 @@ class PluginRuntime:
             plugin.instance = candidate
             plugin.requested_enabled = True
         else:
+            if plugin.requested_enabled and not self._prepare_close(plugin):
+                raise RuntimeError("Plugin is not ready to close")
             # Keep the user's disabled choice even if cleanup fails.
             self._save(plugin, False)
             plugin.requested_enabled = False
