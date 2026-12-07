@@ -18,13 +18,14 @@ from .update_service import ReleaseClient, UpdateError, check_cancel
 
 logger = logging.getLogger(__name__)
 
-VERSION = "0.1.0.dev0"
+VERSION = "0.1.0.dev1"
 DOWNLOAD_PATH = f"/buuuki/termia-plugins/releases/download/v{VERSION}/"
 OFFICIAL_ADDONS = {
-    "diagnostics": "005b44e88dc46e3ad3235fe17158b6b6ba137b89442c881d7f05164788b13563",
-    "statistics": "3f9c3a962d7b3e951589770e999787196dc88d22299f0a27466b27717999a40c",
-    "scp": "c529c7cd703f6131f1575a996f4d66286f1cebc7adf8c294904b2f6a0a5be49e",
-    "sftp": "86d2dc3dd641e948c9876da6457cd309acfcd30a4ba16c03a04ed4459c176ae7",
+    "diagnostics": "cbe161d30d37c5df7c02389b4dbed87a609bd7898b4f3516132f2638bb1971a1",
+    "statistics": "9a854243e7abea0dfa9ebda76d197c10d8c140b50628a4fd174806f01f8fe47f",
+    "scp": "75bf473a32fa68acb2ca998a198011bcad27ae050d03e0fb40242d8b19ec59a7",
+    "sftp": "ad9e59b447cd59ba5c9f5fe223ade3b9f58d6ff9921168d1ec66bdddbe5d43fb",
+    "dns": "1b83c4796b40dfc7c9c71901fb4d29b1c84d7f8c491b275eb4130e43320bf361",
 }
 ARCHIVE_LIMIT = 8 * 1024 * 1024
 EXTRACTED_LIMIT = 24 * 1024 * 1024

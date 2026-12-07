@@ -4,10 +4,15 @@
 
 ### Added
 
+- Offer DNS Lookup in the built-in Add-ons catalog (#598).
+
 - Show success and failure indicators on unfocused local Bash tabs and panes
   when the customized prompt is enabled (#588).
 
 ### Changed
+
+- Pin the official Add-ons catalog to the published `v0.1.0.dev1` preview
+  (#598).
 
 - Allow external add-ons to save pending work before disabling or quitting
   Termia (#596).
