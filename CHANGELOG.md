@@ -4,6 +4,9 @@
 
 ### Added
 
+- Add signature verification and offline storage for the official Add-ons
+  catalog (#585).
+
 - Offer DNS Lookup in the built-in Add-ons catalog (#598).
 
 - Show success and failure indicators on unfocused local Bash tabs and panes
