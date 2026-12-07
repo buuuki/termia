@@ -208,7 +208,7 @@ class OptionalToolsDialog:
             entry = catalog_entries.get(identifier)
             if self.catalog is not None and entry is None:
                 return
-            cancel = Event()
+            cancel = closed
             install_task = cancel
             status.set_text(self.translate("addon_install_in_progress"))
             status.set_visible(True)
@@ -259,14 +259,14 @@ class OptionalToolsDialog:
 
             Thread(target=work, name="termia-addon-install", daemon=True).start()
 
-        def close_dialog(*_args):
+        def close_dialog(*_args, closed=closed, application=application, dialog=dialog, owner=self):
+            if closed.is_set():
+                return
             closed.set()
-            if install_task is not None:
-                install_task.set()
             if application and getattr(application, "optional_tools_window", None) is dialog:
                 application.optional_tools_window = None
-            if self.window is dialog:
-                self.window = None
+            if owner.window is dialog:
+                owner.window = None
 
         def external_changes():
             active = {item[0]: item[3] for item in self.external_options()}

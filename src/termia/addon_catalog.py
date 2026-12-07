@@ -8,7 +8,7 @@ import json
 import os
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -22,6 +22,7 @@ from .update_service import UpdateError, check_cancel
 
 CATALOG_LIMIT = 512 * 1024
 SIGNATURE_DOMAIN = b"termia-addon-catalog-v1\x00"
+OFFICIAL_CATALOG_URL = "https://github.com/buuuki/termia-plugins/releases/download/addon-catalog/catalog.json"
 RELEASE_PATH = "https://github.com/buuuki/termia-plugins/releases/download/"
 
 
@@ -38,6 +39,7 @@ class CatalogEntry:
     sha256: str
     names: Mapping[str, str]
     descriptions: Mapping[str, str]
+    signed_document: bytes = field(default=b"", compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,7 @@ def _localized_strings(value: object, *, required: bool) -> Mapping[str, str]:
     return MappingProxyType(value)
 
 
-def _entry(raw: object) -> CatalogEntry:
+def _entry(raw: object, document: bytes) -> CatalogEntry:
     if not isinstance(raw, dict):
         raise CatalogError("Invalid catalog entry")
     identifier, version, api_version, url, digest = (
@@ -105,7 +107,7 @@ def _entry(raw: object) -> CatalogEntry:
     return CatalogEntry(
         identifier, version, api_version, url, digest,
         _localized_strings(raw.get("name"), required=True),
-        _localized_strings(raw.get("description", {}), required=False),
+        _localized_strings(raw.get("description", {}), required=False), document,
     )
 
 
@@ -130,7 +132,7 @@ def verify_catalog(document: bytes, public_key: Ed25519PublicKey) -> VerifiedCat
         raise CatalogError("Unsupported catalog schema")
     if type(revision) is not int or revision < 1 or not isinstance(packages, list):
         raise CatalogError("Invalid catalog revision or add-on list")
-    entries = tuple(_entry(package) for package in packages)
+    entries = tuple(_entry(package, document) for package in packages)
     if len({entry.identifier for entry in entries}) != len(entries):
         raise CatalogError("Duplicate add-on identifier")
     return VerifiedCatalog(revision, entries)

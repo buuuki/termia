@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -8,14 +9,17 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from termia.addon_catalog import RELEASE_PATH, SIGNATURE_DOMAIN, verify_catalog
 from termia.plugin_installer import VERSION, PluginInstallError
 from termia.plugin_runtime import PluginRuntime
 
 
-def package(identifier="diagnostics", extra=None):
+def package(identifier="diagnostics", extra=None, *, version=VERSION):
     files = {
         f"{identifier}/plugin.json": json.dumps({
-            "id": identifier, "name": {"en": identifier}, "version": VERSION,
+            "id": identifier, "name": {"en": identifier}, "version": version,
             "icon": "test-symbolic", "module": "sample", "api_version": 2,
             "capabilities": [], "default_enabled": True,
         }).encode(),
@@ -104,3 +108,78 @@ class PluginInstallerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SignedPluginInstallerTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name) / "plugins"
+        self.key = Ed25519PrivateKey.generate()
+        self.runtime = PluginRuntime(
+            self.root, self.root.parent / "profile", {}, catalog_key=self.key.public_key(),
+        )
+        self.addCleanup(self.runtime.close)
+        self.installer = self.runtime.installer
+
+    def signed_entry(self, archive, version, revision):
+        filename = f"termia-plugin-fixture-{version}.tar.gz"
+        payload = json.dumps({
+            "schema": 1,
+            "revision": revision,
+            "addons": [{
+                "id": "fixture",
+                "version": version,
+                "api_version": 2,
+                "url": f"{RELEASE_PATH}v{version}/{filename}",
+                "sha256": hashlib.sha256(archive).hexdigest(),
+                "name": {"en": "Fixture"},
+            }],
+        }).encode()
+        document = json.dumps({
+            "payload": base64.b64encode(payload).decode("ascii"),
+            "signature": base64.b64encode(self.key.sign(SIGNATURE_DOMAIN + payload)).decode("ascii"),
+        }).encode()
+        return verify_catalog(document, self.key.public_key()).entries[0]
+
+    def install(self, version, revision=1, *, replacement=False):
+        archive = package("fixture", version=version)
+        entry = self.signed_entry(archive, version, revision)
+        with patch.object(self.installer.catalog_client, "read", return_value=archive):
+            self.installer.install_catalog_entry(entry, Event(), replacement)
+        return entry
+
+    def test_signed_download_installs_addon_and_replacement_applies_on_restart(self):
+        self.install("1.0")
+        self.runtime.register_installed("fixture")
+        self.runtime.set_enabled("fixture", True)
+        self.install("1.1", revision=2, replacement=True)
+        self.assertEqual(self.runtime.plugins["fixture"].version, "1.0")
+        self.assertTrue(self.installer.replacement_pending("fixture"))
+        self.runtime.close()
+        self.installer.hold_runtime(apply_pending=True)
+        self.assertFalse(self.installer.replacement_pending("fixture"))
+        plugin = self.runtime.read_manifest(self.root / "fixture" / "plugin.json")
+        self.assertEqual(plugin.version, "1.1")
+        self.assertTrue(self.runtime._enabled(plugin))
+
+    def test_archive_version_must_match_signed_entry(self):
+        archive = package("fixture", version="1.0")
+        entry = self.signed_entry(archive, "1.1", 1)
+        with (patch.object(self.installer.catalog_client, "read", return_value=archive),
+              self.assertRaisesRegex(PluginInstallError, "invalid_archive")):
+            self.installer.install_catalog_entry(entry, Event())
+        self.assertFalse(self.installer.has_destination("fixture"))
+
+    def test_tampered_staged_archive_keeps_the_installed_version(self):
+        self.install("1.0")
+        self.installer.hold_runtime()
+        self.install("1.1", revision=2, replacement=True)
+        archive = next(self.root.glob("*/fixture/archive.tar.gz"))
+        archive.write_bytes(b"damaged")
+        self.installer.close()
+        with self.assertLogs("termia.plugin_installer", level="ERROR"):
+            self.installer.hold_runtime(apply_pending=True)
+        self.assertFalse(self.installer.replacement_pending("fixture"))
+        plugin = self.runtime.read_manifest(self.root / "fixture" / "plugin.json")
+        self.assertEqual(plugin.version, "1.0")

@@ -5,16 +5,19 @@ import argparse
 import logging
 import os
 import signal
+from base64 import b64decode
 from dataclasses import asdict, replace
 from time import monotonic
 from weakref import WeakKeyDictionary
 
 import gi
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from .addon_catalog import CatalogCache
 from .config_actions import ConfigActionsMixin
 from .connection_dialogs import ConnectionDialogsMixin
 from .connection_history_presenter import ConnectionHistoryPresenter
@@ -52,7 +55,8 @@ from .notifications import (
     GroupedNotificationLabel,
     NotificationSeverity,
 )
-from .optional_tools_dialog import OptionalToolsDialog
+from .optional_tools_dialog import CatalogActions, OptionalToolsDialog
+from .plugin_runtime import API_VERSION as ADDON_API_VERSION
 from .plugin_runtime import PluginRuntime
 from .preferences import PreferencesMixin
 from .retron_runtime import RetronRuntime
@@ -81,6 +85,10 @@ from .transfer_lifecycle import ManagedTransfer
 from .ui_state import RowObject, TerminalSession
 
 logger = logging.getLogger(__name__)
+
+OFFICIAL_CATALOG_KEY = Ed25519PublicKey.from_public_bytes(
+    b64decode("mW2L1ioQ/JullWe964kxV8WfT4SrOE7luegVluANKHc=", validate=True),
+)
 
 TOAST_VISIBLE_SECONDS = 5
 SHUTDOWN_CLEANUP_DEADLINE_SECONDS = 30
@@ -190,6 +198,7 @@ class TermiaWindow(
             installer=(None if self.get_application().plugins.blocked
                        else self.get_application().plugins.installer),
             register_installed=self.get_application().plugins.register_installed,
+            catalog=self.get_application().addon_catalog,
         )
         self.history_presenter = ConnectionHistoryPresenter(
             lambda: self.store.history_store.entries,
@@ -1485,9 +1494,20 @@ class TermiaApp(Gtk.Application):
             PLUGINS_DIR, PLUGIN_SETTINGS_DIR, capabilities,
             blocked=os.environ.get("TERMIA_DISABLE_PLUGINS") == "1",
             changed=self.refresh_plugin_actions,
+            catalog_key=OFFICIAL_CATALOG_KEY,
             legacy_defaults={"statistics": store.data.app.statistics_enabled,
                              "sftp": store.data.app.sftp_enabled},
         )
+        self.addon_catalog = None
+        if OFFICIAL_CATALOG_KEY is not None and not self.plugins.blocked:
+            installer = self.plugins.installer
+            cache = CatalogCache(PLUGIN_SETTINGS_DIR / "catalog.json", OFFICIAL_CATALOG_KEY)
+            self.addon_catalog = CatalogActions(
+                ADDON_API_VERSION,
+                cache.load,
+                lambda cancel: cache.refresh(installer.download_catalog, cancel),
+                installer.install_catalog_entry,
+            )
         self.connect("shutdown", self.plugins.close)
 
     @staticmethod

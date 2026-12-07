@@ -1,9 +1,9 @@
 # Signed add-on catalog
 
-The proposed catalog for #585 describes official downloads published by
-`buuuki/termia-plugins`. Termia verifies the catalog before accepting any of its
-entries. The issuer and the host must agree on the publication endpoint and
-the official Ed25519 public key before enabling discovery.
+The [signed catalog](https://github.com/buuuki/termia-plugins/releases/tag/addon-catalog)
+describes official downloads. Termia fetches its stable `catalog.json` asset and
+verifies the document with the pinned Ed25519 public key in `app.py` before
+accepting any of its entries.
 
 ## Document format
 
@@ -46,5 +46,6 @@ visible while refreshing, and the UI shows the last verified date if the
 refresh fails. Closing the window cancels its request.
 
 The host binds a verified entry to the install operation only after an
-explicit user action. The existing pinned catalog remains the source when
-an official signed source and installer are not configured.
+explicit user action. A staged replacement retains the signed document and
+the archive. On restart Termia verifies the signature and checksum again before
+applying the replacement, even when the offline catalog has changed.

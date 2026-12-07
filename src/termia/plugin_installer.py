@@ -7,13 +7,23 @@ import hashlib
 import io
 import logging
 import os
+import re
 import shutil
 import tarfile
 import weakref
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
+from threading import Event
 from urllib.parse import urlsplit
 
+from .addon_catalog import (
+    CATALOG_LIMIT,
+    OFFICIAL_CATALOG_URL,
+    RELEASE_PATH,
+    CatalogEntry,
+    CatalogError,
+    verify_catalog,
+)
 from .update_service import ReleaseClient, UpdateError, check_cancel
 
 logger = logging.getLogger(__name__)
@@ -31,6 +41,7 @@ ARCHIVE_LIMIT = 8 * 1024 * 1024
 EXTRACTED_LIMIT = 24 * 1024 * 1024
 FILE_LIMIT = 1024
 PENDING = ".pending-replacements"
+SIGNED_PENDING = ".pending-catalog-replacements"
 
 
 class PluginInstallError(Exception):
@@ -46,11 +57,24 @@ def allowed_download(url: str) -> bool:
     )
 
 
+def allowed_catalog_download(url: str) -> bool:
+    parsed = urlsplit(url)
+    return (
+        parsed.scheme == "https" and not parsed.username and not parsed.password
+        and parsed.port in (None, 443)
+        and (parsed.hostname == "release-assets.githubusercontent.com"
+             or url == OFFICIAL_CATALOG_URL
+             or (url.startswith(RELEASE_PATH) and parsed.path.endswith(".tar.gz")))
+    )
+
+
 class PluginInstaller:
-    def __init__(self, root: Path, read_manifest):
+    def __init__(self, root: Path, read_manifest, *, catalog_key=None):
         self.root = root
         self.read_manifest = read_manifest
         self.client = ReleaseClient(trusted_url=allowed_download)
+        self.catalog_key = catalog_key
+        self.catalog_client = ReleaseClient(trusted_url=allowed_catalog_download)
         self.release_lock = None
 
     def hold_runtime(self, *, apply_pending=False) -> None:
@@ -59,13 +83,14 @@ class PluginInstaller:
         try:
             fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                if apply_pending and (self.root / PENDING).is_dir():
+                if apply_pending and any((self.root / name).is_dir() for name in (PENDING, SIGNED_PENDING)):
                     try:
                         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     except BlockingIOError:
                         pass
                     else:
                         self.apply_pending()
+                        self.apply_signed_pending()
                 fcntl.flock(fd, fcntl.LOCK_SH)
             except BaseException:
                 os.close(fd)
@@ -85,7 +110,75 @@ class PluginInstaller:
         return destination.exists() or destination.is_symlink()
 
     def replacement_pending(self, identifier: str) -> bool:
-        return (self.root / PENDING / identifier).is_dir()
+        return any((self.root / name / identifier).is_dir() for name in (PENDING, SIGNED_PENDING))
+
+    def download_catalog(self, cancel) -> bytes:
+        return self.catalog_client.read(OFFICIAL_CATALOG_URL, cancel, CATALOG_LIMIT)
+
+    def signed_entry(self, document: bytes, identifier: str) -> CatalogEntry:
+        if self.catalog_key is None:
+            raise PluginInstallError("addon_install_checksum_failed")
+        try:
+            catalog = verify_catalog(document, self.catalog_key)
+        except CatalogError as error:
+            raise PluginInstallError("addon_install_checksum_failed") from error
+        for entry in catalog.entries:
+            if entry.identifier == identifier:
+                return entry
+        raise PluginInstallError("addon_install_checksum_failed")
+
+    def install_catalog_entry(self, entry: CatalogEntry, cancel, replacement=False) -> None:
+        approved = self.signed_entry(entry.signed_document, entry.identifier)
+        if approved != entry:
+            raise PluginInstallError("addon_install_checksum_failed")
+        try:
+            data = self.catalog_client.read(approved.url, cancel, ARCHIVE_LIMIT)
+            self.root.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(prefix=".install-", dir=self.root) as temporary:
+                work = Path(temporary)
+                self.extract_signed_package(data, work, approved, cancel)
+                if replacement:
+                    pending = self.root / SIGNED_PENDING
+                    pending.mkdir(mode=0o700, exist_ok=True)
+                    if pending.is_symlink():
+                        raise PluginInstallError("addon_install_failed")
+                    stage = work / ".receipt"
+                    stage.mkdir()
+                    (stage / "archive.tar.gz").write_bytes(data)
+                    (stage / "catalog.json").write_bytes(approved.signed_document)
+                    check_cancel(cancel)
+                    self.install_directory(stage, pending / approved.identifier)
+                else:
+                    check_cancel(cancel)
+                    self.install_directory(work / approved.identifier, self.root / approved.identifier)
+        except UpdateError as error:
+            if cancel.is_set():
+                raise PluginInstallError("update_cancelled") from None
+            raise PluginInstallError("addon_install_download_failed") from error
+        except (tarfile.TarError, EOFError):
+            raise PluginInstallError("addon_install_invalid_archive") from None
+        except OSError:
+            raise PluginInstallError("addon_install_failed") from None
+
+    def extract_signed_package(self, data: bytes, work: Path, entry: CatalogEntry, cancel) -> None:
+        if hashlib.sha256(data).hexdigest() != entry.sha256:
+            raise PluginInstallError("addon_install_checksum_failed")
+        self.extract_package(data, work, entry.identifier, entry.version, cancel)
+
+    def extract_package(self, data: bytes, work: Path, identifier: str, version: str, cancel) -> None:
+        self.extract(data, work, identifier, cancel)
+        try:
+            plugin = self.read_manifest(work / identifier / "plugin.json")
+            if plugin.version != version:
+                raise ValueError("Unexpected plugin version")
+        except (KeyError, OSError, TypeError, ValueError):
+            raise PluginInstallError("addon_install_invalid_archive") from None
+
+    @staticmethod
+    def install_directory(source: Path, destination: Path) -> None:
+        if destination.exists() or destination.is_symlink():
+            raise PluginInstallError("addon_install_destination_exists")
+        source.rename(destination)
 
     def install(self, identifier: str, cancel, *, replacement: bool = False) -> None:
         digest = OFFICIAL_ADDONS[identifier]
@@ -101,13 +194,7 @@ class PluginInstaller:
             self.root.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(prefix=".install-", dir=self.root) as temporary:
                 work = Path(temporary)
-                self.extract(data, work, identifier, cancel)
-                try:
-                    plugin = self.read_manifest(work / identifier / "plugin.json")
-                    if plugin.version != VERSION:
-                        raise ValueError("Unexpected plugin version")
-                except (KeyError, OSError, TypeError, ValueError):
-                    raise PluginInstallError("addon_install_invalid_archive") from None
+                self.extract_package(data, work, identifier, VERSION, cancel)
                 check_cancel(cancel)
                 if replacement:
                     pending = self.root / PENDING
@@ -117,9 +204,7 @@ class PluginInstaller:
                     destination = pending / identifier
                 else:
                     destination = self.root / identifier
-                if destination.exists() or destination.is_symlink():
-                    raise PluginInstallError("addon_install_destination_exists")
-                (work / identifier).rename(destination)
+                self.install_directory(work / identifier, destination)
         except UpdateError as error:
             if cancel.is_set():
                 raise PluginInstallError("update_cancelled") from None
@@ -155,11 +240,7 @@ class PluginInstaller:
             backup = pending / f".backup-{identifier}"
             destination = self.root / identifier
             try:
-                if backup.is_dir() and not backup.is_symlink():
-                    if not destination.exists() and not destination.is_symlink():
-                        backup.rename(destination)
-                    else:
-                        shutil.rmtree(backup)
+                self.recover_backup(destination, backup)
                 if not staged.is_dir() or staged.is_symlink():
                     continue
                 plugin = self.read_manifest(staged / "plugin.json")
@@ -168,6 +249,48 @@ class PluginInstaller:
                 self.replace_on_startup(staged, destination, backup)
             except (KeyError, OSError, TypeError, ValueError):
                 logger.exception("Could not apply staged plugin replacement: %s", identifier)
+
+    def apply_signed_pending(self) -> None:
+        pending = self.root / SIGNED_PENDING
+        if self.catalog_key is None or not pending.is_dir() or pending.is_symlink():
+            return
+
+        identifiers = {
+            child.name.removeprefix(".backup-") for child in pending.iterdir()
+            if re.fullmatch(r"(?:\.backup-)?[a-z][a-z0-9_-]*", child.name)
+        }
+        for identifier in sorted(identifiers):
+            stage = pending / identifier
+            backup = pending / f".backup-{identifier}"
+            destination = self.root / identifier
+            try:
+                self.recover_backup(destination, backup)
+                if not stage.is_dir() or stage.is_symlink():
+                    continue
+                with (stage / "catalog.json").open("rb") as stream:
+                    entry = self.signed_entry(stream.read(CATALOG_LIMIT + 1), identifier)
+                with (stage / "archive.tar.gz").open("rb") as stream:
+                    data = stream.read(ARCHIVE_LIMIT + 1)
+                if len(data) > ARCHIVE_LIMIT:
+                    raise PluginInstallError("addon_install_invalid_archive")
+                with TemporaryDirectory(prefix=".install-", dir=self.root) as temporary:
+                    work = Path(temporary)
+                    self.extract_signed_package(data, work, entry, Event())
+                    self.replace_on_startup(work / identifier, destination, backup)
+                shutil.rmtree(stage)
+            except (PluginInstallError, tarfile.TarError, EOFError):
+                logger.exception("Rejected staged signed plugin replacement: %s", identifier)
+                shutil.rmtree(stage, ignore_errors=True)
+            except OSError:
+                logger.exception("Could not apply staged signed plugin replacement: %s", identifier)
+
+    @staticmethod
+    def recover_backup(destination: Path, backup: Path) -> None:
+        if backup.is_dir() and not backup.is_symlink():
+            if not destination.exists() and not destination.is_symlink():
+                backup.rename(destination)
+            else:
+                shutil.rmtree(backup)
 
     @staticmethod
     def replace_on_startup(staged: Path, destination: Path, backup: Path) -> None:

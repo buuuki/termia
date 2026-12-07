@@ -39,7 +39,7 @@ class Plugin:
 
 
 class PluginRuntime:
-    def __init__(self, root, profile, capabilities, *, blocked=False, changed=lambda: None, legacy_defaults=None):
+    def __init__(self, root, profile, capabilities, *, blocked=False, changed=lambda: None, legacy_defaults=None, catalog_key=None):
         self.root = Path(root)
         self.profile = Path(profile)
         self.capabilities = dict(capabilities)
@@ -47,7 +47,7 @@ class PluginRuntime:
         self.blocked = blocked
         self.changed = changed
         self.plugins = {}
-        self.installer = PluginInstaller(self.root, self.read_manifest)
+        self.installer = PluginInstaller(self.root, self.read_manifest, catalog_key=catalog_key)
         if not blocked:
             self.installer.hold_runtime(apply_pending=True)
         for manifest in sorted(self.root.glob("*/plugin.json")):

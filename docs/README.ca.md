@@ -132,14 +132,13 @@ registra a la sessió. Activa'l i prem **Desa** per utilitzar-lo sense reiniciar
 La reinstal·lació d'un complement existent s'aplica en reiniciar i en
 conserva la preferència d’activació.
 
-El catàleg de `0.6.6-dev` ofereix la versió preliminar `v0.1.0.dev1` d’aquests
-quatre complements i incorpora **Consulta DNS**. Fa servir les ordres locals
-`dig` i `whois` per a les consultes DNS i WHOIS, respectivament.
+La branca `0.6.6-dev` utilitza un catàleg signat que també ofereix **Notes**
+i **Consulta DNS**. Instal·la Notes des de **Complements**, activa'l i prem
+**Desa**. Consulta DNS fa servir les ordres locals `dig` i `whois`.
 
 La finestra es pot redimensionar i es manté disponible mentre fas servir els
 terminals. Els plugins s'executen amb els permisos de Termia. Instal·la només
-plugins de confiança. Les sumes fixades a Termia verifiquen els paquets
-oficials seleccionats per a aquesta versió.
+plugins de confiança. Termia verifica els paquets amb les sumes del catàleg signat.
 
 Amb el plugin instal·lat i activat, **Eines** obre
 **Diagnòstic de Termia**, una finestra independent compartida

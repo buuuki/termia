@@ -6,8 +6,8 @@
 
 - Add signature verification and offline storage for the official Add-ons
   catalog (#585).
-- Prepare Add-ons to show compatible entries from a signed catalog and
-  display the last verified refresh when offline (#585).
+- Discover and install compatible add-ons, including Notes, from the official
+  signed catalog. Show the previous verified list when offline (#585).
 
 - Offer DNS Lookup in the built-in Add-ons catalog (#598).
 
