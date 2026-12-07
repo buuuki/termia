@@ -800,7 +800,7 @@ selection contrast, scrollbar states and clipping remain unvalidated at runtime.
 ### Native confirmation alerts in Retron
 
 Session restoration after unlock and Notes deletion use `Gtk.AlertDialog` in
-`app.py` and `notes_dialogs.py`. They do not use Termia's `DialogWindow` form
+`app.py` and the external Notes editor. They do not use Termia's `DialogWindow` form
 layout. In the inspected GTK implementation, AlertDialog creates a native
 message window. The installed GTK UI resources expose a header bar,
 `.dialog-vbox`, `.dialog-action-box` and `.dialog-action-area`; the installed
@@ -911,8 +911,8 @@ component's interaction uses a standard GTK control. See the
 | Main and context menus | GTK interaction with scoped Termia hover/selection/focus colors | `theme_styles.py`, `styles.py`, menu classes |
 | Dialogs | GTK | Individual dialog builders |
 | Header and session tabs | Approved custom GTK tab strip with a stack, equal-width labels, an automatically hiding horizontal scrollbar and native down-arrow selector. Scoped theme-derived active, hover and drag colors retain the laboratory appearance. | `app.py`, `tabs.py`, `styles.py` |
-| Note tabs and editor | Native `Gtk.Notebook` behavior with scoped rounded corners, inset colored borders, active-tab lighting and focus outlines; header/selection colors depend on appearance mode. Saved Notes appearance preferences, native GtkSourceView line numbers, and editor borders/spacing remain separate. | `notes_dialogs.py`, `styles.py`, `theme_styles.py`, `assets/termia-notes.xml`, and settings |
-| Notes tree | GTK `ListView` selection and `TreeExpander` disclosure; Termia row spacing and scoped context/drop feedback | `notes_dialogs.py`, `styles.py` |
+| Note tabs and editor | Native `Gtk.Notebook` behavior with scoped rounded corners, inset colored borders, active-tab lighting and focus outlines; header/selection colors depend on appearance mode. Saved Notes appearance preferences, native GtkSourceView line numbers, and editor borders/spacing remain separate. | the external Notes editor, `styles.py`, `theme_styles.py`, `assets/termia-notes.xml`, and settings |
+| Notes tree | GTK `ListView` selection and `TreeExpander` disclosure; Termia row spacing and scoped context/drop feedback | the external Notes editor, `styles.py` |
 | Connections tree selection and group drop target | Native `Gtk.ListView` selection and `Gtk.TreeExpander` disclosure; selection colors confined to rounded content-width icon/title blocks, scoped spacing, and theme-derived drop feedback | `sidebar.py`, `sidebar_projection.py`, `styles.py` |
 | Split panes | Terminal preferences | `styles.py` and terminal settings |
 | Required-field marker and hint | GTK label foreground and secondary text derived from `@theme_fg_color` | `connection_dialogs.py` and `styles.py` |
@@ -949,7 +949,7 @@ laboratory interaction. Menu contents refresh on opening, not on pointer motion.
 
 ### Notes window layout
 
-These are the current Notes window settings in `src/termia/notes_dialogs.py`.
+These are the current Notes window settings in the external Notes editor (`termia-plugins/notes/src/termia_notes/notes_dialogs.py`).
 They describe the existing implementation, not a reusable window contract:
 
 - Notes is a reusable, independent, non-modal `Gtk.Window` associated with
@@ -976,7 +976,7 @@ They describe the existing implementation, not a reusable window contract:
   come from `theme_styles.py`; the explicit shadows may replace the theme's
   native underline. `termia-notes-editor` has scoped rules in `styles.py`. The
   `termia-notes-toolbar` and `termia-notes-list` rules are applied by the
-  editor appearance provider in `notes_dialogs.py`. GTK owns ordinary button
+  editor appearance provider in the external Notes editor. GTK owns ordinary button
   and title-control colors, focus, and interaction states.
 
 The protected behavior, including focus, reuse, resizing, and the title-bar

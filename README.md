@@ -64,8 +64,9 @@ publication in [#582](https://github.com/buuuki/termia/issues/582).
 - Reusable command snippets with categories, scope, variables, and shortcuts;
   commands are previewed before sending them.
 - Personal and server-linked notes with autosave, categories, and import/export.
-  Open **Tools → Notes**; the notes sidebar opens hidden each time and can
-  be shown with its header button.
+  Install and enable the Notes add-on to open **Tools → Notes**.
+  Termia retains your saved notes when the add-on is disabled or removed.
+  The notes sidebar opens hidden each time and can be shown with its header button.
   Right-click a note tab to rename, delete, clone, save, or close it; the editor
   retains its save status and modification time.
   The insertion cursor follows the editor text color. Use the toolbar color

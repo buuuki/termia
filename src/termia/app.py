@@ -47,8 +47,6 @@ from .main_menu import MainMenuMixin
 from .main_menu_actions import MainMenuActions
 from .models import Server
 from .notes_contract import NotesData
-from .notes_dialogs import NotesDialogs
-from .notes_presenter import NotesPresenter
 from .notifications import (
     NOTIFICATION_ICONS,
     GroupedNotificationLabel,
@@ -150,8 +148,6 @@ class TermiaWindow(
 
         self.store = ConnectionStore(DATA_FILE)
         self.connect_system_theme_changes()
-        app.initialize_plugins(self.store)
-        self.session_observer = MetricsSessionObserver(app.plugins.publish_session_event)
         self.session_snapshot_store = SessionSnapshotStore(
             SESSION_SNAPSHOT_FILE,
             read_only=self.store.read_only,
@@ -178,6 +174,13 @@ class TermiaWindow(
         self.toast_label.set_margin_top(10)
         self.toast_label.set_margin_bottom(10)
         self.toast_hide_id: int | None = None
+        app.initialize_plugins(
+            self.store,
+            notes_ensure_writable=self.ensure_writable,
+            notes_show_error=self.toast_label.set_error,
+            notes_show_toast=self.toast_label.set_label,
+        )
+        self.session_observer = MetricsSessionObserver(app.plugins.publish_session_event)
         self.optional_tools_dialog = OptionalToolsDialog(
             self, self.store, self.t, self.toast_label.set_label,
             external_options=lambda: self.get_application().plugins.options(
@@ -250,27 +253,13 @@ class TermiaWindow(
             self.toast_label.set_label,
         )
         self.terminal_shortcut_handler = self.snippet_dialogs.on_terminal_shortcut
-        notes_data = NotesData(self.store)
-        self.notes_presenter = NotesPresenter(
-            notes_data.notes,
-            notes_data.categories,
-            lambda: self.store.data.servers,
-        )
-        self.notes_dialogs = NotesDialogs(
-            self,
-            notes_data,
-            self.notes_presenter,
-            self.t,
-            self.ensure_writable,
-            self.toast_label.set_error,
-            self.toast_label.set_label,
-        )
         self.tab_lifecycle_actions = TabLifecycleActions(
             duplicate_session=self.duplicate_session,
             disconnect_session=self.disconnect_session,
             terminate_split_processes=self.terminate_split_processes,
             confirm_session_action=self.confirm_session_action,
         )
+        self.shutdown_in_progress = False
         self.main_menu_actions = MainMenuActions(
             general_preferences=lambda: self.on_app_preferences(None),
             terminal_settings=lambda: self.on_terminal_settings(None),
@@ -278,7 +267,7 @@ class TermiaWindow(
             security_settings=lambda: self.on_security_settings(None),
             optional_tools=self.optional_tools_dialog.show,
             manage_snippets=self.snippet_dialogs.show_manager,
-            manage_notes=self.notes_dialogs.show_manager,
+            manage_notes=self.show_notes if self.notes_available() else None,
             statistics=self.show_statistics if self.statistics_available() else None,
             connection_history=self.connection_history_dialog.show,
             data_locations=self.on_data_locations,
@@ -308,7 +297,6 @@ class TermiaWindow(
             run_snippet=self.snippet_dialogs.show_picker,
         )
         self.close_confirmation_pending = False
-        self.shutdown_in_progress = False
         self.file_transfer_controllers: set[ManagedTransfer] = set()
         self.shutdown_transfers: tuple[ManagedTransfer, ...] = ()
         self.orphaned_terminal_processes: set[TerminalProcess] = set()
@@ -566,8 +554,6 @@ class TermiaWindow(
     def begin_main_window_shutdown(self) -> None:
         if self.shutdown_in_progress:
             return
-        if not self.notes_dialogs.prepare_shutdown():
-            return
         blocker = self.get_application().plugins.shutdown_blocker()
         if blocker is not None:
             language = normalize_language(self.store.data.app.language)
@@ -583,7 +569,6 @@ class TermiaWindow(
         self.shutdown_transfers = tuple(self.file_transfer_controllers)
         log_event("application.shutdown_started", sessions=len(self.session_registry.sessions()))
         self.snippet_dialogs.shutdown()
-        self.notes_dialogs.shutdown()
         self.ssh_tunnels.shutdown()
         self.cancel_file_transfers(close_dialog=True)
         self.save_session_snapshot_before_close()
@@ -656,6 +641,25 @@ class TermiaWindow(
             logger.exception("Cannot open SCP file selector")
             controller.cancel_active_transfer(close_dialog=True)
             self.toast_label.set_error(self.t("addon_open_failed"))
+
+    def notes_available(self) -> bool:
+        plugin = self.get_application().plugins.plugins.get("notes")
+        return bool(
+            not self.shutdown_in_progress and plugin and "notes_data" in plugin.capabilities
+            and plugin.requested_enabled and plugin.instance is not None and not plugin.problem
+        )
+
+    def show_notes(self) -> None:
+        if self.notes_available():
+            self.get_application().plugins.show(
+                "notes", normalize_language(self.store.data.app.language)
+            )
+
+    def show_server_notes(self, server_id: str) -> None:
+        if self.notes_available():
+            self.get_application().plugins.show_session(
+                "notes", normalize_language(self.store.data.app.language), server_id,
+            )
 
     def statistics_available(self):
         plugin = self.get_application().plugins.plugins.get("statistics")
@@ -859,11 +863,6 @@ class TermiaWindow(
         ))
         self.external_tool_ids = set()
         self.register_external_tools()
-        self.tool_registry.register(Tool(
-            "notes", "notes_title", "accessories-text-editor-symbolic",
-            self.notes_dialogs.show_manager,
-            lambda: not self.shutdown_in_progress and not self.store.encryption_locked,
-        ))
         self.tool_registry.register(Tool(
             "ssh-tunnels", "ssh_tunnels", "network-transmit-receive-symbolic",
             self.ssh_tunnels.show, self.ssh_tunnels.available,
@@ -1259,7 +1258,10 @@ class TermiaWindow(
                     identifier, normalize_language(self.store.data.app.language)
                 ),
                 lambda plugin=plugin: (not self.shutdown_in_progress
-                                       and plugin.instance is not None and not plugin.problem),
+                                       and plugin.instance is not None and not plugin.problem
+                                       and (plugin.id != "notes" or (
+                                           self.notes_available() and not self.store.encryption_locked
+                                       ))),
             ))
             self.external_tool_ids.add(plugin.id)
 
@@ -1456,22 +1458,31 @@ class TermiaApp(Gtk.Application):
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE)
 
-    def initialize_plugins(self, store):
+    def initialize_plugins(
+        self, store, *, notes_ensure_writable=None, notes_show_error=None, notes_show_toast=None,
+    ):
         def diagnostics_context():
             return asdict(self.diagnostic_context())
 
+        capabilities = {
+            "diagnostics_context": diagnostics_context,
+            "context": diagnostics_context,  # Compatibility alias for API 2 plugins.
+            "session_events": 1,
+            "scp_upload_ui": 1,
+            "sftp_explorer": 1,
+            "statistics_data": StatisticsData(store),
+            "attach_window": self.add_window,
+            "apply_style": self.apply_addon_style,
+        }
+        if notes_ensure_writable is not None and notes_show_error is not None and notes_show_toast is not None:
+            capabilities.update(
+                notes_data=NotesData(store),
+                notes_ensure_writable=notes_ensure_writable,
+                notes_show_error=notes_show_error,
+                notes_show_toast=notes_show_toast,
+            )
         self.plugins = PluginRuntime(
-            PLUGINS_DIR, PLUGIN_SETTINGS_DIR,
-            {
-                "diagnostics_context": diagnostics_context,
-                "context": diagnostics_context,  # Compatibility alias for API 2 plugins.
-                "session_events": 1,
-                "scp_upload_ui": 1,
-                "sftp_explorer": 1,
-                "statistics_data": StatisticsData(store),
-                "attach_window": self.add_window,
-                "apply_style": self.apply_addon_style,
-            },
+            PLUGINS_DIR, PLUGIN_SETTINGS_DIR, capabilities,
             blocked=os.environ.get("TERMIA_DISABLE_PLUGINS") == "1",
             changed=self.refresh_plugin_actions,
             legacy_defaults={"statistics": store.data.app.statistics_enabled,
@@ -1507,7 +1518,9 @@ class TermiaApp(Gtk.Application):
                         window.sftp_tool.cancel_all()
                     available = window.statistics_available()
                     window.main_menu_actions = replace(
-                        window.main_menu_actions, statistics=window.show_statistics if available else None,
+                        window.main_menu_actions,
+                        statistics=window.show_statistics if available else None,
+                        manage_notes=window.show_notes if window.notes_available() else None,
                     )
                     window.terminal_menu_actions = replace(
                         window.terminal_menu_actions,

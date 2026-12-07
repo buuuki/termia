@@ -878,6 +878,14 @@ Long measurements and release-platform checks remain separate validation work.
 
 ### Notes
 
+- Install the Notes package manually in an isolated profile, enable it in
+  Add-ons and save. Check the launcher and both the personal and server menus.
+  Confirm the commands disappear on disable or removal and that reinstalling
+  and enabling Notes restores access to the existing notes.
+- With a save error and an unfinished draft, try disabling Notes and quitting
+  Termia. Verify both operations preserve the draft and can be retried after
+  the save error is corrected.
+
 - Open Tools → Notes in System/Light/Dark/Retron and EN/ES/CA. Confirm
   the existing manager is reused, with its sidebar hidden before presentation
   on every invocation, including the main-menu and server-context paths.

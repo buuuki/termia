@@ -1110,6 +1110,9 @@ class SidebarMixin:
             ("sftp", "sftp_browse", False),
             ("delete", "delete_server", True),
         ):
+            if name == "notes" and not self.notes_available():
+                self._server_context_actions[name].set_enabled(False)
+                continue
             if name == "send-files" and self.terminal_menu_actions.send_files is None:
                 continue
             if name == "sftp" and self.terminal_menu_actions.browse_files is None:
@@ -1191,7 +1194,7 @@ class SidebarMixin:
                 "delete": self.on_server_context_delete,
             }
             if name == "notes":
-                self.notes_dialogs.show_for_server_after_popover(popover, server_id)
+                self.show_server_notes(server_id)
             elif name == "sftp":
                 self.on_server_context_sftp(popover, server_id)
             elif name == "ssh-tunnel":

@@ -66,8 +66,9 @@ la validación y la publicación en [#582](https://github.com/buuuki/termia/issu
 - Notas personales o asociadas a servidores, con guardado automático,
   categorías e importación/exportación. Haz clic derecho en una pestaña para
   renombrar, eliminar, clonar, guardar o cerrarla; el editor conserva el estado
-  de guardado y la fecha de modificación. Abre **Herramientas → Notas**;
-  su sidebar se oculta en cada apertura y puedes mostrarlo con su botón de cabecera.
+  de guardado y la fecha de modificación. Instala y activa el complemento Notes para abrir **Herramientas → Notas**.
+  Termia conserva las notas guardadas al desactivar o retirar el complemento.
+  Su panel lateral se oculta en cada apertura y puedes mostrarlo con su botón de cabecera.
   El cursor de inserción sigue el color del texto del editor. Cambia los colores
   con los selectores de la barra; arrastrar un color sobre la nota no lo inserta.
 - Datos de conexión locales con cifrado opcional mediante contraseña maestra.
