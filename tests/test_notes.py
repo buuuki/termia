@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -20,7 +21,6 @@ from termia.config_io import (
     MissingMasterPasswordError,
     read_connections_payload,
 )
-from termia.dialog_window import DialogWindow
 from termia.models import Note, NoteCategory
 from termia.notes import (
     NoteError,
@@ -29,20 +29,6 @@ from termia.notes import (
     note_category_move_allowed,
 )
 from termia.notes_contract import NotesData
-from termia.notes_dialogs import (
-    NOTE_CATEGORY_DND_MIME_TYPE,
-    NOTE_ROW_DND_MIME_TYPE,
-    Gdk,
-    Graphene,
-    Gtk,
-    GtkSource,
-    NoteEditorTab,
-    NotesDialogs,
-    NotesTreeNode,
-    create_notes_text_view,
-    filter_notes_color_drops,
-    format_note_timestamp,
-)
 from termia.notes_io import (
     encode_notes_payload,
     export_notes_file,
@@ -51,12 +37,44 @@ from termia.notes_io import (
     validate_notes_payload,
     write_notes_file,
 )
-from termia.notes_presenter import NotesPresenter
 from termia.stores import (
     ConnectionStore,
     ReadOnlyStoreError,
     UnchangedMasterPasswordError,
 )
+from tests.notes_plugin_support import notes_code, notes_source_available
+
+if notes_source_available:
+    sys.path.insert(0, str(notes_code))
+    try:
+        from termia_notes.notes_dialogs import (
+            NOTE_CATEGORY_DND_MIME_TYPE,
+            NOTE_ROW_DND_MIME_TYPE,
+            DialogWindow,
+            Gdk,
+            Graphene,
+            Gtk,
+            GtkSource,
+            NoteEditorTab,
+            NotesDialogs,
+            NotesTreeNode,
+            create_notes_text_view,
+            filter_notes_color_drops,
+            format_note_timestamp,
+        )
+        from termia_notes.notes_presenter import NotesPresenter
+    finally:
+        sys.path.pop(0)
+
+
+def make_notes_dialog():
+    dialog = NotesDialogs.__new__(NotesDialogs)
+    dialog._closed = False
+    dialog._deferred_sources = set()
+    dialog._cancellable = Gio.Cancellable()
+    dialog.ensure_writable = lambda: True
+    dialog.editor_tabs = {}
+    return dialog
 
 
 def use_notes_store(dialog, store):
@@ -66,7 +84,7 @@ def use_notes_store(dialog, store):
 
 def make_note_tree_dialog(notes=(), categories=(), servers=(), tabs=()):
     """Build the native model state used by refresh tests without a window."""
-    dialog = NotesDialogs.__new__(NotesDialogs)
+    dialog = make_notes_dialog()
     use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(
         notes=list(notes), note_categories=list(categories), servers=list(servers),
     )))
@@ -125,9 +143,10 @@ def bind_note_tree_node(test_case, dialog, node):
     test_case.fail("Native category row was not bound")
 
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class PrivateNoteDragTests(unittest.TestCase):
     def setUp(self):
-        self.dialog = NotesDialogs.__new__(NotesDialogs)
+        self.dialog = make_notes_dialog()
         use_notes_store(self.dialog, SimpleNamespace(read_only=False, encryption_locked=False))
         self.dialog.window = MagicMock()
         self.dialog.window.get_visible.return_value = True
@@ -227,11 +246,12 @@ class PrivateNoteDragTests(unittest.TestCase):
                     drop.finish.assert_called_once_with(Gdk.DragAction(0))
                     stream.read_bytes_async.assert_not_called()
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class NativeNoteTabsTests(unittest.TestCase):
     def setUp(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
-        self.dialog = NotesDialogs.__new__(NotesDialogs)
+        self.dialog = make_notes_dialog()
         self.dialog.editor_tabs = {}
         self.dialog.active_editor_tab_key = None
         self.dialog._syncing_editor_notebook = False
@@ -332,6 +352,7 @@ class NativeNoteTabsTests(unittest.TestCase):
         self.assertEqual(self.dialog.editor_content(), "edited one")
 
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class NoteHierarchyTests(unittest.TestCase):
     def setUp(self):
         self.categories = [
@@ -342,7 +363,7 @@ class NoteHierarchyTests(unittest.TestCase):
 
     def test_native_tree_model_preserves_hierarchy_search_and_deep_groups(self):
         note = normalize_note("id", "Needle", "Body", "Leaf")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(
             note_categories=self.categories, servers=[],
         )))
@@ -385,7 +406,7 @@ class NoteHierarchyTests(unittest.TestCase):
     def test_native_tree_rows_bind_and_recycle_controllers(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.translate = lambda key: "{count} notes" if key == "notes_category_count" else key
         use_notes_store(dialog, SimpleNamespace(read_only=False, encryption_locked=False))
         dialog.on_note_tree_header_clicked = MagicMock()
@@ -441,13 +462,12 @@ class NoteHierarchyTests(unittest.TestCase):
     def test_notes_window_installs_native_tree(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
-        parent = Gtk.Window()
         store = SimpleNamespace(read_only=True, encryption_locked=False, data=SimpleNamespace(
             app=SimpleNamespace(notes_editor={}, notes_sidebar_width=280),
             notes=[], note_categories=[], servers=[],
         ))
         presenter = NotesPresenter(list, list, list)
-        dialog = NotesDialogs(parent, NotesData(store), presenter, lambda key: key,
+        dialog = NotesDialogs(lambda _window: None, NotesData(store), presenter, lambda key: key,
                               lambda: True, lambda _message: None, lambda _message: None)
         dialog.ensure_window()
         self.assertIsInstance(dialog.notes_list, Gtk.ListView)
@@ -459,14 +479,13 @@ class NoteHierarchyTests(unittest.TestCase):
                 GLib.MainContext.default().iteration(False)
         self.assertEqual(dialog.notes_tree_model.get_n_items(), 2)
         dialog.window.close()
-        parent.close()
 
     def test_native_right_click_other_note_defers_selection_and_menu(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
         first = Note("one", "First", "Body")
         second = Note("two", "Second", "Body")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(notes=[first, second])))
         dialog.translate = lambda key: "{count} notes" if key == "notes_category_count" else key
         dialog.selected_note_id = "one"
@@ -528,7 +547,7 @@ class NoteHierarchyTests(unittest.TestCase):
         gi.require_version("GdkX11", "4.0")
         from gi.repository import GdkX11
 
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.translate = lambda key: "{count} notes" if key == "notes_category_count" else key
         use_notes_store(dialog, SimpleNamespace(read_only=False, encryption_locked=False,
                                        has_note_category=lambda *_args: True,
@@ -784,7 +803,7 @@ class NoteHierarchyTests(unittest.TestCase):
 
     def test_bulk_navigation_preserves_selection_tabs_and_never_saves(self):
         def exercise_case(categories):
-            dialog = NotesDialogs.__new__(NotesDialogs)
+            dialog = make_notes_dialog()
             use_notes_store(dialog, SimpleNamespace(read_only=True, data=SimpleNamespace(
                 servers=[SimpleNamespace(id="server", name="Example")], note_categories=categories,
             )))
@@ -807,7 +826,7 @@ class NoteHierarchyTests(unittest.TestCase):
             exercise_case(categories)
 
     def test_private_category_drag_checks_scope_and_never_offers_text(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(read_only=False, encryption_locked=False,
             data=SimpleNamespace(note_categories=self.categories), has_note_category=lambda *_args: True))
         provider = dialog.on_category_group_drag_prepare(None, 0, 0, "Child", None)
@@ -830,7 +849,7 @@ class NoteHierarchyTests(unittest.TestCase):
     def test_category_async_drop_keeps_accepted_origin_after_drag_end(self):
         for condition in ("valid", "wrong-token", "stale", "hidden", "locked", "read-only"):
             with self.subTest(condition=condition):
-                dialog = NotesDialogs.__new__(NotesDialogs)
+                dialog = make_notes_dialog()
                 use_notes_store(dialog, SimpleNamespace(read_only=False, encryption_locked=False))
                 dialog.window = MagicMock()
                 dialog.window.get_visible.return_value = True
@@ -904,9 +923,10 @@ class NoteHierarchyTests(unittest.TestCase):
         self.assertFalse(content.has_css_class("drop-target"))
 
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class NotesDomainTests(unittest.TestCase):
     def test_focus_active_editor_waits_for_an_editable_active_tab(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.window = SimpleNamespace(
             get_visible=lambda: True, is_active=lambda: True,
         )
@@ -949,7 +969,7 @@ class NotesDomainTests(unittest.TestCase):
         content = "**bold **\n# literal café `code`"
         tab = NoteEditorTab("draft", None, "Draft", "", None, "")
         saved = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.cancel_autosave = MagicMock()
         dialog.editor_dirty = True
         dialog.current_note_id = None
@@ -974,7 +994,7 @@ class NotesDomainTests(unittest.TestCase):
         self.assertEqual(saved, [content])
 
     def test_read_only_appearance_changes_do_not_write_settings(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(
             read_only=True, encryption_locked=False,
             data=SimpleNamespace(app=SimpleNamespace(notes_editor={"size": 12})),
@@ -986,7 +1006,7 @@ class NotesDomainTests(unittest.TestCase):
         dialog.apply_editor_appearance.assert_called_once_with({"size": 18})
 
     def test_line_number_toggle_uses_source_view_and_persists_visibility(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.text_view = MagicMock()
         dialog.update_editor_appearance = MagicMock()
         button = SimpleNamespace(get_active=lambda: False)
@@ -1080,7 +1100,7 @@ class NotesDomainTests(unittest.TestCase):
                 self.assertEqual(received, ["Text stays supported"])
 
     def test_editor_appearance_uses_dark_defaults_when_settings_are_empty(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_css_provider = MagicMock()
 
         dialog.apply_editor_appearance({"size": 12})
@@ -1090,7 +1110,7 @@ class NotesDomainTests(unittest.TestCase):
         self.assertIn("background-color: #001b33;", css)
 
     def test_toolbar_visibility_does_not_toggle_the_notes_sidebar(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_toolbar = MagicMock()
         dialog.notes_list_paned = MagicMock()
         dialog.notes_list_visible = True
@@ -1109,7 +1129,7 @@ class NotesDomainTests(unittest.TestCase):
     def test_toolbar_restores_saved_visibility_without_changing_note_text(self):
         for visible in (False, True):
             with self.subTest(visible=visible):
-                dialog = NotesDialogs.__new__(NotesDialogs)
+                dialog = make_notes_dialog()
                 use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(
                     app=SimpleNamespace(notes_editor={"visible": visible}),
                 )))
@@ -1142,7 +1162,7 @@ class NotesDomainTests(unittest.TestCase):
                     )
 
     def test_opening_notes_restores_window_before_presenting(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.notes_list_visible = False
         dialog.window = MagicMock()
         use_notes_store(dialog, SimpleNamespace(encryption_locked=False, read_only=True))
@@ -1192,7 +1212,7 @@ class NotesDomainTests(unittest.TestCase):
 
     def test_read_only_note_editor_remains_readable_without_enabling_edits(self):
         states = {}
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(read_only=True, encryption_locked=False))
         dialog.text_view = SimpleNamespace(
             set_sensitive=lambda value: states.update(sensitive=value),
@@ -1261,6 +1281,7 @@ class NotesDomainTests(unittest.TestCase):
         self.assertEqual([category.name for category in tree.servers[0].categories], ["Ops"])
 
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class NoteTabContextMenuTests(unittest.TestCase):
     def setUp(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
@@ -1277,7 +1298,7 @@ class NoteTabContextMenuTests(unittest.TestCase):
         self.tab = NoteEditorTab("clicked", "note-one", "Clicked note", "Ops", "server-one", "Body")
         self.tab.container_widget = self.parent
         self.other = NoteEditorTab("active", None, "Draft", "", None, "Unsaved text", dirty=True)
-        self.dialog = NotesDialogs.__new__(NotesDialogs)
+        self.dialog = make_notes_dialog()
         self.dialog.window = self.window
         use_notes_store(self.dialog, SimpleNamespace(read_only=False, encryption_locked=False))
         self.dialog.translate = lambda key: "Rename"
@@ -1501,6 +1522,7 @@ class NoteTabContextMenuTests(unittest.TestCase):
         self.dialog.show_note_rename_dialog.assert_not_called()
 
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class CategoryContextMenuTests(unittest.TestCase):
     def setUp(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
@@ -1514,7 +1536,7 @@ class CategoryContextMenuTests(unittest.TestCase):
         self.host.append(self.panel)
         self.window.set_child(self.host)
         self.window.present()
-        self.dialog = NotesDialogs.__new__(NotesDialogs)
+        self.dialog = make_notes_dialog()
         self.dialog.window = self.window
         self.dialog.notes_list_panel = self.panel
         self.dialog.category_context_popover = None
@@ -1679,6 +1701,7 @@ class CategoryContextMenuTests(unittest.TestCase):
         self.assertIs(self.open_menu("server-one"), menu)
 
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class NoteListContextMenuTests(unittest.TestCase):
     def setUp(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
@@ -1695,7 +1718,7 @@ class NoteListContextMenuTests(unittest.TestCase):
         self.notes = [Note("one", "First note", "First body"),
                       Note("two", "Second note", "Second body", "Ops", "server-one")]
         self.original_notes = tuple(self.notes)
-        self.dialog = NotesDialogs.__new__(NotesDialogs)
+        self.dialog = make_notes_dialog()
         self.dialog.window = self.window
         self.dialog.notes_list_panel = self.panel
         self.dialog.notes_context_popover = None
@@ -1948,9 +1971,10 @@ class NoteListContextMenuTests(unittest.TestCase):
             self.assertIsNone(self.dialog.notes_context_popover)
 
 
+@unittest.skipUnless(notes_source_available, "requires external Notes source")
 class NotesDialogSignalTests(unittest.TestCase):
     def test_notes_window_title_reflects_server_scope(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         titles = []
         dialog.window = SimpleNamespace(set_title=titles.append)
         use_notes_store(dialog, SimpleNamespace(
@@ -1970,7 +1994,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(titles, ["Notes for Build host", "Notes"])
 
     def test_notes_window_title_handles_missing_server(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         titles = []
         dialog.window = SimpleNamespace(set_title=titles.append)
         use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(servers=[])))
@@ -1987,9 +2011,9 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(titles, ["Notes for Unavailable server"])
 
     def test_notes_header_controls_use_sidebar_alignment_inset(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.window = None
-        dialog.parent = MagicMock()
+        dialog.attach_window = MagicMock()
         use_notes_store(dialog, SimpleNamespace(
             read_only=False, encryption_locked=False,
             data=SimpleNamespace(servers=[], app=SimpleNamespace(notes_sidebar_width=280)),
@@ -2007,8 +2031,8 @@ class NotesDialogSignalTests(unittest.TestCase):
         boxes = []
         buttons = [MagicMock() for _ in range(5)]
 
-        with patch("termia.notes_dialogs.Gtk") as gtk, patch(
-            "termia.notes_dialogs.create_notes_text_view"
+        with patch("termia_notes.notes_dialogs.Gtk") as gtk, patch(
+            "termia_notes.notes_dialogs.create_notes_text_view"
         ):
             gtk.Button.side_effect = buttons
 
@@ -2021,7 +2045,8 @@ class NotesDialogSignalTests(unittest.TestCase):
             dialog.ensure_window()
 
         boxes[0].set_margin_start.assert_called_once_with(8)
-        gtk.Window.assert_called_once_with(title="notes_title", application=dialog.parent.get_application())
+        gtk.Window.assert_called_once_with(title="notes_title")
+        dialog.attach_window.assert_called_once_with(gtk.Window.return_value)
         gtk.Window.return_value.set_modal.assert_called_once_with(False)
         gtk.HeaderBar.return_value.set_show_title_buttons.assert_called_once_with(True)
         gtk.HeaderBar.return_value.pack_start.assert_called_once_with(boxes[0])
@@ -2033,7 +2058,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertFalse(hasattr(dialog, "close_editor_button"))
 
     def test_category_and_bulk_navigation_controls_above_search(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.server_filter_id = None
         dialog.scope_mode = "personal"
         dialog.add_button = None
@@ -2041,7 +2066,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         category_button = MagicMock()
         expand_button, collapse_button = MagicMock(), MagicMock()
 
-        with patch("termia.notes_dialogs.Gtk") as gtk:
+        with patch("termia_notes.notes_dialogs.Gtk") as gtk:
             gtk.Button.side_effect = [category_button, expand_button, collapse_button]
             controls = dialog.build_creation_controls()
 
@@ -2072,7 +2097,7 @@ class NotesDialogSignalTests(unittest.TestCase):
                 self.assertEqual(len(keys), int(bool(category)))
 
     def test_category_context_menu_has_keyboard_shortcuts(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.show_category_context_menu = MagicMock()
         button = MagicMock()
 
@@ -2088,7 +2113,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(dialog.show_category_context_menu.call_count, 2)
 
     def test_servers_tree_root_selects_server_scope_without_a_picker(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.scope_mode = "personal"
         dialog.expanded_note_sections = {"personal"}
         dialog.expanded_server_groups = set()
@@ -2099,7 +2124,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.set_notes_scope.assert_called_once_with("server", None)
 
     def test_server_tree_node_selects_its_server_scope(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.scope_mode = "personal"
         dialog.server_filter_id = None
         dialog.expanded_server_groups = set()
@@ -2111,7 +2136,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.set_notes_scope.assert_called_once_with("server", "server-id")
 
     def test_creation_controls_enable_only_after_a_server_is_selected(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.scope_mode = "server"
         dialog.server_filter_id = None
         use_notes_store(dialog, SimpleNamespace(read_only=False, encryption_locked=False))
@@ -2131,7 +2156,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.category_add_button.set_sensitive.assert_called_with(True)
 
     def test_category_prompt_preselects_name_for_rename_and_duplicate(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(
             data=SimpleNamespace(note_categories=[NoteCategory("Ops")]),
             has_note_category=lambda name, server_id=None: name == "Ops" and server_id is None,
@@ -2141,20 +2166,20 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.save_active_editor_if_valid = lambda: True
         dialog.window = MagicMock()
 
-        with (patch("termia.notes_dialogs.Gtk") as gtk,
-              patch("termia.notes_dialogs.DialogWindow") as window):
+        with (patch("termia_notes.notes_dialogs.Gtk") as gtk,
+              patch("termia_notes.notes_dialogs.DialogWindow") as window):
             dialog.prompt_category_edit("rename", "Ops")
             gtk.Entry.return_value.set_text.assert_called_with("Ops")
             dialog.prompt_category_edit("duplicate", "Ops")
             gtk.Entry.return_value.set_text.assert_called_with("Ops copy")
             dialog.prompt_category_edit("add")
             window.assert_called_with(
-                title="notes_category_add", transient_for=dialog.window, modal=True,
+                title="notes_category_add", transient_for=dialog.window, destroy_with_parent=True, modal=True,
             )
             gtk.Entry.return_value.set_placeholder_text.assert_called_with("notes_category_name")
 
     def test_confirmed_category_delete_updates_open_tabs_and_list(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, MagicMock())
         dialog.store.data.note_categories = [NoteCategory("Ops")]
         dialog.store.data.notes = [SimpleNamespace(category="Ops", server_id=None)]
@@ -2167,11 +2192,11 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.refresh_current_editor_metadata = MagicMock()
         dialog.refresh_list = MagicMock()
 
-        with patch("termia.notes_dialogs.Gtk") as gtk:
+        with patch("termia_notes.notes_dialogs.Gtk") as gtk:
             dialog.confirm_delete_category("Ops")
             gtk.AlertDialog.assert_called_once_with(message="Ops: 1")
             gtk.AlertDialog.return_value.choose.assert_called_once_with(
-                dialog.window, None, dialog.on_delete_category_response, "Ops", None,
+                dialog.window, dialog._cancellable, dialog.on_delete_category_response, "Ops", None,
             )
 
         result = MagicMock()
@@ -2183,7 +2208,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.refresh_list.assert_called_once()
 
     def test_category_name_response_uses_the_matching_store_operation(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, MagicMock())
         dialog.store.data.note_categories = [NoteCategory("Ops")]
         dialog.store.has_note_category.return_value = True
@@ -2212,7 +2237,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(dialog.sync_open_note_categories.call_count, 3)
 
     def test_category_rename_updates_open_tab_category(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         tab = NoteEditorTab("note-id", "note-id", "Runbook", "Ops", None, "Saved")
         dialog.editor_tabs = {tab.key: tab}
         dialog.find_note = lambda note_id: SimpleNamespace(category="Runbooks")
@@ -2223,7 +2248,7 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_closing_clean_editor_tab_removes_only_that_tab(self):
         tab = NoteEditorTab("note-id", "note-id", "Runbook", "", None, "Saved")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {tab.key: tab}
         removed = []
         dialog.remove_editor_tab = removed.append
@@ -2245,7 +2270,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             def remove_page(self, index):
                 removed.append(index)
 
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {tab.key: tab}
         dialog.active_editor_tab_key = "another-tab"
         dialog.editor_notebook = Notebook()
@@ -2257,7 +2282,7 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_closing_dirty_editor_tab_offers_save_discard_or_keep(self):
         tab = NoteEditorTab("draft-1", None, "Draft", "", None, "Unsaved", dirty=True)
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {tab.key: tab}
         dialog.active_editor_tab_key = None
         dialog.translate = lambda key: key
@@ -2280,7 +2305,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             def choose(self, parent, _cancellable, callback, key):
                 selected.append(("choose", parent, callback, key))
 
-        with patch("termia.notes_dialogs.Gtk.AlertDialog", Alert):
+        with patch("termia_notes.notes_dialogs.Gtk.AlertDialog", Alert):
             dialog.close_editor_tab(tab.key)
 
         self.assertEqual(selected[0], ("message", "notes_close_unsaved_message"))
@@ -2296,7 +2321,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_close_tab_responses_route_to_save_discard_or_keep(self):
         def exercise_case(response, expected):
             with self.subTest(response=response):
-                dialog = NotesDialogs.__new__(NotesDialogs)
+                dialog = make_notes_dialog()
                 calls = []
 
                 class Alert:
@@ -2312,17 +2337,17 @@ class NotesDialogSignalTests(unittest.TestCase):
         for response, expected in ((0, "save"), (1, "discard"), (2, "keep")):
             exercise_case(response, expected)
 
-    def test_save_and_close_persists_inactive_draft_before_removing_tab(self):
+    def test_save_and_close_persists_inactive_draft_without_changing_selection(self):
         note = Note("saved-id", "Draft", "Content", "Ops", "server-id", "created", "modified")
         tab = NoteEditorTab("draft-1", None, "Draft", "Ops", "server-id", "Content", dirty=True)
         added = []
         removed = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {tab.key: tab}
         dialog.active_editor_tab_key = None
         dialog.current_note_id = None
         dialog.editor_dirty = False
-        dialog.selected_note_id = None
+        dialog.selected_note_id = "active-note"
         use_notes_store(dialog, SimpleNamespace(add_note=lambda *args: (added.append(args), note)[1]))
         dialog.translate = lambda key: key
         dialog.find_note = lambda note_id: note if note_id == note.id else None
@@ -2335,12 +2360,12 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(added, [("Draft", "Content", "Ops", "server-id")])
         self.assertEqual(tab.note_id, note.id)
         self.assertFalse(tab.dirty)
-        self.assertEqual(dialog.selected_note_id, note.id)
+        self.assertEqual(dialog.selected_note_id, "active-note")
         self.assertEqual(removed, [tab.key])
 
     def test_editor_autosaves_nonempty_content_without_a_title_field(self):
         calls = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.loading_editor = False
         dialog.editor_dirty = False
         dialog.editor_content = lambda: "Some note text"
@@ -2357,7 +2382,7 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_empty_editor_is_not_saved(self):
         calls = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.loading_editor = False
         dialog.editor_dirty = False
         dialog.editor_content = lambda: "   "
@@ -2373,7 +2398,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertTrue(dialog.editor_dirty)
 
     def test_notes_list_toggle_updates_icon_and_tooltip(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         calls = []
         dialog.notes_list_visible = True
         dialog.translate = lambda key: key
@@ -2408,7 +2433,7 @@ class NotesDialogSignalTests(unittest.TestCase):
                 self.position = position
 
         panel = object()
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.notes_list_visible = True
         dialog.notes_list_width = 330
         use_notes_store(dialog, SimpleNamespace(
@@ -2440,7 +2465,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_notes_sidebar_saves_small_widths_without_writing_read_only_settings(self):
         for read_only, locked in ((False, False), (True, False), (False, True)):
             with self.subTest(read_only=read_only, locked=locked):
-                dialog = NotesDialogs.__new__(NotesDialogs)
+                dialog = make_notes_dialog()
                 dialog.notes_list_visible = True
                 dialog.notes_list_width = 330
                 dialog.notes_list_paned = SimpleNamespace(get_position=lambda: 40)
@@ -2463,7 +2488,7 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_import_export_menu_is_hidden_for_server_scoped_notes(self):
         visibility = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(read_only=False, encryption_locked=False))
         dialog.import_action = Gio.SimpleAction.new("import", None)
         dialog.export_action = Gio.SimpleAction.new("export", None)
@@ -2483,7 +2508,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_import_export_menu_dispatches_to_notes_commands(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.translate = lambda key: {"notes_export": "Export notes", "notes_import": "Import notes"}[key]
         dialog.choose_export_protection = MagicMock()
         dialog.start_import = MagicMock()
@@ -2505,7 +2530,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             dialog.run_import_export_action.reset_mock()
 
     def test_import_export_permissions_preserve_scope_and_storage_guards(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.import_action = Gio.SimpleAction.new("import", None)
         dialog.export_action = Gio.SimpleAction.new("export", None)
         dialog.import_export_menu_button = MagicMock()
@@ -2527,18 +2552,21 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_import_export_action_closes_popover_before_dispatch(self):
         calls = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.import_export_popover = SimpleNamespace(popdown=lambda: calls.append("closed"))
         action = lambda: calls.append("action")
 
-        with patch("termia.notes_dialogs.GLib.idle_add", side_effect=lambda callback: calls.append(callback)):
+        with patch("termia_notes.notes_dialogs.GLib.idle_add", return_value=123) as idle_add:
             dialog.run_import_export_action(action)
 
-        self.assertEqual(calls, ["closed", action])
+        self.assertEqual(calls, ["closed"])
+        idle_add.assert_called_once()
+        idle_add.call_args.args[0]()
+        self.assertEqual(calls, ["closed", "action"])
 
     def test_capture_active_editor_tab_preserves_generated_metadata(self):
         tab = NoteEditorTab("draft-1", None, "New note 12345678", "", None, "")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.active_editor_tab_key = "draft-1"
         dialog.editor_tabs = {"draft-1": tab}
         dialog.current_note_id = "saved-id"
@@ -2557,7 +2585,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_new_note_uses_plain_name_and_inherits_server_scope(self):
         created = []
         activated = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.translate = lambda _key: "New note"
         use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(notes=[])))
         dialog.editor_tabs = {}
@@ -2582,7 +2610,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.refresh_list.assert_called_once_with()
 
     def test_new_note_titles_increment_independently_per_scope(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.translate = lambda _key: "New note"
         use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(notes=[
             normalize_note("personal-1", "New note", "Body"),
@@ -2606,7 +2634,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             NoteEditorTab("tab-one", note.id, note.title, note.category, note.server_id, note.content),
             NoteEditorTab("tab-two", note.id, note.title, note.category, note.server_id, note.content),
         ]
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.ensure_writable = lambda: True
         dialog.save_active_editor_if_valid = lambda: True
         dialog.editor_dirty = False
@@ -2642,7 +2670,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         ]
         labels = []
         toasts = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(
             update_note=lambda *args: (
                 updates.append(args), setattr(note, "title", args[1])
@@ -2669,7 +2697,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_renaming_a_draft_with_text_schedules_autosave(self):
         tab = NoteEditorTab("draft-one", None, "New note", "", None, "Text")
         calls = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {tab.key: tab}
         dialog.active_editor_tab_key = tab.key
         dialog.ensure_writable = lambda: True
@@ -2694,12 +2722,12 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(calls, ["schedule", "label"])
 
     def test_note_rename_dialog_selects_existing_title(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.translate = lambda key: key
         dialog.window = MagicMock()
 
-        with (patch("termia.notes_dialogs.Gtk") as gtk,
-              patch("termia.notes_dialogs.DialogWindow")):
+        with (patch("termia_notes.notes_dialogs.Gtk") as gtk,
+              patch("termia_notes.notes_dialogs.DialogWindow")):
             entry = gtk.Entry.return_value
             dialog.show_note_rename_dialog("Existing title", lambda *_args: None)
 
@@ -2721,7 +2749,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             def get_nth_page(self, index):
                 return (visual_first, visual_second)[index]
 
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {first.key: first, second.key: second}
         dialog.editor_notebook = Notebook()
 
@@ -2732,7 +2760,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_empty_existing_note_is_not_written_over(self):
         calls = []
         tab = NoteEditorTab("note-id", "note-id", "Saved title", "Ops", "server", "")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {tab.key: tab}
         dialog.active_editor_tab_key = tab.key
         dialog.current_note_id = tab.note_id
@@ -2749,7 +2777,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_opening_a_note_already_in_a_tab_activates_it_without_duplicating(self):
         note = Note("note-id", "Runbook", "Restart service", "Ops", "server-id", "created", "modified")
         tab = NoteEditorTab("note-id", "note-id", "Runbook", "Ops", "server-id", "Restart service")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(encryption_locked=False))
         dialog.store.data = SimpleNamespace(servers=[], notes=[], note_categories=[])
         dialog.store.read_only = False
@@ -2834,7 +2862,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             "2026-10-05T12:34:56.123456+00:00",
             "2026-10-06T12:34:56.654321+00:00",
         )
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(data=SimpleNamespace(
             servers=[SimpleNamespace(id="server-id", name="Web")],
         )))
@@ -2853,13 +2881,13 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_note_properties_window_uses_natural_height_and_insets_close(self):
         note = Note("note-id", "Restart", "Body", "Ops", "server-id")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.find_note = lambda _note_id: note
         dialog.window = MagicMock()
         dialog.translate = lambda key: key
         dialog.note_property_rows = lambda _note: [("Name", "Restart")]
 
-        with patch("termia.notes_dialogs.Gtk") as gtk:
+        with patch("termia_notes.notes_dialogs.Gtk") as gtk:
             content, details, actions = MagicMock(), MagicMock(), MagicMock()
             gtk.Box.side_effect = [content, details, actions]
             grid = gtk.Grid.return_value
@@ -2868,7 +2896,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             dialog.show_note_properties(note.id)
 
         gtk.Window.assert_called_once_with(
-            title="notes_properties", transient_for=dialog.window, modal=False,
+            title="notes_properties", transient_for=dialog.window, destroy_with_parent=True, modal=False,
         )
         gtk.Window.return_value.add_css_class.assert_called_once_with(
             "termia-note-properties",
@@ -2907,7 +2935,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         calls = []
         refreshed = []
         messages = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(
             add_note=lambda *args: (calls.append(args), cloned)[1],
         ))
@@ -2935,7 +2963,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_export_protection_choice_routes_to_plain_or_password_flow(self):
         def exercise_case(encrypted):
             with self.subTest(encrypted=encrypted):
-                dialog = NotesDialogs.__new__(NotesDialogs)
+                dialog = make_notes_dialog()
                 destroyed = []
                 dialog.export_protection_window = SimpleNamespace(
                     destroy=lambda: destroyed.append(True),
@@ -2981,7 +3009,7 @@ class NotesDialogSignalTests(unittest.TestCase):
             def get_active_id(self):
                 return self.active_id
 
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.notes_list_visible = False
         use_notes_store(dialog, SimpleNamespace(
             encryption_locked=False, read_only=True,
@@ -3016,7 +3044,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertFalse(dialog.editor_dirty)
 
     def test_empty_draft_waits_until_text_exists_before_autosaving(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.loading_editor = False
         dialog.editor_dirty = False
         dialog.editor_content = lambda: ""
@@ -3037,7 +3065,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(scheduled, [True])
 
     def test_shutdown_preserves_active_note_when_saving_fails(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.window = MagicMock()
         dialog.editor_dirty = True
         dialog.editor_content = MagicMock(return_value="Unsaved synthetic note")
@@ -3045,7 +3073,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.cancel_autosave = MagicMock()
         dialog.editor_tabs = {}
 
-        self.assertFalse(dialog.prepare_shutdown())
+        self.assertFalse(dialog.prepare_close())
 
         dialog.cancel_autosave.assert_called_once_with()
         dialog.save_editor.assert_called_once_with()
@@ -3054,18 +3082,21 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_shutdown_allows_saved_active_note_and_skips_empty_content(self):
         def exercise(content, should_save):
-            dialog = NotesDialogs.__new__(NotesDialogs)
+            dialog = make_notes_dialog()
             dialog.window = MagicMock()
             dialog.editor_dirty = True
+            dialog.text_view = object()
             dialog.editor_content = MagicMock(return_value=content)
+            dialog.capture_active_editor_tab = MagicMock()
             dialog.save_editor = MagicMock(return_value=True)
             dialog.cancel_autosave = MagicMock()
             dialog.editor_tabs = {}
 
-            self.assertTrue(dialog.prepare_shutdown())
+            self.assertTrue(dialog.prepare_close())
 
             self.assertEqual(dialog.save_editor.call_count, int(should_save))
-            dialog.cancel_autosave.assert_called_once_with()
+            self.assertEqual(dialog.cancel_autosave.call_count, 1 if should_save else 2)
+            self.assertEqual(dialog.capture_active_editor_tab.call_count, 0 if should_save else 1)
             dialog.window.present.assert_not_called()
 
         exercise("Saved synthetic note", True)
@@ -3074,7 +3105,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_failed_save_prevents_switching_away_from_active_note(self):
         current = NoteEditorTab("current", None, "Current", "", None, "Unsaved", dirty=True)
         target = NoteEditorTab("target", None, "Target", "", None, "Other")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_tabs = {current.key: current, target.key: target}
         dialog.active_editor_tab_key = current.key
         dialog.scope_mode = "personal"
@@ -3095,7 +3126,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.capture_active_editor_tab.assert_not_called()
 
     def test_failed_save_still_presents_notes_window(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.notes_list_visible = False
         use_notes_store(dialog, SimpleNamespace(
             encryption_locked=False,
@@ -3115,7 +3146,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(presented, [True])
 
     def test_entry_modes_keep_global_actions_out_of_server_view(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.notes_list_visible = False
         use_notes_store(dialog, SimpleNamespace(
             encryption_locked=False, read_only=True,
@@ -3157,7 +3188,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(menu_visibility, [False, True])
 
     def test_opening_hidden_notes_window_starts_a_draft_in_the_current_scope(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.notes_list_visible = False
         use_notes_store(dialog, SimpleNamespace(
             encryption_locked=False, read_only=False,
@@ -3207,7 +3238,7 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(created, [None, "server-id"])
 
     def test_reopening_notes_reuses_a_draft_for_the_same_scope(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.notes_list_visible = False
         use_notes_store(dialog, SimpleNamespace(
             encryption_locked=False, read_only=False,
@@ -3245,7 +3276,7 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_selecting_another_note_does_not_replace_an_open_editor(self):
         note = Note("other-note", "Runbook", "Content", "Ops", "server-id", "", "2026-10-05")
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.selected_note_id = "active-note"
         dialog.active_editor_tab_key = "active-tab"
         dialog.scope_mode = "server"
@@ -3261,7 +3292,7 @@ class NotesDialogSignalTests(unittest.TestCase):
     def test_activating_a_note_row_opens_its_editor_tab(self):
         note = Note("note-id", "Runbook", "Content", "Ops", "server-id", "", "2026-10-05")
         opened = []
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.find_note = lambda note_id: note if note_id == note.id else None
         dialog.load_editor = opened.append
 
@@ -3269,61 +3300,17 @@ class NotesDialogSignalTests(unittest.TestCase):
 
         self.assertEqual(opened, [note])
 
-    def test_server_context_waits_for_popover_to_close(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
-        shown = []
-        dialog._show_server_notes = lambda server_id: shown.append(server_id)
-
-        class Popover:
-            def connect(self, signal, callback):
-                self.signal = signal
-                self.callback = callback
-
-            def popdown(self):
-                self.callback(self)
-
-        popover = Popover()
-        with patch("termia.notes_dialogs.GLib.idle_add") as idle_add, patch(
-            "termia.notes_dialogs.GLib.timeout_add"
-        ) as timeout_add:
-            dialog.show_for_server_after_popover(popover, "server-id")
-            timeout_add.call_args.args[1]()
-
-        self.assertEqual(popover.signal, "closed")
-        idle_add.assert_not_called()
-        self.assertEqual(timeout_add.call_args_list, [
-            call(100, dialog._show_server_notes, "server-id"),
-            call(150, popover.callback),
-        ])
-
-    def test_server_context_opens_when_popover_was_already_closed(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
-        dialog._show_server_notes = lambda _server_id: None
-
-        class ClosedPopover:
-            def connect(self, _signal, _callback):
-                pass
-
-            def popdown(self):
-                pass
-
-        with patch("termia.notes_dialogs.GLib.idle_add") as idle_add, patch(
-            "termia.notes_dialogs.GLib.timeout_add"
-        ) as timeout_add:
-            dialog.show_for_server_after_popover(ClosedPopover(), "server-id")
-            timeout_add.call_args.args[1]()
-
-        idle_add.assert_not_called()
-        self.assertEqual(timeout_add.call_args.args, (100, dialog._show_server_notes, "server-id"))
-
     def test_incomplete_draft_is_kept_when_hiding_reusable_notes_window(self):
-        dialog = NotesDialogs.__new__(NotesDialogs)
+        dialog = make_notes_dialog()
         dialog.editor_dirty = True
         dialog.current_note_id = "existing-note"
         dialog.cancel_autosave = lambda: None
         dialog.text_view = object()
         dialog.editor_content = lambda: ""
         dialog.capture_active_editor_tab = lambda: None
+        dialog.close_note_context_menu = MagicMock()
+        dialog.close_category_context_menu = MagicMock()
+        dialog.close_note_tab_context_menu = MagicMock()
         hidden = []
         cleared = []
         dialog.clear_editor = lambda: cleared.append(True)

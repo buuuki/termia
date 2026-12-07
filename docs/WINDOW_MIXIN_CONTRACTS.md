@@ -182,19 +182,14 @@ keybinding dialogs have comparatively small contracts.
   values, and server ranking. `StatisticsDialog` owns only GTK dialog and
   widget construction.
 
-### `NotesDialogs`
+### Notes add-on
 
-- Composed with the parent window, `NotesData`, `NotesPresenter`, a
-  translation callback, writable guard, error callback, and toast callback.
-- Owns the reusable modeless notes/category windows and the import/export UI.
-  `NotesData` handles import/export file operations, backups, and replacement.
-- Requests sidebar position persistence through `NotesData.save_sidebar_width()`
-  on hide, window close, or shutdown. `NotesData` skips writes for read-only
-  and locked profiles. GTK controls resizing.
-- `NotesPresenter` owns the personal/server/category tree, search filtering,
-  server labels, and note ordering; `ConnectionStore` owns note persistence and
-  per-scope category rules. `NotesDialogs` owns tree expansion, creation scope,
-  and tab identity.
+- The application provides `NotesData`, window attachment, the writable guard
+  and notification callbacks to the external controller.
+- The sidebar defers server Notes until its native popover closes, then
+  dispatches the selected server ID through the host's Notes action.
+- The external editor owns its modeless window and import/export dialogs.
+  Termia owns storage, backups, and the activation lifecycle.
 
 ### `TerminalMenusMixin`
 

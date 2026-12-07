@@ -196,6 +196,8 @@ class PluginRuntime:
             key: self.capabilities[key] for key in plugin.capabilities
         })
         required = ["show", "close"]
+        if "notes_data" in plugin.capabilities:
+            required.extend(("show_session", "prepare_close"))
         if "session_events" in plugin.capabilities:
             required.append("on_session_event")
         if any(not callable(getattr(instance, name, None)) for name in required):

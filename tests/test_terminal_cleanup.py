@@ -127,7 +127,6 @@ class TerminalCleanupIntegrationTests(unittest.TestCase):
                     window.prepare_terminal_sessions_for_shutdown()
                     window.terminate_open_terminal_processes(force=True)
                     window.snippet_dialogs.shutdown()
-                    window.notes_dialogs.shutdown()
                     window.destroy()
                     store.close()
 
