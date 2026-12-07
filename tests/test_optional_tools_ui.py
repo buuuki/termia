@@ -135,7 +135,7 @@ class OptionalToolsUITests(unittest.TestCase):
         ))
         dialog.response(Gtk.ResponseType.CANCEL)
 
-    def test_signed_catalog_refresh_preserves_unsaved_activation(self):
+    def test_signed_catalog_refresh_preserves_focus_and_unsaved_activation(self):
         older = self.catalog_entry("cached", "Cached add-on")
         newer = self.catalog_entry("new", "New official add-on")
         incompatible = self.catalog_entry("future", "Future add-on", api_version=3)
@@ -144,7 +144,7 @@ class OptionalToolsUITests(unittest.TestCase):
         self.addCleanup(release_refresh.set)
 
         def refresh(cancel):
-            release_refresh.wait(2)
+            release_refresh.wait()
             return CatalogSnapshot(VerifiedCatalog(2, (newer, incompatible)), date, stale=False)
 
         state = {"local": ("Local add-on", True)}
@@ -183,13 +183,17 @@ class OptionalToolsUITests(unittest.TestCase):
 
         self.wait_for(lambda: label("Cached add-on"))
         self.assertFalse(label("Cached add-on").get_mnemonic_widget().get_sensitive())
-        label("Local add-on").get_mnemonic_widget().set_active(False)
+        local_switch = label("Local add-on").get_mnemonic_widget()
+        self.assertTrue(local_switch.grab_focus())
+        local_switch.set_active(False)
         release_refresh.set()
 
         title = self.wait_for(lambda: label("New official add-on"))
         self.assertIsNone(label("Future add-on"))
         self.assertIsNone(label("Cached add-on"))
-        self.assertFalse(label("Local add-on").get_mnemonic_widget().get_active())
+        refreshed_switch = label("Local add-on").get_mnemonic_widget()
+        self.assertIs(dialog.get_focus(), refreshed_switch)
+        self.assertFalse(refreshed_switch.get_active())
         self.assertTrue(title.get_mnemonic_widget().get_sensitive())
         title.get_mnemonic_widget().emit("clicked")
         self.wait_for(lambda: isinstance(label("New official add-on").get_mnemonic_widget(), Gtk.Switch))

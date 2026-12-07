@@ -3,8 +3,9 @@
 ## Component types and lifecycle
 
 Diagnostics, Statistics, SCP, SFTP, DNS Lookup and Notes are trusted external plugins.
-The Add-ons window can install the official packages pinned to preview
-`v0.1.0.dev1` when requested by the user.
+The Add-ons window offers compatible packages from the
+[signed official catalog](signed-addon-catalog.md) and installs them on
+explicit request.
 Termia registers newly installed official plugins immediately. Restart after
 manual installation or replacement of plugin code. Activation changes apply
 on Save and Cancel discards pending choices.

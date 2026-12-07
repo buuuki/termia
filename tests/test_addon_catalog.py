@@ -99,13 +99,36 @@ class SignedCatalogTests(unittest.TestCase):
                 self.assertEqual(self.path.read_bytes(), accepted)
         self.assertFalse(self.refresh(self.signed(3)).stale)
 
-    def test_cache_is_reverified_and_a_failed_write_leaves_previous_copy(self):
+    def test_failed_write_keeps_previous_copy_and_uses_verified_catalog_in_memory(self):
         signed = self.signed()
         self.refresh(signed)
-        with patch("termia.addon_catalog.os.replace", side_effect=OSError("test failure")):
-            fallback = self.refresh(self.signed(2))
-        self.assertTrue(fallback.stale)
+        with (patch("termia.addon_catalog.os.replace", side_effect=OSError("test failure")),
+              self.assertLogs("termia.addon_catalog", level="WARNING")):
+            refreshed = self.refresh(self.signed(2, entry("new")))
+        self.assertFalse(refreshed.stale)
+        self.assertEqual(refreshed.catalog.revision, 2)
         self.assertEqual(self.path.read_bytes(), signed)
+        for document in (signed, self.signed(2, entry("conflict"))):
+            with self.subTest(document=document):
+                fallback = self.refresh(document)
+                self.assertTrue(fallback.stale)
+                self.assertEqual(fallback.catalog, refreshed.catalog)
+        self.assertEqual(self.path.read_bytes(), signed)
+
+    def test_verified_catalog_is_available_when_the_first_write_cannot_open_its_lock(self):
+        self.path.with_name("catalog.json.lock").mkdir()
+        with self.assertLogs("termia.addon_catalog", level="WARNING"):
+            refreshed = self.refresh(self.signed())
+        self.assertFalse(refreshed.stale)
+        self.assertFalse(self.path.exists())
+        download = Mock(side_effect=UpdateError("update_network_failed"))
+        fallback = self.cache.refresh(download, Event())
+        self.assertTrue(fallback.stale)
+        self.assertEqual(fallback.catalog, refreshed.catalog)
+        self.assertEqual(fallback.refreshed_at, refreshed.refreshed_at)
+
+    def test_cache_is_reverified_on_read(self):
+        self.refresh(self.signed())
         self.path.write_bytes(self.signed(2, key=Ed25519PrivateKey.generate()))
         self.assertIsNone(self.cache.load())
 

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from termia.addon_catalog import RELEASE_PATH, SIGNATURE_DOMAIN, verify_catalog
-from termia.plugin_installer import VERSION, PluginInstallError
+from termia.plugin_installer import SIGNED_PENDING, VERSION, PluginInstallError
 from termia.plugin_runtime import PluginRuntime
 
 
@@ -183,3 +183,24 @@ class SignedPluginInstallerTests(unittest.TestCase):
         self.assertFalse(self.installer.replacement_pending("fixture"))
         plugin = self.runtime.read_manifest(self.root / "fixture" / "plugin.json")
         self.assertEqual(plugin.version, "1.0")
+
+    def test_incomplete_staged_replacement_can_be_retried(self):
+        self.install("1.0")
+        self.installer.hold_runtime()
+        stage = self.root / SIGNED_PENDING / "fixture"
+        for missing_file in ("catalog.json", "archive.tar.gz"):
+            with self.subTest(missing_file=missing_file):
+                self.install("1.1", revision=2, replacement=True)
+                (stage / missing_file).unlink()
+                self.installer.close()
+                with self.assertLogs("termia.plugin_installer", level="ERROR"):
+                    self.installer.hold_runtime(apply_pending=True)
+                self.assertFalse(self.installer.replacement_pending("fixture"))
+                plugin = self.runtime.read_manifest(self.root / "fixture" / "plugin.json")
+                self.assertEqual(plugin.version, "1.0")
+
+        self.install("1.1", revision=2, replacement=True)
+        self.installer.close()
+        self.installer.hold_runtime(apply_pending=True)
+        plugin = self.runtime.read_manifest(self.root / "fixture" / "plugin.json")
+        self.assertEqual(plugin.version, "1.1")

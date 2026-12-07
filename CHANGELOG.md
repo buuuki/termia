@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Keep verified catalog results available when saving the local copy fails,
+  and preserve keyboard focus when Add-ons refreshes its list (#585).
+
+- Clear incomplete signed add-on replacements on restart so installation can
+  be retried while keeping the installed version (#585).
+
 - Fit the Add-ons window to the initial catalog and keep built-in descriptions
   when a catalog entry omits them (#585).
 

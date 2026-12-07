@@ -32,16 +32,19 @@ archive hash and manifest.
 
 Cache the entire signed document and verify it again when reading it from
 disk. Replace it atomically only after signature, schema and revision
-validation. The file's modification time records the last successful refresh
-for the UI. A failed refresh returns the previous verified list as stale,
-including entries that have never been installed. If no verified copy is
-available, the cache returns no catalog.
+validation. The file's modification time records the last saved refresh for
+the UI. If saving fails, Termia keeps the accepted catalog in memory for the
+current process and leaves the saved copy intact. Subsequent refreshes check
+revisions against both copies. A failed download or verification returns the
+latest available verified list as stale, including entries that have never
+been installed. If no verified copy is available, the cache returns no catalog.
 
 ## Add-ons integration
 
 Add-ons loads the cache and refreshes it on a worker thread. The UI lists
 entries compatible with the host API alongside locally installed add-ons.
-A refresh preserves pending activation choices. Cached entries remain
+A refresh preserves pending activation choices and restores keyboard focus
+to the equivalent control when it remains available. Cached entries remain
 visible while refreshing, and the UI shows the last verified date if the
 refresh fails. Closing the window cancels its request.
 

@@ -290,6 +290,13 @@ class OptionalToolsDialog:
             hint.set_visible(bool(messages))
 
         def render_rows():
+            focus = dialog.get_focus()
+            focused_switch = next(
+                (identifier for identifier, (_, switch, _) in external_rows.items() if switch is focus), None,
+            )
+            focused_button = next(
+                (identifier for identifier, button in install_buttons.items() if button is focus), None,
+            )
             pending = {identifier: switch.get_active()
                        for identifier, _, switch, _ in external_changes()}
             installed = {option[0]: option for option in self.external_options()}
@@ -306,6 +313,10 @@ class OptionalToolsDialog:
                     external_rows[identifier][1].set_active(pending[identifier])
             refresh_actions()
             refresh_hint()
+            if focused_switch in external_rows:
+                external_rows[focused_switch][1].grab_focus()
+            elif focused_button in install_buttons:
+                install_buttons[focused_button].grab_focus()
 
         def catalog_updated(snapshot, loading):
             nonlocal catalog_loading, catalog_fitted

@@ -5,20 +5,23 @@ from __future__ import annotations
 import base64
 import fcntl
 import json
+import logging
 import os
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from threading import Event
+from threading import Event, Lock
 from types import MappingProxyType
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .update_service import UpdateError, check_cancel
+
+logger = logging.getLogger(__name__)
 
 CATALOG_LIMIT = 512 * 1024
 SIGNATURE_DOMAIN = b"termia-addon-catalog-v1\x00"
@@ -142,8 +145,19 @@ class CatalogCache:
     def __init__(self, path: Path, public_key: Ed25519PublicKey) -> None:
         self.path = path
         self.public_key = public_key
+        self._lock = Lock()
+        self._in_memory: CatalogSnapshot | None = None
 
     def load(self) -> CatalogSnapshot | None:
+        with self._lock:
+            saved = self._read_disk()
+            if self._in_memory is not None and (
+                saved is None or self._in_memory.catalog.revision >= saved.catalog.revision
+            ):
+                return replace(self._in_memory, stale=True)
+            return saved
+
+    def _read_disk(self) -> CatalogSnapshot | None:
         try:
             with self.path.open("rb") as stream:
                 catalog = verify_catalog(stream.read(CATALOG_LIMIT + 1), self.public_key)
@@ -157,34 +171,52 @@ class CatalogCache:
         try:
             document = download(cancel)
             catalog = verify_catalog(document, self.public_key)
-            return self._replace(document, catalog, cancel)
+            with self._lock:
+                check_cancel(cancel)
+                return self._accept(document, catalog, cancel)
         except (CatalogError, OSError, UpdateError):
             check_cancel(cancel)
             return self.load()
 
-    def _replace(self, document: bytes, catalog: VerifiedCatalog, cancel: Event) -> CatalogSnapshot:
-        self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-        with self.path.with_name(self.path.name + ".lock").open("a+b") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            current = self.load()
+    def _check_revision(self, catalog: VerifiedCatalog) -> None:
+        for current in (self._read_disk(), self._in_memory):
             if current is not None and (
                 catalog.revision < current.catalog.revision
                 or (catalog.revision == current.catalog.revision and catalog != current.catalog)
             ):
                 raise CatalogError("Rejected an older or conflicting catalog revision")
 
-            temporary = None
-            try:
-                with NamedTemporaryFile(mode="wb", dir=self.path.parent, delete=False) as stream:
-                    temporary = stream.name
-                    stream.write(document)
-                    stream.flush()
-                    os.fsync(stream.fileno())
+    def _accept(self, document: bytes, catalog: VerifiedCatalog, cancel: Event) -> CatalogSnapshot:
+        try:
+            self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+            with self.path.with_name(self.path.name + ".lock").open("a+b") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
                 check_cancel(cancel)
-                os.replace(temporary, self.path)
-                temporary = None
-                refreshed_at = datetime.fromtimestamp(self.path.stat().st_mtime, timezone.utc)
-            finally:
-                if temporary is not None:
-                    os.unlink(temporary)
+                self._check_revision(catalog)
+                refreshed_at = self._write(document, cancel)
+        except OSError as error:
+            check_cancel(cancel)
+            self._check_revision(catalog)
+            logger.warning("Could not save the verified add-on catalog: %s", error)
+            self._in_memory = CatalogSnapshot(catalog, datetime.now(timezone.utc), stale=False)
+            return self._in_memory
+
+        self._in_memory = None
         return CatalogSnapshot(catalog, refreshed_at, stale=False)
+
+    def _write(self, document: bytes, cancel: Event) -> datetime:
+        temporary = None
+        try:
+            with NamedTemporaryFile(mode="wb", dir=self.path.parent, delete=False) as stream:
+                temporary = stream.name
+                stream.write(document)
+                stream.flush()
+                os.fsync(stream.fileno())
+                modified = os.fstat(stream.fileno()).st_mtime
+            check_cancel(cancel)
+            os.replace(temporary, self.path)
+            temporary = None
+        finally:
+            if temporary is not None:
+                os.unlink(temporary)
+        return datetime.fromtimestamp(modified, timezone.utc)

@@ -267,10 +267,14 @@ class PluginInstaller:
                 self.recover_backup(destination, backup)
                 if not stage.is_dir() or stage.is_symlink():
                     continue
-                with (stage / "catalog.json").open("rb") as stream:
-                    entry = self.signed_entry(stream.read(CATALOG_LIMIT + 1), identifier)
-                with (stage / "archive.tar.gz").open("rb") as stream:
-                    data = stream.read(ARCHIVE_LIMIT + 1)
+                try:
+                    with (stage / "catalog.json").open("rb") as stream:
+                        document = stream.read(CATALOG_LIMIT + 1)
+                    with (stage / "archive.tar.gz").open("rb") as stream:
+                        data = stream.read(ARCHIVE_LIMIT + 1)
+                except FileNotFoundError as error:
+                    raise PluginInstallError("addon_install_invalid_archive") from error
+                entry = self.signed_entry(document, identifier)
                 if len(data) > ARCHIVE_LIMIT:
                     raise PluginInstallError("addon_install_invalid_archive")
                 with TemporaryDirectory(prefix=".install-", dir=self.root) as temporary:
