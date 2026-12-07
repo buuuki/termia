@@ -84,6 +84,57 @@ class OptionalToolsUITests(unittest.TestCase):
     def catalog_entry(identifier, title, api_version=2):
         return CatalogEntry(identifier, "0.1.0", api_version, "", "a" * 64, {"en": title}, {})
 
+    def test_delayed_catalog_fits_rows_and_retains_builtin_descriptions(self):
+        names = {
+            "diagnostics": "Diagnostics", "statistics": "Statistics", "scp": "SCP",
+            "sftp": "SFTP", "dns": "DNS Lookup", "notes": "Notes",
+        }
+        entries = tuple(self.catalog_entry(key, title) for key, title in names.items())
+        snapshot = CatalogSnapshot(VerifiedCatalog(2, entries), datetime.now(timezone.utc), stale=False)
+        release_refresh = Event()
+        self.addCleanup(release_refresh.set)
+
+        def refresh(cancel):
+            release_refresh.wait(2)
+            return snapshot
+
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(
+            read_only=False, encryption_locked=False, data=SimpleNamespace(app=SimpleNamespace(language="en")),
+        )
+        installer = Mock()
+        installer.replacement_pending.return_value = False
+        controller = OptionalToolsDialog(
+            parent, store, lambda key: translate_key(key, "en"), Mock(),
+            installer=installer, catalog=CatalogActions(2, lambda: None, refresh, Mock()),
+        )
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+        self.wait_for(lambda: dialog.get_height() > 0)
+
+        self.assertGreaterEqual(dialog.get_height(), 400)
+        release_refresh.set()
+
+        def catalog_fits():
+            scroller = dialog.get_content_area().get_first_child()
+            rows = scroller.get_child().get_child()
+            adjustment = scroller.get_vadjustment()
+            return (
+                any(isinstance(widget, Gtk.Label) and widget.get_text() == "Notes"
+                    for widget in descendants(rows))
+                and adjustment.get_page_size() >= rows.measure(Gtk.Orientation.VERTICAL, rows.get_width()).natural
+            )
+
+        self.wait_for(catalog_fits)
+        description = translate_key("addon_catalog_diagnostics_description", "en")
+        self.assertTrue(any(
+            isinstance(widget, Gtk.Label) and widget.get_text() == description
+            for widget in descendants(dialog.get_content_area())
+        ))
+        dialog.response(Gtk.ResponseType.CANCEL)
+
     def test_signed_catalog_refresh_preserves_unsaved_activation(self):
         older = self.catalog_entry("cached", "Cached add-on")
         newer = self.catalog_entry("new", "New official add-on")

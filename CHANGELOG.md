@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Fit the Add-ons window to the initial catalog and keep built-in descriptions
+  when a catalog entry omits them (#585).
+
 ### Added
 
 - Add signature verification and offline storage for the official Add-ons

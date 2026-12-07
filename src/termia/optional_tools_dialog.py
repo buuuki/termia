@@ -69,7 +69,7 @@ class OptionalToolsDialog:
             application.optional_tools_window = dialog
         self.window = dialog
         dialog.set_resizable(True)
-        dialog.set_default_size(578, -1)
+        dialog.set_default_size(578, 480 if self.catalog is not None else -1)
         add_dialog_action_button(
             dialog, self.translate("cancel"), Gtk.ResponseType.CANCEL,
         )
@@ -100,6 +100,7 @@ class OptionalToolsDialog:
         closed = Event()
         catalog_entries: dict[str, CatalogEntry] = {}
         catalog_loading = self.catalog is not None
+        catalog_fitted = False
         catalog_status = Gtk.Label(xalign=0, wrap=True, visible=catalog_loading)
         if catalog_loading:
             catalog_status.add_css_class("dim-label")
@@ -130,7 +131,9 @@ class OptionalToolsDialog:
             if entry is not None:
                 language = normalize_language(self.store.data.app.language)
                 catalog_title = entry.names.get(language, entry.names["en"])
-                description = entry.descriptions.get(language, entry.descriptions.get("en", ""))
+                description = entry.descriptions.get(language) or entry.descriptions.get("en", "")
+                if not description and identifier in OFFICIAL_ADDONS:
+                    description = self.translate(f"addon_catalog_{identifier}_description")
             elif official:
                 catalog_title = self.translate(f"addon_catalog_{identifier}")
                 description = self.translate(f"addon_catalog_{identifier}_description")
@@ -305,7 +308,7 @@ class OptionalToolsDialog:
             refresh_hint()
 
         def catalog_updated(snapshot, loading):
-            nonlocal catalog_loading
+            nonlocal catalog_loading, catalog_fitted
             if closed.is_set():
                 return GLib.SOURCE_REMOVE
             catalog_loading = loading
@@ -326,6 +329,17 @@ class OptionalToolsDialog:
             catalog_status.set_text(message)
             catalog_status.set_visible(bool(message))
             render_rows()
+            if catalog_entries and not catalog_fitted:
+                catalog_fitted = True
+                width, height = dialog.get_default_size()
+                width = max(width, dialog.get_width())
+                natural = dialog.measure(Gtk.Orientation.VERTICAL, width).natural
+                surface = dialog.get_surface()
+                monitor = dialog.get_display().get_monitor_at_surface(surface) if surface else None
+                if monitor is not None:
+                    natural = min(natural, monitor.get_geometry().height)
+                if natural > max(height, dialog.get_height()):
+                    dialog.set_default_size(width, natural)
             return GLib.SOURCE_REMOVE
 
         def refresh_catalog():
