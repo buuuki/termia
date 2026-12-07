@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from threading import Event, Thread
 
 import gi
@@ -13,12 +14,22 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk
 
+from .addon_catalog import CatalogEntry, CatalogSnapshot
 from .dialog_actions import add_dialog_action_button
 from .dialog_window import DialogWindow
+from .i18n import normalize_language
 from .plugin_installer import OFFICIAL_ADDONS, PluginInstallError
 from .stores import ConnectionStore
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CatalogActions:
+    api_version: int
+    load: Callable[[], CatalogSnapshot | None]
+    refresh: Callable[[Event], CatalogSnapshot | None]
+    install: Callable[[CatalogEntry, Event, bool], None]
 
 
 class OptionalToolsDialog:
@@ -29,6 +40,7 @@ class OptionalToolsDialog:
         translate: Callable[[str], str],
         notify: Callable[[str], None],
         *, external_options=None, external_apply=None, installer=None, register_installed=None,
+        catalog: CatalogActions | None = None,
     ) -> None:
         self.parent = parent
         self.store = store
@@ -38,6 +50,7 @@ class OptionalToolsDialog:
         self.external_apply = external_apply
         self.installer = installer
         self.register_installed = register_installed
+        self.catalog = catalog
         self.window = None
 
     def show(self) -> None:
@@ -69,7 +82,6 @@ class OptionalToolsDialog:
         for side in ("top", "bottom", "start", "end"):
             getattr(content, f"set_margin_{side}")(16)
 
-        installed = {option[0]: option for option in self.external_options()}
         writable = not self.store.read_only and not self.store.encryption_locked
         rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         scroller = Gtk.ScrolledWindow(
@@ -86,6 +98,13 @@ class OptionalToolsDialog:
         install_buttons = {}
         install_task = None
         closed = Event()
+        catalog_entries: dict[str, CatalogEntry] = {}
+        catalog_loading = self.catalog is not None
+        catalog_status = Gtk.Label(xalign=0, wrap=True, visible=catalog_loading)
+        if catalog_loading:
+            catalog_status.add_css_class("dim-label")
+            catalog_status.set_text(self.translate("addon_catalog_loading"))
+            content.append(catalog_status)
         hint = Gtk.Label(xalign=0, wrap=True, visible=False)
         hint.add_css_class("dim-label")
         content.append(hint)
@@ -94,7 +113,7 @@ class OptionalToolsDialog:
             idle = install_task is None
             for identifier, button in install_buttons.items():
                 button.set_sensitive(
-                    idle and writable and self.installer is not None
+                    idle and not catalog_loading and writable and self.installer is not None
                     and not self.installer.replacement_pending(identifier)
                 )
             save.set_sensitive(idle and any(
@@ -106,9 +125,18 @@ class OptionalToolsDialog:
             if previous is not None:
                 slot.remove(previous)
             install_buttons.pop(identifier, None)
-            title = option[1] if option else self.translate(f"addon_catalog_{identifier}")
-            official = identifier in OFFICIAL_ADDONS
-            description = self.translate(f"addon_catalog_{identifier}_description") if official else ""
+            entry = catalog_entries.get(identifier)
+            official = entry is not None or (self.catalog is None and identifier in OFFICIAL_ADDONS)
+            if entry is not None:
+                language = normalize_language(self.store.data.app.language)
+                catalog_title = entry.names.get(language, entry.names["en"])
+                description = entry.descriptions.get(language, entry.descriptions.get("en", ""))
+            elif official:
+                catalog_title = self.translate(f"addon_catalog_{identifier}")
+                description = self.translate(f"addon_catalog_{identifier}_description")
+            else:
+                catalog_title, description = identifier, ""
+            title = option[1] if option else catalog_title
             missing = option is None or (
                 official and option[2] == "addon_missing" and self.installer is not None
                 and not self.installer.has_destination(identifier)
@@ -116,7 +144,7 @@ class OptionalToolsDialog:
             actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
             action_sizes.add_widget(actions)
             if missing:
-                title = self.translate(f"addon_catalog_{identifier}")
+                title = catalog_title
                 status_text = self.translate("addon_catalog_not_installed")
                 action = Gtk.Button(label=self.translate("addon_install_button"))
             else:
@@ -150,7 +178,8 @@ class OptionalToolsDialog:
             return status
 
         def request_install(slot, identifier, title, status):
-            if self.installer is None or install_task is not None or closed.is_set() or not writable:
+            if (self.installer is None or install_task is not None or closed.is_set()
+                    or catalog_loading or self.store.read_only or self.store.encryption_locked):
                 return
             if not self.installer.has_destination(identifier):
                 start_install(slot, identifier, status, False)
@@ -176,6 +205,9 @@ class OptionalToolsDialog:
 
         def start_install(slot, identifier, status, replacement):
             nonlocal install_task
+            entry = catalog_entries.get(identifier)
+            if self.catalog is not None and entry is None:
+                return
             cancel = Event()
             install_task = cancel
             status.set_text(self.translate("addon_install_in_progress"))
@@ -185,7 +217,10 @@ class OptionalToolsDialog:
             def work():
                 error = ""
                 try:
-                    self.installer.install(identifier, cancel, replacement=replacement)
+                    if self.catalog is None:
+                        self.installer.install(identifier, cancel, replacement=replacement)
+                    else:
+                        self.catalog.install(entry, cancel, replacement)
                 except PluginInstallError as failure:
                     error = str(failure)
                 except Exception:
@@ -251,12 +286,64 @@ class OptionalToolsDialog:
             hint.set_text("\n".join(messages))
             hint.set_visible(bool(messages))
 
-        for identifier in dict.fromkeys((*OFFICIAL_ADDONS, *installed)):
-            slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            rows.append(slot)
-            render_addon(slot, identifier, installed.get(identifier))
-        refresh_actions()
-        refresh_hint()
+        def render_rows():
+            pending = {identifier: switch.get_active()
+                       for identifier, _, switch, _ in external_changes()}
+            installed = {option[0]: option for option in self.external_options()}
+            while (child := rows.get_first_child()) is not None:
+                rows.remove(child)
+            external_rows.clear()
+            install_buttons.clear()
+            available = OFFICIAL_ADDONS if self.catalog is None else catalog_entries
+            for identifier in dict.fromkeys((*available, *installed)):
+                slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                rows.append(slot)
+                render_addon(slot, identifier, installed.get(identifier))
+                if identifier in pending and identifier in external_rows:
+                    external_rows[identifier][1].set_active(pending[identifier])
+            refresh_actions()
+            refresh_hint()
+
+        def catalog_updated(snapshot, loading):
+            nonlocal catalog_loading
+            if closed.is_set():
+                return GLib.SOURCE_REMOVE
+            catalog_loading = loading
+            catalog_entries.clear()
+            if snapshot is not None:
+                catalog_entries.update(
+                    (entry.identifier, entry) for entry in snapshot.catalog.compatible(self.catalog.api_version)
+                )
+            if loading:
+                message = self.translate("addon_catalog_loading")
+            elif snapshot is None:
+                message = self.translate("addon_catalog_unavailable")
+            elif snapshot.stale:
+                date = snapshot.refreshed_at.astimezone().strftime("%x %X")
+                message = self.translate("addon_catalog_stale").format(date=date)
+            else:
+                message = ""
+            catalog_status.set_text(message)
+            catalog_status.set_visible(bool(message))
+            render_rows()
+            return GLib.SOURCE_REMOVE
+
+        def refresh_catalog():
+            cached = None
+            try:
+                cached = self.catalog.load()
+                if cached is not None and not closed.is_set():
+                    GLib.idle_add(catalog_updated, cached, True)
+                snapshot = self.catalog.refresh(closed)
+            except Exception:
+                if closed.is_set():
+                    return
+                logger.exception("Could not refresh the signed add-on catalog")
+                snapshot = cached
+            if not closed.is_set():
+                GLib.idle_add(catalog_updated, snapshot, False)
+
+        render_rows()
 
         def on_response(current: DialogWindow, response: Gtk.ResponseType) -> None:
             if response != Gtk.ResponseType.OK:
@@ -311,6 +398,8 @@ class OptionalToolsDialog:
         dialog.connect("destroy", close_dialog)
         dialog.connect("response", on_response)
         dialog.present()
+        if self.catalog is not None:
+            Thread(target=refresh_catalog, name="termia-addon-catalog", daemon=True).start()
 
     @staticmethod
     def add_addon_row(

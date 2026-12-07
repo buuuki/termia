@@ -14,6 +14,11 @@
 - Check cancellation, download and checksum errors, read-only profiles,
   concurrent windows and staged replacement after restart. Verify third-party
   add-ons and saved enablement choices remain available.
+- With a signed catalog fixture, open Add-ons during a delayed refresh.
+  Preserve unsaved activation choices and keep installed add-ons manageable.
+  List new compatible entries after refresh, omit incompatible downloads,
+  and require an explicit install action. With the network unavailable,
+  show the complete verified cache and its last successful refresh date.
 - With a test add-on that implements `prepare_close()`, reject disable and
   application shutdown while a synthetic save is failing. Keep the editor
   open and the saved enabled choice intact. Allow the save and retry both

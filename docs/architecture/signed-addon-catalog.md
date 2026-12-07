@@ -36,3 +36,15 @@ validation. The file's modification time records the last successful refresh
 for the UI. A failed refresh returns the previous verified list as stale,
 including entries that have never been installed. If no verified copy is
 available, the cache returns no catalog.
+
+## Add-ons integration
+
+Add-ons loads the cache and refreshes it on a worker thread. The UI lists
+entries compatible with the host API alongside locally installed add-ons.
+A refresh preserves pending activation choices. Cached entries remain
+visible while refreshing, and the UI shows the last verified date if the
+refresh fails. Closing the window cancels its request.
+
+The host binds a verified entry to the install operation only after an
+explicit user action. The existing pinned catalog remains the source when
+an official signed source and installer are not configured.
