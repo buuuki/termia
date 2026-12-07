@@ -22,6 +22,26 @@ class AppShutdownTests(unittest.TestCase):
         )
         return host, transfer, application
 
+    def test_plugin_veto_prevents_host_shutdown(self) -> None:
+        blocker = SimpleNamespace(name=Mock(return_value="Example"))
+        plugins = SimpleNamespace(shutdown_blocker=Mock(return_value=blocker))
+        host = SimpleNamespace(
+            shutdown_in_progress=False,
+            notes_dialogs=SimpleNamespace(prepare_shutdown=Mock(return_value=True)),
+            get_application=Mock(return_value=SimpleNamespace(plugins=plugins)),
+            store=SimpleNamespace(data=SimpleNamespace(app=SimpleNamespace(language="en"))),
+            toast_label=Mock(),
+            t=Mock(return_value="{name}: could not apply the change."),
+            save_sidebar_width=Mock(),
+        )
+
+        TermiaWindow.begin_main_window_shutdown(host)
+
+        plugins.shutdown_blocker.assert_called_once_with()
+        host.toast_label.set_error.assert_called_once_with("Example: could not apply the change.")
+        host.save_sidebar_width.assert_not_called()
+        self.assertFalse(host.shutdown_in_progress)
+
     def test_shutdown_waits_for_transfers_after_one_forced_process_pass(self) -> None:
         host, transfer, application = self.make_host(["pending", "stopped"])
 

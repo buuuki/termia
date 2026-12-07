@@ -568,6 +568,13 @@ class TermiaWindow(
             return
         if not self.notes_dialogs.prepare_shutdown():
             return
+        blocker = self.get_application().plugins.shutdown_blocker()
+        if blocker is not None:
+            language = normalize_language(self.store.data.app.language)
+            self.toast_label.set_error(
+                self.t("addon_external_failed").format(name=blocker.name(language))
+            )
+            return
         self.save_sidebar_width()
         self.shutdown_in_progress = True
         self.stop_tab_drag_scroll()

@@ -9,6 +9,9 @@
 
 ### Changed
 
+- Allow external add-ons to save pending work before disabling or quitting
+  Termia (#596).
+
 - Separate the Notes interface from profile storage in preparation for an
   external add-on (#594).
 

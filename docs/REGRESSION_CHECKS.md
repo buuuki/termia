@@ -8,6 +8,10 @@
 - Check cancellation, download and checksum errors, read-only profiles,
   concurrent windows and staged replacement after restart. Verify third-party
   add-ons and saved enablement choices remain available.
+- With a test add-on that implements `prepare_close()`, reject disable and
+  application shutdown while a synthetic save is failing. Keep the editor
+  open and the saved enabled choice intact. Allow the save and retry both
+  operations. An add-on without the hook must close normally.
 
 ## Status bar reveal button
 

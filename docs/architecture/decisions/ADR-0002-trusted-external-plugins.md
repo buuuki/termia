@@ -45,7 +45,12 @@ built in. Issue #538 subsequently moved Statistics to the same external model.
   empty disabled markers retain their meaning. Do not migrate connection data.
 - A plugin supplies `create(**capabilities)` and a controller with
   `show(language)` and `close()`. Closing, disabling and shutdown must release
-  its workers, timers and windows. Loaded modules remain cached; changing
+  its workers, timers and windows. Controllers may implement
+  `prepare_close() -> bool` to save pending work before disable or normal
+  application shutdown. Return `True` to proceed, or report the reason and
+  return `False` to keep the controller open and allow a retry. An exception
+  also blocks the operation. Disable runs this check before saving the
+  preference. Loaded modules remain cached; changing
   plugin files requires restart. This is not hot reload.
 - Diagnostics receives copied counts and process identities, window attachment
   and semantic styling callbacks. It must not receive the connection store,
