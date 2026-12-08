@@ -133,14 +133,13 @@ en la sesión. Actívalo y pulsa **Guardar** para usarlo sin reiniciar. La
 reinstalación de un complemento existente se aplica al reiniciar y conserva
 su preferencia de activación.
 
-El catálogo de `0.6.6-dev` ofrece la vista previa `v0.1.0.dev1` de estos cuatro
-complementos y añade **Consulta DNS**. Usa los comandos locales `dig` y `whois`
-para las consultas DNS y WHOIS, respectivamente.
+La rama `0.6.6-dev` utiliza un catálogo firmado que también ofrece **Notes**
+y **Consulta DNS**. Instala Notes desde **Complementos**, actívalo y pulsa
+**Guardar**. Consulta DNS utiliza los comandos locales `dig` y `whois`.
 
 La ventana puede redimensionarse y permanece disponible mientras usas los
 terminales. Los plugins se ejecutan con los permisos de Termia. Instala solo
-plugins de confianza. Las sumas fijadas en Termia verifican los paquetes
-oficiales seleccionados para esta versión.
+plugins de confianza. Termia verifica los paquetes mediante las sumas del catálogo firmado.
 
 Con el plugin instalado y activado, **Herramientas** abre
 **Diagnóstico de Termia**, una ventana independiente

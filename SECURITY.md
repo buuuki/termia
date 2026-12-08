@@ -128,9 +128,10 @@ to files, credentials or other process state. Only install trusted plugins;
 plugin code can crash or block Termia. Compatibility checks and caught Python
 exceptions do not provide isolation.
 
-The Add-ons window can install the official, version-pinned packages after an
-explicit user action. Termia verifies their checksums against pinned values and
-validates their manifests and archive contents. Replacements apply on restart.
+The Add-ons window can install packages from the official signed catalog after
+an explicit user action. Termia verifies the catalog using a pinned public
+key and checks package checksums against the signed entries. It also checks
+manifests and archive contents. Replacements are verified again on restart.
 Other plugins may be installed manually while Termia is closed. A checksum
 alone does not authenticate a publisher. `TERMIA_DISABLE_PLUGINS=1` prevents external code from loading
 without deleting the installed files or saved choices. See

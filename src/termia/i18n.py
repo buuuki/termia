@@ -110,6 +110,21 @@ ADDON_MESSAGES.update({
         "es": "Consulta registros DNS, búsquedas inversas de IP e información WHOIS.",
         "ca": "Consulta registres DNS, cerques inverses d’IP i informació WHOIS.",
     },
+    "addon_catalog_loading": {
+        "en": "Checking the official add-on catalog…",
+        "es": "Consultando el catálogo oficial de complementos…",
+        "ca": "S’està consultant el catàleg oficial de complements…",
+    },
+    "addon_catalog_unavailable": {
+        "en": "The official catalog is unavailable. You can still manage installed add-ons.",
+        "es": "El catálogo oficial no está disponible. Puedes gestionar los complementos instalados.",
+        "ca": "El catàleg oficial no està disponible. Pots gestionar els complements instal·lats.",
+    },
+    "addon_catalog_stale": {
+        "en": "Using the last verified catalog. Last successful refresh: {date}.",
+        "es": "Se muestra el último catálogo verificado. Última actualización correcta: {date}.",
+        "ca": "Es mostra l’últim catàleg verificat. Darrera actualització correcta: {date}.",
+    },
     "addon_catalog_not_installed": {"en": "Not installed", "es": "Sin instalar", "ca": "Sense instal·lar"},
     "addon_install_button": {
         "en": "Download and install",

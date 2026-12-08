@@ -126,13 +126,12 @@ the add-on immediately. Enable it and click **Save** to use it without
 restarting. Reinstalling an existing add-on stages its replacement until restart
 and preserves its activation preference.
 
-The `0.6.6-dev` catalog offers the `v0.1.0.dev1` preview of these four add-ons
-and adds **DNS Lookup**. It uses the local `dig` and `whois` commands for
-DNS and WHOIS queries, respectively.
+The `0.6.6-dev` branch uses a signed catalog that also offers **Notes** and
+**DNS Lookup**. To use Notes, install it from **Add-ons**, enable it, and click
+**Save**. DNS Lookup uses the local `dig` and `whois` commands.
 
 The window remains usable alongside terminals and can be resized. Plugins run
-with Termia's permissions. Only install trusted plugins. The pinned checksums
-verify the official packages selected for this build.
+with Termia's permissions. Only install trusted plugins. Termia verifies packages against the checksums in the signed catalog.
 
 With the plugin installed and enabled, the titlebar **Tools** grid opens
 **Termia diagnostics**, an independent
