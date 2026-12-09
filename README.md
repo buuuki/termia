@@ -4,9 +4,8 @@ Termia is a GTK 4 terminal workspace and SSH connection manager for Linux.
 It brings local and remote sessions, saved workspaces, and file transfers
 together in embedded VTE terminals.
 
-The latest published release is [`0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
-This development branch documents changes being prepared for `0.6.6-beta`.
-Follow release preparation in [#613](https://github.com/buuuki/termia/issues/613).
+This README describes `0.6.6-beta`. Follow validation and publication
+in [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia showing multiple embedded SSH terminal sessions](img/termia-screenshot.png)
 
@@ -119,15 +118,15 @@ and update-log containers. Notes editor colors remain independent; native deskto
 dialogs may retain the system theme.
 
 Diagnostics, Statistics, SCP, SFTP, DNS Lookup, and Notes are distributed
-separately. In `0.6.6-dev`, open **Add-ons** and choose **Download and install**.
+separately. Open **Add-ons** and choose **Download and install**.
 Termia verifies the catalog signature and checks the package against the signed
 checksum. Enable the add-on and click **Save** to use it immediately. Reinstalling
 an existing add-on stages its replacement until restart and preserves its
 activation preference.
 
-The published `0.6.5-beta` offers Diagnostics, Statistics, SCP, and SFTP from a
-built-in list and includes its own Notes editor. To use the external Notes editor
-on the development branch, install and enable **Notes** from **Add-ons**.
+The previous `0.6.5-beta` offered Diagnostics, Statistics, SCP, and SFTP from a
+built-in list and included its own Notes editor. To use the external Notes
+editor in `0.6.6-beta`, install and enable **Notes** from **Add-ons**.
 DNS Lookup needs the local `dig` command for DNS and `whois` for WHOIS.
 
 The window remains usable alongside terminals and can be resized. Plugins run
@@ -174,9 +173,10 @@ Closing the tunnel window or a terminal tab leaves the tunnel running. Select
 
 ## Release status
 
-The package and tag commands below install published `0.6.5-beta`.
-See [Unreleased in the changelog](CHANGELOG.md#unreleased) for the development
-changes since that release. The [GTK/Wayland crash #499](https://github.com/buuuki/termia/issues/499)
+The download and tag commands below apply once `0.6.6-beta` is published.
+Until then, use the [`0.6.5-beta` release page](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+See the [changelog](CHANGELOG.md#066-beta---2026-12-09) for changes since that
+release. The [GTK/Wayland crash #499](https://github.com/buuuki/termia/issues/499)
 remains under observation.
 
 Before upgrading, close Termia and make a backup of your profile. Verify the
@@ -188,10 +188,10 @@ for older versions and format-specific limitations.
 ## Install on Ubuntu 24.04 or newer
 
 Debian package:
-[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
+[termia_0.6.6.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.6-beta/termia_0.6.6.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.5.beta-1_all.deb
+sudo apt install ./termia_0.6.6.beta-1_all.deb
 ```
 
 APT installs the required dependencies, desktop launcher, and icon.
@@ -236,8 +236,8 @@ For a clean source checkout, after the release tag is published:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
-git merge --ff-only v0.6.5-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.6-beta
+git merge --ff-only v0.6.6-beta
 ./scripts/termia-setup.sh install
 ```
 
@@ -315,7 +315,7 @@ dpkg-buildpackage -us -uc -b
 ```
 
 The package is created in the parent directory as
-`termia_0.6.5~beta-1_all.deb`. A local build is separate from the official
+`termia_0.6.6~beta-1_all.deb`. A local build is separate from the official
 release asset and does not necessarily have the same checksum.
 
 ## Documentation

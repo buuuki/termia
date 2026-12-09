@@ -1,3 +1,11 @@
+termia (0.6.6~beta-1) unstable; urgency=medium
+
+  * Prepare the integrated beta with the signed add-on catalog, the external
+    Notes editor, and SSH, SCP, and profile storage fixes (#613).
+  * Align application and package versions and installation instructions (#615).
+
+ -- Jordi Pons <jpons.git@proton.me>  Wed, 09 Dec 2026 21:40:05 +0100
+
 termia (0.6.5~beta-1) unstable; urgency=medium
 
   * Prepare the integrated beta with local SSH tunnels, live split-pane
