@@ -4,9 +4,8 @@ Termia és un gestor de connexions SSH i espais de treball de terminal per a Lin
 Reuneix sessions locals i remotes, espais de treball desats i transferències de
 fitxers en terminals VTE integrats amb GTK 4.
 
-La darrera versió publicada és [`0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
-Aquesta branca de desenvolupament documenta els canvis que es preparen per a `0.6.6-beta`.
-Segueix-ne la preparació a [#613](https://github.com/buuuki/termia/issues/613).
+Aquest README descriu `0.6.6-beta`. Segueix-ne la validació i la publicació
+a [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia amb diverses sessions SSH integrades](../img/termia-screenshot.png)
 
@@ -125,15 +124,15 @@ colors de l’editor de Notes són independents; els diàlegs del portal de l’
 poden conservar el tema del sistema.
 
 Diagnòstics, Estadístiques, SCP, SFTP, Consulta DNS i Notes es distribueixen
-per separat. A `0.6.6-dev`, obre **Complements** i prem **Descarrega i
+per separat. Obre **Complements** i prem **Descarrega i
 instal·la**. Termia verifica la signatura del catàleg i comprova la suma del
 paquet amb la del catàleg signat. Activa el complement i prem **Desa** per
 utilitzar-lo de seguida. Quan reinstal·les un complement, el reemplaçament
 s'aplica en reiniciar i en conserva l'estat d'activació.
 
-La versió publicada `0.6.5-beta` ofereix Diagnòstics, Estadístiques, SCP i SFTP
-des d'una llista integrada i inclou el seu propi editor de Notes. Per utilitzar
-l'editor extern a la branca de desenvolupament, instal·la i activa **Notes** des
+La versió anterior `0.6.5-beta` oferia Diagnòstics, Estadístiques, SCP i SFTP
+des d'una llista integrada i incloïa el seu propi editor de Notes. Per utilitzar
+l'editor extern a `0.6.6-beta`, instal·la i activa **Notes** des
 de **Complements**. Consulta DNS necessita l'ordre local `dig` per al DNS i
 `whois` per al WHOIS.
 
@@ -185,9 +184,10 @@ en sortir.
 
 ## Estat de la versió
 
-El paquet i les ordres de l'etiqueta de més avall instal·len la versió publicada
-`0.6.5-beta`. Consulta [Unreleased al registre de canvis](../CHANGELOG.md#unreleased)
-per veure els canvis en desenvolupament des d'aquella versió. El
+L'enllaç de descàrrega i les ordres de l'etiqueta estaran disponibles quan
+es publiqui `0.6.6-beta`. Fins aleshores, fes servir la [pàgina de `0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+Consulta el [registre de canvis](../CHANGELOG.md#066-beta---2026-12-09)
+per veure les novetats des d'aquella versió. El
 [tancament inesperat de GTK/Wayland #499](https://github.com/buuuki/termia/issues/499) segueix en observació.
 
 Abans d'actualitzar, tanca Termia i fes una còpia de seguretat del perfil.
@@ -200,10 +200,10 @@ per a versions anteriors i les limitacions de cada format.
 ## Instal·lar a Ubuntu 24.04 o posterior
 
 Paquet Debian:
-[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
+[termia_0.6.6.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.6-beta/termia_0.6.6.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.5.beta-1_all.deb
+sudo apt install ./termia_0.6.6.beta-1_all.deb
 ```
 
 APT instal·la les dependències necessàries, el llançador i la icona.
@@ -249,8 +249,8 @@ Per a un checkout net, un cop publicada l'etiqueta:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
-git merge --ff-only v0.6.5-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.6-beta
+git merge --ff-only v0.6.6-beta
 ./scripts/termia-setup.sh install
 ```
 
@@ -328,7 +328,7 @@ sudo apt build-dep .
 dpkg-buildpackage -us -uc -b
 ```
 
-El paquet es crea al directori pare com a `termia_0.6.5~beta-1_all.deb`.
+El paquet es crea al directori pare com a `termia_0.6.6~beta-1_all.deb`.
 Una compilació local és independent del fitxer oficial de la release
 i no té necessàriament la mateixa suma de comprovació.
 

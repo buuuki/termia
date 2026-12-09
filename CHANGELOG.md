@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.6.6-beta - 2026-12-09
+
+Integrated beta since `0.6.5-beta`. This release adds the signed add-on catalog
+and the external Notes editor, and includes SSH, SCP, and profile storage fixes.
+Back up your profile before upgrading. Preparation, validation, and publication
+are tracked in [#613](https://github.com/buuuki/termia/issues/613).
+
 ### Fixed
 
 - Deliver delayed local profile startup commands only to the shell started for that attempt.
