@@ -164,7 +164,7 @@ class TerminalPaneStateTests(unittest.TestCase):
                     if server_id is None:
                         host.on_process_terminal_exited(terminal, 0, session)
                     else:
-                        host.on_terminal_exited(terminal, 0, Mock(), session)
+                        host.on_terminal_exited(terminal, 0, "Example", session)
                 expected = "connect" if server_id else "open_local_terminal"
                 self.assertEqual(pane.disconnect_button.tooltip, expected)
                 self.assertEqual(pane.disconnect_button.icon, "view-refresh-symbolic")
@@ -403,7 +403,10 @@ class TerminalPaneStateTests(unittest.TestCase):
                 if attempt:
                     callback, args = ticks[-2]
                     self.assertFalse(callback(*args))
-                host.on_terminal_exited(terminal, 255 << 8, server, session)
+                terminal.connect.assert_called_with(
+                    "child-exited", host.on_terminal_exited, server.name, session,
+                )
+                host.on_terminal_exited(terminal, 255 << 8, server.name, session)
                 self.assertIsNone(root.ssh_endpoint)
                 self.assertTrue(root.pending_reconnect)
                 self.assertNotIn(id(terminal), session.active_terminal_ids)
@@ -1124,12 +1127,7 @@ class TerminalPaneStateTests(unittest.TestCase):
                     host.on_terminal_exited(
                         root_terminal,
                         65280,
-                        Server(
-                            id="server-a",
-                            name="Server A",
-                            host="server-a.test",
-                            user="admin",
-                        ),
+                        "Server A",
                         session,
                     )
 

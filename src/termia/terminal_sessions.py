@@ -869,7 +869,7 @@ class TerminalSessionsMixin:
         self.start_terminal_timer(session, terminal)
         root_pane.release_exit_handler()
         root_pane.exit_handler_id = terminal.connect(
-            "child-exited", self.on_terminal_exited, replace(server, password=""), session,
+            "child-exited", self.on_terminal_exited, server.name, session,
         )
         self.session_observer.connection_started(server.id)
         self.update_pane_status(root_pane, f"PID {child_process.pid}")
@@ -2969,7 +2969,7 @@ class TerminalSessionsMixin:
         self,
         terminal: Vte.Terminal,
         _status: int,
-        server: Server,
+        server_name: str,
         session: TerminalSession,
     ) -> None:
         self.mark_terminal_inactive(terminal, session)
@@ -3007,11 +3007,11 @@ class TerminalSessionsMixin:
         if clean_exit:
             if self.should_close_tab_after_terminal_exit(session):
                 self.close_tab(session.id, session.page, disconnect=False)
-                self.toast_label.set_label(self.t("session_closed_toast").format(title=server.name))
+                self.toast_label.set_label(self.t("session_closed_toast").format(title=server_name))
                 return
             self.remove_terminal_pane_if_split(terminal, session)
             self.update_pane_status(pane, self.t("session_closed_status").format(title=session.title))
             self.update_session_tab_title(session, self.t("tab_closed_title").format(title=session.title))
-            self.toast_label.set_label(self.t("session_closed_toast").format(title=server.name))
+            self.toast_label.set_label(self.t("session_closed_toast").format(title=server_name))
             return
-        self.mark_session_for_reconnect(session, self.t("connection_failed_toast").format(title=server.name))
+        self.mark_session_for_reconnect(session, self.t("connection_failed_toast").format(title=server_name))

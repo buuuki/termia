@@ -5,6 +5,7 @@
 ### Fixed
 
 - Keep SSH session credentials bound to the connection attempt and destination.
+  Pass only the server name to the terminal exit callback.
 
 - Keep verified catalog results available when saving the local copy fails,
   and preserve keyboard focus when Add-ons refreshes its list (#585).
