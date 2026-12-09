@@ -782,6 +782,10 @@ msgstr ""
 msgid "Name, host, and SSH user are required."
 msgstr ""
 
+#: src/termia/i18n.py:ssh_invalid_endpoint
+msgid "Check the SSH host, user, and port in the connection settings."
+msgstr ""
+
 #: src/termia/i18n.py:required_field
 msgid "Fields marked with an asterisk (*) are required."
 msgstr ""

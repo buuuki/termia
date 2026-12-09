@@ -384,6 +384,7 @@ MESSAGES = {'servers': 'Show or hide server list',
                        'Configure storage in Security: plain text, obfuscation or encryption with a master password. '
                        'Obfuscation is not encryption.',
  'server_required_fields': 'Name, host, and SSH user are required.',
+ 'ssh_invalid_endpoint': 'Check the SSH host, user, and port in the connection settings.',
  'required_field': 'Fields marked with an asterisk (*) are required.',
  'reconnect_prompt': 'Press Enter to reconnect.',
  'close_tab_on_ssh_exit': 'Close the tab when leaving an SSH session with exit',

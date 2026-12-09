@@ -35,7 +35,7 @@ from .dialog_window import DialogWindow
 from .keybindings import is_unmodified_function_key, keybinding_matches
 from .known_hosts import inspect_known_host_async
 from .models import LocalTerminalProfile, Server, Workspace
-from .session_commands import build_ssh_command
+from .session_commands import InvalidSshEndpoint, build_ssh_command, validated_ssh_host
 from .split_connection_search import (
     SplitConnectionChoice,
     build_split_connection_choices,
@@ -779,6 +779,13 @@ class TerminalSessionsMixin:
         self.set_status_button_action(session.disconnect_button, self.t("disconnect"), visible=False)
         session.disconnect_button.set_sensitive(True)
         self.update_pane_status(root_pane, "")
+        try:
+            host = validated_ssh_host(server.host, server.user, server.port)
+        except InvalidSshEndpoint:
+            message = self.t("ssh_invalid_endpoint")
+            terminal.feed(f"{message}\r\n".encode())
+            self.mark_session_for_reconnect(session, message)
+            return
         self.store.record_history_start(session, "ssh", server)
 
         ssh_path = GLib.find_program_in_path("ssh")
@@ -792,7 +799,7 @@ class TerminalSessionsMixin:
         if server.password:
             generation = root_pane.timer_generation
             inspect_known_host_async(
-                server.host,
+                host,
                 server.port,
                 lambda known: self.finish_start_ssh_session(server, session, split_layout, ssh_path, known)
                 if root_pane.timer_generation == generation else None,
@@ -2200,6 +2207,14 @@ class TerminalSessionsMixin:
         pane.disconnect_button.set_sensitive(True)
         self.update_pane_status(pane, "")
         session.connected = True
+        try:
+            host = validated_ssh_host(server.host, server.user, server.port)
+        except InvalidSshEndpoint:
+            message = self.t("ssh_invalid_endpoint")
+            terminal.feed(f"{message}\r\n".encode())
+            self.mark_pane_for_reconnect(session, pane, message)
+            session.connected = bool(session.active_terminal_ids)
+            return
         self.store.record_history_start(pane, "ssh", server)
         ssh_path = GLib.find_program_in_path("ssh")
         if ssh_path is None:
@@ -2213,7 +2228,7 @@ class TerminalSessionsMixin:
         if server.password:
             generation = pane.timer_generation
             inspect_known_host_async(
-                server.host,
+                host,
                 server.port,
                 lambda known: self.finish_start_ssh_split_terminal(
                     session,

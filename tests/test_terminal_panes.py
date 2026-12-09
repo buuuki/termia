@@ -247,6 +247,31 @@ class TerminalPaneStateTests(unittest.TestCase):
                 self.assertFalse(session.active_terminal_ids)
                 host.close_tab.assert_not_called()
 
+    def test_invalid_ssh_endpoint_is_rejected_before_host_key_lookup(self):
+        for split in (False, True):
+            with self.subTest(split=split):
+                terminal = FakeTerminal()
+                pane = make_pane(terminal, "root", server_id="server-a")
+                session = make_session(terminal, pane)
+                host = TerminalSessionsMixin()
+                host.t = lambda key: key
+                host.store = SimpleNamespace(record_history_start=Mock())
+                host.toast_label = Mock()
+                host.update_session_tab_title = Mock()
+                server = Server("server-a", "Synthetic", "-alias", "test", password="synthetic")
+                with patch("termia.terminal_sessions.GLib.find_program_in_path") as find_program, \
+                     patch("termia.terminal_sessions.inspect_known_host_async") as lookup:
+                    if split:
+                        host.start_ssh_split_terminal(session, terminal, server, announce=False)
+                    else:
+                        host.start_ssh_session(server, session)
+                find_program.assert_not_called()
+                lookup.assert_not_called()
+                host.store.record_history_start.assert_not_called()
+                host.toast_label.set_error.assert_called_once_with("ssh_invalid_endpoint")
+                self.assertFalse(session.connected)
+                self.assertTrue(pane.pending_reconnect)
+
     def test_old_host_lookup_cannot_complete_a_reopened_attempt(self):
         for split in (False, True):
             with self.subTest(split=split):

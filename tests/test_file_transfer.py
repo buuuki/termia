@@ -76,13 +76,30 @@ class FileTransferTests(unittest.TestCase):
 
         self.assertEqual(ssh_command[:5], ["/usr/bin/ssh", "-p", "2200", "-i", str(Path("~/.ssh/id_ed25519").expanduser())])
         self.assertEqual(
-            ssh_command[-2:],
-            ["admin@example.test", f"test -d {DESTINATION}"],
+            ssh_command[-3:],
+            ["--", "admin@example.test", f"test -d {DESTINATION}"],
         )
         self.assertNotIn("mkdir", ssh_command[-1])
         self.assertIn("-r", scp_command)
         self.assertEqual(scp_command[-1], f"admin@example.test:{DESTINATION}/")
         self.assertIn(str(file_path), scp_command)
+
+    def test_scp_separates_ipv6_destination_from_local_operands(self) -> None:
+        server = Server("server-1", "Fixture", "2001:db8::1", "admin")
+        path = Path("report:old.txt")
+        ssh_command, scp_command = build_scp_commands(
+            server, [path], "/usr/bin/ssh", "/usr/bin/scp",
+        )
+        self.assertEqual(ssh_command[-3:-1], ["--", "admin@2001:db8::1"])
+        self.assertEqual(scp_command[-3:], ["--", str(path.absolute()), f"admin@[2001:db8::1]:{DESTINATION}/"])
+
+    def test_invalid_scp_endpoint_aborts_before_host_key_lookup(self) -> None:
+        controller, _, toast = self.build_controller()
+        server = Server("server-1", "Fixture", "-alias", "admin")
+        controller.start_upload(server, [Path("report.txt")])
+        controller.inspect_known_host.assert_not_called()
+        toast.set_error.assert_called_once_with("ssh_invalid_endpoint")
+        self.assertTrue(controller.inactive_notified)
 
     def test_normalizes_absolute_remote_destinations(self) -> None:
         self.assertEqual(normalize_remote_destination(" /srv/uploads/ "), "/srv/uploads")
@@ -128,7 +145,7 @@ class FileTransferTests(unittest.TestCase):
 
         self.assertEqual(ssh_command[:2], ["/usr/bin/sshpass", "-e"])
         self.assertEqual(scp_command[:2], ["/usr/bin/sshpass", "-e"])
-        self.assertIn("file;touch compromised", scp_command)
+        self.assertIn(str(Path("file;touch compromised").absolute()), scp_command)
 
     def test_defers_upload_until_known_host_check_finishes(self) -> None:
         inspect_known_host = Mock()

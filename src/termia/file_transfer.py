@@ -7,6 +7,7 @@ import os
 import shlex
 import signal
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -20,6 +21,7 @@ from .debug import log_event
 from .dialog_window import DialogWindow
 from .known_hosts import ScannedHostKey, append_scanned_host_keys, scan_host_key_async
 from .models import Server
+from .session_commands import InvalidSshEndpoint, validated_ssh_host
 from .terminal_processes import (
     TerminalProcess,
     capture_terminal_process,
@@ -58,7 +60,9 @@ def build_scp_commands(
     destination: str = DESTINATION,
 ) -> tuple[list[str], list[str]]:
     destination = normalize_remote_destination(destination)
-    ssh_target = f"{server.user}@{server.host}"
+    host = validated_ssh_host(server.host, server.user, server.port)
+    ssh_target = f"{server.user}@{host}"
+    scp_host = f"[{host}]" if ":" in host else host
     ssh_command = [ssh_path, "-p", str(server.port)]
     scp_command = [scp_path, "-P", str(server.port)]
     if server.public_key:
@@ -67,12 +71,13 @@ def build_scp_commands(
         scp_command.extend(["-i", identity_file])
     if any(path.is_dir() for path in local_paths):
         scp_command.append("-r")
-    ssh_command.extend([ssh_target, f"test -d {shlex.quote(destination)}"])
-    scp_command.extend(str(path) for path in local_paths)
+    ssh_command.extend(["--", ssh_target, f"test -d {shlex.quote(destination)}"])
+    scp_command.append("--")
+    scp_command.extend(str(path.absolute()) for path in local_paths)
     # Gio launches SCP directly without a local shell. Keep its remote path in
     # one argv element, but do not add shell quotes that SFTP-mode SCP can treat
     # as literal filename characters.
-    scp_command.append(f"{ssh_target}:{format_scp_remote_path(destination)}")
+    scp_command.append(f"{server.user}@{scp_host}:{format_scp_remote_path(destination)}")
     if sshpass_path is not None:
         ssh_command = [sshpass_path, "-e", *ssh_command]
         scp_command = [sshpass_path, "-e", *scp_command]
@@ -216,6 +221,13 @@ class FileTransferController:
     ) -> None:
         if self.cancelled:
             return
+        server = replace(server)
+        try:
+            host = validated_ssh_host(server.host, server.user, server.port)
+        except InvalidSshEndpoint:
+            self.toast_label.set_error(self.t("ssh_invalid_endpoint"))
+            self.mark_inactive()
+            return
         destination = normalize_remote_destination(destination)
         ssh_path = GLib.find_program_in_path("ssh")
         scp_path = GLib.find_program_in_path("scp")
@@ -224,7 +236,7 @@ class FileTransferController:
             self.mark_inactive()
             return
         self.inspect_known_host(
-            server.host,
+            host,
             server.port,
             lambda known: self._start_upload_after_known_host_check(
                 server,
@@ -250,7 +262,7 @@ class FileTransferController:
             return
         if not known_host:
             self.fetch_host_key(
-                server.host,
+                validated_ssh_host(server.host, server.user, server.port),
                 server.port,
                 lambda scanned_keys: self.on_scanned_host_keys(
                     server,

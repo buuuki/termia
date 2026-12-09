@@ -89,10 +89,33 @@ class DialogWidgetTests(unittest.TestCase):
                 self.assertEqual(entry.get_text(), existing.public_key if existing else "")
                 field.get_last_child().emit("clicked")
                 host.select_private_ssh_key.assert_called_with(dialog, entry)
-                for row, text in ((0, "Example"), (1, "example.invalid"), (2, "tester")):
+                error = grid.get_last_child()
+                self.assertIsInstance(error, Gtk.Label)
+                self.assertTrue(error.has_css_class("termia-connection-error"))
+                self.assertFalse(error.get_visible())
+                host.store.reset_mock()
+                host.toast_label.reset_mock()
+                for row, text in ((0, ""), (1, "dos palabras"), (2, "tester")):
                     grid.get_child_at(1, row).set_text(text)
                 entry.set_text("/synthetic/manual-key")
+
                 dialog.response(Gtk.ResponseType.OK)
+                self.assertTrue(dialog.get_visible())
+                self.assertTrue(error.get_visible())
+                self.assertEqual(error.get_text(), "server_required_fields")
+                grid.get_child_at(1, 0).set_text("Example")
+
+                dialog.response(Gtk.ResponseType.OK)
+                self.assertTrue(dialog.get_visible())
+                self.assertEqual(error.get_text(), "ssh_invalid_endpoint")
+                host.store.add_server.assert_not_called()
+                host.store.update_server.assert_not_called()
+                host.toast_label.set_warning.assert_not_called()
+                self.assertEqual(entry.get_text(), "/synthetic/manual-key")
+                grid.get_child_at(1, 1).set_text("example.invalid")
+
+                dialog.response(Gtk.ResponseType.OK)
+                self.assertFalse(dialog.get_visible())
                 if existing:
                     self.assertEqual(host.store.update_server.call_args.args[8], "/synthetic/manual-key")
                 else:

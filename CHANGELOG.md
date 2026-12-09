@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Validate saved SSH endpoints before starting connections and SCP transfers.
+  Show validation errors in the connection editor with a theme-aware warning color.
+
 - Keep SSH session credentials bound to the connection attempt and destination.
   Pass only the server name to the terminal exit callback.
 
