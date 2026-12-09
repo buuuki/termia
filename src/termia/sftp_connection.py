@@ -18,7 +18,8 @@ class ExplorerConnection:
 
 
 class SFTPConnection:
-    def __init__(self, endpoint: Endpoint, backend_factory=None):
+    def __init__(self, endpoint: Endpoint, backend_factory=None, *, owner_id: str | None = None):
+        self._owner_id = owner_id
         self._endpoint = endpoint
         self.backend_factory = backend_factory
 
@@ -35,7 +36,7 @@ class SFTPConnection:
         from .sftp_backend import ParamikoBackend
 
         factory = self.backend_factory or ParamikoBackend
-        return SFTPService(factory(self._endpoint), dispatch)
+        return SFTPService(factory(self._endpoint), dispatch, owner_id=self._owner_id)
 
     def explorer(self) -> ExplorerConnection:
         return ExplorerConnection(

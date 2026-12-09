@@ -61,7 +61,7 @@ class SFTPTool:
                 return GLib.SOURCE_REMOVE
             window = create_view(
                 parent,
-                SFTPConnection(endpoint).explorer(),
+                SFTPConnection(endpoint, owner_id=owner_id).explorer(),
                 title,
                 self.translate,
                 self.forget,

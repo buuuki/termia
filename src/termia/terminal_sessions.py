@@ -1322,7 +1322,9 @@ class TerminalSessionsMixin:
                 return self.move_split_pane_focus(session, terminal, direction)
             if keybinding_matches(keybindings.get(f"swap_split_{direction}", ""), keyval, state):
                 target = self.split_pane_neighbor(session, terminal, direction)
-                return bool(target is not None and self.swap_split_panes(session, terminal, target))
+                return target is not None and self.swap_split_panes(
+                    session, terminal, target, method="keyboard",
+                )
         if keybinding_matches(keybindings.get("font_increase", ""), keyval, state):
             self.change_terminal_font_size(1)
             return True
@@ -1375,14 +1377,21 @@ class TerminalSessionsMixin:
             if not isinstance(parent, Gtk.Paned) or not child.is_ancestor(session.page):
                 return None
             setter = parent.set_start_child if parent.get_start_child() is child else parent.set_end_child
-            slots.append((parent, setter, child))
+            slots.append((parent, setter, child, pane.id))
         return slots
 
-    def swap_split_panes(self, session, source, target) -> bool:
+    def swap_split_panes(self, session, source, target, *, method: str) -> bool:
         slots = self.pane_swap_slots(session, source, target)
         if slots is None:
             return False
-        (parent_a, set_a, child_a), (parent_b, set_b, child_b) = slots
+        (parent_a, set_a, child_a, source_id), (parent_b, set_b, child_b, target_id) = slots
+        fields = {
+            "session_id": session.id,
+            "source_pane_id": source_id,
+            "target_pane_id": target_id,
+            "method": method,
+        }
+        log_event("split.swap_started", **fields)
         positions = {parent: parent.get_position() for parent in (parent_a, parent_b)}
         self.clear_split_focus_before_replacement(parent_a)
         set_a(None)
@@ -1392,6 +1401,7 @@ class TerminalSessionsMixin:
         for parent, position in positions.items():
             parent.set_position(position)
         source.grab_focus()
+        log_event("split.swap_finished", **fields)
         return True
 
     def configure_pane_reorder(self, session, pane):
@@ -1450,7 +1460,7 @@ class TerminalSessionsMixin:
                 return False
 
             def exchange():
-                self.swap_split_panes(session, candidate, terminal)
+                self.swap_split_panes(session, candidate, terminal, method="drag")
                 return GLib.SOURCE_REMOVE
 
             GLib.idle_add(exchange)
@@ -2891,6 +2901,7 @@ class TerminalSessionsMixin:
         log_event("split.disconnect_requested", session_id=session.id, pane_id=pane.id)
         process = pane.child_process
         if process is not None and not self.terminate_terminal_process(process):
+            log_event("split.disconnect_failed", session_id=session.id, pane_id=pane.id)
             message = self.t("sigterm_failed")
             terminal.feed(f"{message}\r\n".encode())
             self.toast_label.set_error(message)
@@ -2906,6 +2917,7 @@ class TerminalSessionsMixin:
             if terminal is session.terminal:
                 session.connected = bool(session.active_terminal_ids)
             self.store.record_history_end(pane, "disconnected")
+            log_event("split.disconnect_finished", session_id=session.id, pane_id=pane.id)
             self.remove_terminal_pane_if_split(terminal, session)
             if not self.store.data.app.close_tab_on_disconnect:
                 self.show_terminal_reopen_action(session, terminal)
@@ -2926,6 +2938,7 @@ class TerminalSessionsMixin:
         for pane in session.panes.values():
             pane.disconnect_requested = True
         if session.child_process is not None and not self.terminate_terminal_process(session.child_process):
+            log_event("session.disconnect_failed", session_id=session.id)
             message = self.t("sigterm_failed")
             session.terminal.feed(f"{message}\r\n".encode())
             self.toast_label.set_error(message)
