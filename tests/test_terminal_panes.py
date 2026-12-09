@@ -275,6 +275,37 @@ class TerminalPaneStateTests(unittest.TestCase):
                     finish = host.finish_start_ssh_split_terminal if split else host.finish_start_ssh_session
                     finish.assert_called_once()
 
+    def test_pending_host_lookup_keeps_the_original_ssh_attempt_after_profile_edit(self):
+        for split in (False, True):
+            with self.subTest(split=split):
+                terminal = FakeTerminal()
+                pane = make_pane(terminal, "root", server_id="server-a")
+                session = make_session(terminal, pane)
+                host = TerminalSessionsMixin()
+                host.t = lambda key: key
+                host.store = SimpleNamespace(record_history_start=Mock())
+                host.finish_start_ssh_session = Mock()
+                host.finish_start_ssh_split_terminal = Mock()
+                server = Server("server-a", "Synthetic", "before.example.test", "first", password="old-fixture")
+                with patch("termia.terminal_sessions.GLib.find_program_in_path", return_value="ssh"), \
+                     patch("termia.terminal_sessions.inspect_known_host_async") as lookup:
+                    if split:
+                        host.start_ssh_split_terminal(session, terminal, server, announce=False)
+                    else:
+                        host.start_ssh_session(server, session)
+                    checked_host, checked_port, callback = lookup.call_args.args
+                    server.host = "after.example.test"
+                    server.port = 2222
+                    server.user = "second"
+                    server.password = "new-fixture"
+                    callback(True)
+                if split:
+                    launched_server = host.finish_start_ssh_split_terminal.call_args.args[2]
+                else:
+                    launched_server = host.finish_start_ssh_session.call_args.args[0]
+                self.assertEqual((checked_host, checked_port), (launched_server.host, launched_server.port))
+                self.assertEqual((launched_server.user, launched_server.password), ("first", "old-fixture"))
+
     def test_split_focus_key_is_consumed_only_when_focus_moves(self):
         terminal = FakeTerminal()
         session = make_session(terminal, make_pane(terminal, "root"))
@@ -366,12 +397,14 @@ class TerminalPaneStateTests(unittest.TestCase):
                 self.assertFalse(session.history_start_recorded)
                 self.assertFalse(session.history_end_recorded)
                 self.assertIs(root.child_process, session.child_process)
+                self.assertEqual(root.ssh_endpoint, (server.host, server.user, server.port))
                 self.assertIn(id(terminal), session.active_terminal_ids)
                 self.assertEqual(terminal.connect.call_count, attempt + 1)
                 if attempt:
                     callback, args = ticks[-2]
                     self.assertFalse(callback(*args))
                 host.on_terminal_exited(terminal, 255 << 8, server, session)
+                self.assertIsNone(root.ssh_endpoint)
                 self.assertTrue(root.pending_reconnect)
                 self.assertNotIn(id(terminal), session.active_terminal_ids)
                 self.assertIs(session.split_processes[id(sibling_terminal)], sibling_process)
@@ -676,8 +709,10 @@ class TerminalPaneStateTests(unittest.TestCase):
                             host.start_local_split_terminal(session, terminal, root_terminal)
                         else:
                             host.start_ssh_split_terminal(session, terminal, server, announce=False)
+                            self.assertEqual(pane.ssh_endpoint, (server.host, server.user, server.port))
                         handler_ids.append(pane.exit_handler_id)
                         terminal.emit("child-exited", 255 << 8)
+                        self.assertIsNone(pane.ssh_endpoint)
                         self.assertEqual(host.store.record_history_end.call_count, attempt + 1)
                         self.assertEqual(host.session_observer.pane_finished.call_count, attempt + 1)
                         self.assertEqual(host.mark_pane_for_reconnect.call_count, attempt + 1)
@@ -1317,6 +1352,8 @@ class TerminalPaneStateTests(unittest.TestCase):
         session.panes[id(split_terminal)] = split
         server_a = Server("server-a", "A", "a.example", "user", password="first")
         server_b = Server("server-b", "B", "b.example", "user", password="second")
+        root.ssh_endpoint = (server_a.host, server_a.user, server_a.port)
+        split.ssh_endpoint = (server_b.host, server_b.user, server_b.port)
 
         class Host(TerminalSessionsMixin):
             def __init__(self) -> None:
@@ -1335,6 +1372,32 @@ class TerminalPaneStateTests(unittest.TestCase):
 
         self.assertEqual(split_terminal.output, b"second")
         self.assertEqual(root_terminal.output, b"")
+
+    def test_saved_ssh_password_requires_the_spawned_endpoint_to_match_the_saved_profile(self):
+        terminal = FakeTerminal()
+        pane = make_pane(terminal, "root", server_id="server-a")
+        session = make_session(terminal, pane)
+        server = Server("server-a", "A", "example.test", "fixture", password="synthetic")
+        host = TerminalSessionsMixin()
+        host.store = SimpleNamespace(data=SimpleNamespace(
+            servers=[server], app=SimpleNamespace(send_password_enter=False),
+        ))
+        host.toast_label = Mock()
+        host.t = lambda key: key
+
+        for endpoint in (None, ("previous.example.test", "fixture", 22),
+                         ("example.test", "previous-user", 22), ("example.test", "fixture", 2222)):
+            with self.subTest(endpoint=endpoint):
+                pane.ssh_endpoint = endpoint
+                host.toast_label.reset_mock()
+                host.send_saved_password(session, terminal)
+                self.assertEqual(terminal.output, b"")
+                host.toast_label.set_warning.assert_called_once_with("send_credential_unavailable")
+
+        pane.ssh_endpoint = (server.host, server.user, server.port)
+        server.password = "updated-fixture"
+        host.send_saved_password(session, terminal)
+        self.assertEqual(terminal.output, b"updated-fixture")
 
     def test_split_limit_is_enforced_before_creating_a_widget(self) -> None:
         toast = SimpleNamespace(

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Keep SSH session credentials bound to the connection attempt and destination.
+
 - Keep verified catalog results available when saving the local copy fails,
   and preserve keyboard focus when Add-ons refreshes its list (#585).
 
