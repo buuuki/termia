@@ -7,30 +7,27 @@ issues even when they were not listed here in advance. For example, the native
 SFTP explorer was defined in [issue #269](https://github.com/buuuki/termia/issues/269)
 and delivered in `0.6.0-beta.2`; its release details are in `CHANGELOG.md`.
 
-## Published baseline for 0.6.5-beta
+## Published beta
 
-`0.6.4-beta` is the upgrade baseline. It collects theme, sidebar, terminal
-status-bar/split, Notes, paste-preview, snippet and launcher corrections.
-The annotated tag and public package were verified during publication.
-See the [release](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta)
-and [validation record](https://github.com/buuuki/termia/issues/532).
-The GTK/Wayland crash (#499) remains under observation.
+`0.6.5-beta` was published on 2026-12-03. It includes local SSH tunnels,
+live tab merging, split-pane swapping by keyboard or drag-and-drop (#316),
+checkout details in About, and separately distributed Diagnostics, Statistics,
+SCP and SFTP add-ons. Installation and upgrade from `0.6.4-beta` were validated
+on Ubuntu 24.04 and 26.04, and the public package checksum was verified.
+See the [release](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta),
+[CHANGELOG.md](CHANGELOG.md) and [validation record](https://github.com/buuuki/termia/issues/582).
 
-## 0.6.5-beta delivery
+## Active development
 
-`0.6.5-dev` includes local SSH tunnels, live split-pane controls, About
-improvements and external distribution of Diagnostics, Statistics, SCP and
-SFTP. See [CHANGELOG.md](CHANGELOG.md) for all changes. The integrated
-`0.6.5-beta` delivery is tracked in [#582](https://github.com/buuuki/termia/issues/582).
-Complete source validation before packaging. The delivery retains beta maturity.
-
-After `v0.6.5-beta` is published, create `0.6.6-dev` from the updated `main`.
-Future feature scope and stable promotion require separate approval.
+`0.6.6-dev` is the active development branch. It was created from `main`
+after publishing `v0.6.5-beta`. [#613](https://github.com/buuuki/termia/issues/613)
+tracks preparation of `0.6.6-beta`, including the signed add-on catalog,
+external Notes, and audit fixes. The GTK/Wayland crash (#499) remains under
+observation. Future feature scope and stable promotion require separate approval.
 
 Retain previous development branches as historical branches unless
 cleanup is approved. Creating a development branch does not change versions.
-`main` contains the promoted release preparation; promotion alone does not
-publish a tag or downloadable package.
+Complete source validation before building the Debian package.
 
 The `0.6.1-beta` updater supports cross-PATCH beta maintenance and dependency
 review/installation. Beta.3 and beta.4 require a manual first upgrade, documented
@@ -60,8 +57,3 @@ Publish isolated corrections as PATCH maintenance and reserve MINOR changes
 for new feature deliveries. Preserve the beta suffix when readiness has not
 been established. Packaging-only rebuilds increment only the Debian revision,
 as defined in `docs/VERSIONING.md`.
-
-## Future features (unscheduled)
-
-- Rearrange split panes using keyboard or drag-and-drop (#316). This is outside
-  the 0.6.3-beta release scope.

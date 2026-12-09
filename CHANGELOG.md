@@ -59,6 +59,9 @@
 
 ### Changed
 
+- Update the release documentation for the signed add-on catalog, the external
+  Notes editor, and profile compatibility when upgrading or rolling back (#613).
+
 - Move the Notes editor to an external add-on while retaining profile storage,
   encryption and backups in Termia (#594).
 

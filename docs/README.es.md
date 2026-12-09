@@ -4,10 +4,9 @@ Termia es un gestor de conexiones SSH y espacios de trabajo de terminal para Lin
 Reúne sesiones locales y remotas, espacios de trabajo guardados y transferencias
 de archivos en terminales VTE integrados con GTK 4.
 
-**Este README describe `0.6.5-beta`.**
-Incluye túneles SSH locales, controles de paneles divididos con sesiones activas
-y complementos separados de Diagnósticos, Estadísticas, SCP y SFTP. Sigue
-la validación y la publicación en [#582](https://github.com/buuuki/termia/issues/582).
+La última versión publicada es [`0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+Esta rama de desarrollo documenta los cambios que se preparan para `0.6.6-beta`.
+Sigue la preparación en [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia con varias sesiones SSH integradas](../img/termia-screenshot.png)
 
@@ -126,20 +125,22 @@ compartidos de Notas, snippets, SFTP, preferencias y registros del actualizador.
 colores del editor de Notas son independientes; los diálogos del portal del escritorio
 pueden conservar el tema del sistema.
 
-Diagnósticos, Estadísticas, SCP y SFTP se
-distribuyen por separado. Abre **Complementos** y pulsa **Descargar e instalar**
-para el complemento oficial que quieras. Termia verifica su suma y lo registra
-en la sesión. Actívalo y pulsa **Guardar** para usarlo sin reiniciar. La
-reinstalación de un complemento existente se aplica al reiniciar y conserva
-su preferencia de activación.
+Diagnósticos, Estadísticas, SCP, SFTP, Consulta DNS y Notes se distribuyen por
+separado. En `0.6.6-dev`, abre **Complementos** y pulsa **Descargar e instalar**.
+Termia verifica la firma del catálogo y comprueba la suma del paquete con la
+del catálogo firmado. Activa el complemento y pulsa **Guardar** para usarlo de
+inmediato. Al reinstalar un complemento, el reemplazo se aplica al reiniciar y
+conserva su estado de activación.
 
-La rama `0.6.6-dev` utiliza un catálogo firmado que también ofrece **Notes**
-y **Consulta DNS**. Instala Notes desde **Complementos**, actívalo y pulsa
-**Guardar**. Consulta DNS utiliza los comandos locales `dig` y `whois`.
+La versión publicada `0.6.5-beta` ofrece Diagnósticos, Estadísticas, SCP y SFTP
+desde una lista integrada y trae su propio editor de Notas. Para usar el editor
+externo en la rama de desarrollo, instala y activa **Notes** desde
+**Complementos**. Consulta DNS necesita el comando local `dig` para DNS y
+`whois` para WHOIS.
 
 La ventana puede redimensionarse y permanece disponible mientras usas los
 terminales. Los plugins se ejecutan con los permisos de Termia. Instala solo
-plugins de confianza. Termia verifica los paquetes mediante las sumas del catálogo firmado.
+plugins de confianza.
 
 Con el plugin instalado y activado, **Herramientas** abre
 **Diagnóstico de Termia**, una ventana independiente
@@ -184,22 +185,17 @@ al salir.
 
 ## Estado de la versión
 
-El paquete y las órdenes del tag de abajo se podrán usar una vez publicada
-`0.6.5-beta`. Consulta en [CHANGELOG.md](../CHANGELOG.md) los cambios desde
-[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
-El cierre inesperado de GTK/Wayland (#499) sigue en observación.
+El paquete y las órdenes de la etiqueta que figuran abajo instalan la versión
+publicada `0.6.5-beta`. Consulta [Unreleased en el registro de cambios](../CHANGELOG.md#unreleased)
+para ver los cambios en desarrollo desde esa versión. El
+[cierre inesperado de GTK/Wayland #499](https://github.com/buuuki/termia/issues/499) sigue en observación.
 
-Antes de actualizar, cierra Termia y copia tu perfil como respaldo.
-Instala por separado los complementos que necesites y comprueba su activación
-antes de reanudar el trabajo. Conserva la copia por si vuelves a la beta anterior.
-Antes de volver de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
-previo: la versión anterior rechaza la nueva preferencia del botón para revelar
-la barra de estado y puede restablecer las preferencias del terminal a sus
-valores predeterminados. Las versiones anteriores ignoran las anchuras de paneles.
-Las versiones anteriores a 0.6.2-beta no pueden leer el esquema 4 de conexiones.
-Para volver atrás, restaura la copia previa y conserva aparte
-los datos más recientes. Consulta la
-[compatibilidad del almacenamiento](STORAGE_MIGRATIONS.md#schema-inventory).
+Antes de actualizar, cierra Termia y haz una copia de seguridad del perfil.
+Tras actualizar, comprueba la activación de los complementos que utilizas.
+Si necesitas volver a la versión anterior, guarda por separado tus datos más
+recientes y restaura la copia previa a la actualización. Consulta la
+[compatibilidad del almacenamiento](STORAGE_MIGRATIONS.md#schema-inventory)
+para versiones anteriores y limitaciones de cada formato.
 
 ## Instalar en Ubuntu 24.04 o posterior
 
