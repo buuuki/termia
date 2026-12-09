@@ -192,6 +192,7 @@ def build_application_css(
         "border-color: @theme_selected_bg_color; color: @theme_fg_color; } "
         ".termia-required-marker { font-size: 1.2em; font-weight: 700; } "
         ".termia-required-hint { color: alpha(@theme_fg_color, 0.8); } "
+        ".termia-connection-error { color: mix(currentColor, #e01b24, 0.30); font-weight: 600; } "
         f"{standard_chrome}"
         f"{standard_header_spacing}"
     ).encode() + (build_dark_glow_css(dark_glow_border_color).encode() if include_retron and theme == DARK_GLOW_THEME else b"") + (build_interaction_css(theme, terminal_background, terminal_foreground, dark_glow_border_color).encode() if include_retron else b"")

@@ -786,6 +786,10 @@ msgstr "Si introduces una contraseña, se guardará con la conexión en connecti
 msgid "Name, host, and SSH user are required."
 msgstr "Nombre, host y usuario SSH son obligatorios."
 
+#: src/termia/i18n.py:ssh_invalid_endpoint
+msgid "Check the SSH host, user, and port in the connection settings."
+msgstr "Revisa el host, el usuario y el puerto SSH en la configuración de la conexión."
+
 #: src/termia/i18n.py:required_field
 msgid "Fields marked with an asterisk (*) are required."
 msgstr "Los campos marcados con un asterisco (*) son obligatorios."
