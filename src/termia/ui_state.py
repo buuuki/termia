@@ -10,7 +10,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Vte", "3.91")
-from gi.repository import GObject, Gtk, Vte
+from gi.repository import GLib, GObject, Gtk, Vte
 
 from .command_completion import CommandCompletionChannel
 from .sidebar_projection import SidebarRow as RowObject
@@ -71,6 +71,7 @@ class TerminalPane:
     ui_signals: SignalConnections = field(default_factory=SignalConnections, repr=False)
     retired: bool = False
     timer_generation: int = 0
+    initial_local_command_source_id: int | None = None
     status_detail: str = ""
     command_completion_channel: CommandCompletionChannel | None = field(default=None, repr=False, compare=False)
     command_completion: tuple[int, int] | None = None
@@ -86,11 +87,18 @@ class TerminalPane:
 
     def retire(self) -> None:
         self.retired = True
+        self.cancel_initial_local_command()
         self.ui_signals.disconnect()
         self.close_command_completion_channel()
         # A live child still needs its final accounting callback.
         if self.child_process is None:
             self.release_exit_handler()
+
+    def cancel_initial_local_command(self) -> None:
+        source_id = self.initial_local_command_source_id
+        self.initial_local_command_source_id = None
+        if source_id is not None:
+            GLib.source_remove(source_id)
 
     def close_command_completion_channel(self) -> None:
         if self.command_completion_channel is not None:

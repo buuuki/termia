@@ -108,6 +108,34 @@ not undo saved names or deletions. Restore defaults changes the draft to the
 immutable original Retron preset, without resetting Terminal/Notes settings or other themes.
 An explicit Retron content background overrides those settings only while active.
 
+### Master password change recovery
+
+Before replacing encrypted profile files, Termia saves their previous bytes in
+a private recovery file. The next writable startup restores an interrupted
+change before loading connections or notes. Unlock the restored profile with
+the previous password. A read-only instance leaves a pending change untouched.
+If recovery fails, the profile stays read-only for that instance. Close Termia,
+resolve the I/O error, and reopen the same profile to retry.
+
+### Configuration replacement recovery
+
+JSON connection imports and clearing the configuration use a private recovery
+file for the profile files they update. The new data becomes active after all
+writes succeed. If the operation is interrupted, the next writable startup
+restores the previous files. The recovery file inherits the protection of each
+saved file. Keep the profile directory private.
+
+### Invalid connection records and session snapshots
+
+If a connections file contains invalid group, server or local-terminal records,
+Termia shows the valid records in read-only mode and keeps the original files
+and note associations. Imports with invalid connection records are refused.
+
+If some tabs in a saved session are invalid, Termia can offer the remaining
+valid tabs for restoration. It preserves the original snapshot instead of
+overwriting it when closing or clearing that session. Back up or move the
+invalid files before restarting with a corrected profile or session snapshot.
+
 ### Resource limits and recovery
 
 Connection imports from the menu request the imported file's password when

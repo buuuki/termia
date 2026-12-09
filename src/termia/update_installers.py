@@ -158,6 +158,11 @@ class GitInstaller:
             check_cancel(cancel)
             return "update_checkout_blocked"
 
+    def _release_commit(self, release: Release, cancel: Event | None = None) -> str:
+        return self.git(
+            "rev-parse", "--verify", "--end-of-options", f"refs/tags/{release.tag}^{{commit}}", cancel=cancel,
+        )
+
     def recovery_available(self, release: Release, cancel: Event) -> bool:
         """Recognize the selected release already present in a clean checkout."""
         if self.current.endswith("-dev"):
@@ -169,8 +174,7 @@ class GitInstaller:
             if self.git("status", "--porcelain", "--untracked-files=all", cancel=cancel):
                 return False
             head = self.git("rev-parse", "HEAD", cancel=cancel)
-            target = self.git("rev-parse", f"refs/tags/{release.tag}^{{commit}}", cancel=cancel)
-            return head == target
+            return head == self._release_commit(release, cancel)
         except UpdateError:
             check_cancel(cancel)
             return False
@@ -189,9 +193,10 @@ class GitInstaller:
             raise UpdateError("update_checkout_blocked")
         self.original_head = self.git("rev-parse", "HEAD", cancel=cancel)
         # Fetch the chosen release from the fixed official URL, never configured remotes.
-        self.git("fetch", "--no-tags", "--no-recurse-submodules", REPOSITORY + ".git",
-                 f"refs/tags/{release.tag}:refs/tags/{release.tag}", cancel=cancel)
-        target = self.git("rev-parse", "FETCH_HEAD^{commit}", cancel=cancel)
+        tag_ref = f"refs/tags/{release.tag}"
+        self.git("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
+                 REPOSITORY + ".git", f"{tag_ref}:{tag_ref}", cancel=cancel)
+        target = self._release_commit(release, cancel)
         self.git("merge-base", "--is-ancestor", self.original_head, target, cancel=cancel)
         return target
 
@@ -216,7 +221,10 @@ class GitInstaller:
         if (self.availability(self.current, Event())
                 or self.git("rev-parse", "HEAD") != self.original_head):
             raise UpdateError("update_checkout_blocked")
-        self.git("merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", str(prepared), applying=True)
+        target = str(prepared)
+        if self._release_commit(release) != target:
+            raise UpdateError("update_checkout_blocked")
+        self.git("merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", target, applying=True)
 
 
 class DebianInstaller:

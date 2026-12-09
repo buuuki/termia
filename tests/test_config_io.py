@@ -94,6 +94,73 @@ class ConfigIOTests(unittest.TestCase):
                     self.assertNotEqual(path.read_bytes(), original)
                     self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
+    def test_invalid_connection_records_keep_valid_entries_and_original_profile(self) -> None:
+        from termia.notes_io import write_notes_file
+        from termia.stores import ConnectionStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "connections.json"
+            notes_path = root / "notes.json"
+            notes = [Note("attached", "Synthetic", "Body", server_id="broken")]
+            write_notes_file(notes_path, notes, [], "plain")
+            original_notes = notes_path.read_bytes()
+            payload = {
+                "groups": [{"id": "g1", "name": "Valid"}, {"id": "bad", "name": []}],
+                "servers": [
+                    {"id": "valid", "name": "Saved", "host": "example.test", "user": "fixture"},
+                    {"id": "broken", "name": "Missing login", "host": "example.test"},
+                    {"id": "bad-port", "name": "Wrong type", "host": "example.test",
+                     "user": "fixture", "port": False},
+                ],
+                "local_terminals": [{"id": "shell", "name": "Valid shell"}, 2],
+            }
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            original = path.read_bytes()
+            store = ConnectionStore(path, root / "settings.json", root / "statistics.json",
+                                    root / "instance.lock", root / "history.jsonl", notes_path)
+            try:
+                self.assertTrue(store.invalid_connection_records)
+                self.assertTrue(store.read_only)
+                self.assertEqual([server.id for server in store.data.servers], ["valid"])
+                self.assertEqual([group.id for group in store.data.groups], ["g1"])
+                self.assertEqual([profile.id for profile in store.data.local_terminals], ["shell"])
+                self.assertEqual(store.data.notes[0].server_id, "broken")
+                store.save()
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(notes_path.read_bytes(), original_notes)
+                self.assertFalse((root / "settings.json").exists())
+                with self.assertRaisesRegex(ValueError, "invalid connection records"):
+                    load_store_data_from_json(path, StoreData())
+            finally:
+                store.close()
+
+    def test_unlocking_encrypted_profile_with_invalid_records_keeps_it_read_only(self) -> None:
+        from termia.stores import ConnectionStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "connections.json"
+            servers = [
+                Server("valid", "Example", "example.test", "fixture"),
+                Server("invalid", "Wrong host type", [], "fixture"),
+            ]
+            write_connections_file(path, [], servers, [], "encrypted", "synthetic-password")
+            original = path.read_bytes()
+            store = ConnectionStore(path, root / "settings.json", root / "statistics.json",
+                                    root / "instance.lock", root / "history.jsonl")
+            try:
+                self.assertTrue(store.encryption_locked)
+                self.assertFalse(store.unlock_connections("wrong synthetic password"))
+                self.assertTrue(store.unlock_connections("synthetic-password"))
+                self.assertTrue(store.invalid_connection_records)
+                self.assertTrue(store.read_only)
+                self.assertEqual(store.data.servers, servers[:1])
+                store.save()
+                self.assertEqual(path.read_bytes(), original)
+            finally:
+                store.close()
+
     def test_file_budget_preserves_existing_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "connections.json"

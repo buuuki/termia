@@ -309,6 +309,7 @@ class TermiaWindow(
         self.file_transfer_controllers: set[ManagedTransfer] = set()
         self.shutdown_transfers: tuple[ManagedTransfer, ...] = ()
         self.orphaned_terminal_processes: set[TerminalProcess] = set()
+        self.orphaned_cleanup_source: int | None = None
         self.shutdown_terminal_processes: tuple[TerminalProcess, ...] = ()
         self.shutdown_deadline = 0.0
         self.shutdown_force_sent = False
@@ -319,6 +320,7 @@ class TermiaWindow(
         )
         self.connect("close-request", self.on_main_window_close_request)
         self.connect("destroy", lambda *_args: self.ssh_tunnels.shutdown())
+        self.connect("destroy", self.stop_orphaned_terminal_cleanup)
         self.connect("destroy", app.plugins.close)
         self.connect("destroy", lambda *_args: self.store.close())
         if hasattr(GLib, "unix_signal_add"):
@@ -327,10 +329,14 @@ class TermiaWindow(
         self._build_ui()
         if self.store.resource_limit_error:
             self.toast_label.set_error(self.t("storage_limit_rejected"))
+        elif getattr(self.store, "invalid_connection_records", False):
+            self.toast_label.set_error(self.t("connection_records_invalid"))
         elif self.store.recovery_messages:
             self.toast_label.set_label(
                 self.t("config_file_recovered").format(path=self.store.recovery_messages[0])
             )
+        elif self.session_snapshot_store.invalid_snapshot:
+            self.toast_label.set_warning(self.t("session_snapshot_invalid"))
         elif self.store.read_only:
             self.toast_label.set_label(self.t("read_only_mode_enabled"))
         self.set_sidebar_visible(False)
@@ -503,7 +509,10 @@ class TermiaWindow(
             self.apply_app_theme()
             self.refresh_translated_chrome()
             self.refresh_list()
-            self.toast_label.set_label(self.t("connections_unlocked"))
+            if getattr(self.store, "invalid_connection_records", False):
+                self.toast_label.set_error(self.t("connection_records_invalid"))
+            else:
+                self.toast_label.set_label(self.t("connections_unlocked"))
             snapshot_store = getattr(self, "session_snapshot_store", None)
             if snapshot_store is None:
                 self.schedule_startup_local_terminal()
@@ -513,6 +522,9 @@ class TermiaWindow(
                 if self.store.data.app.restore_sessions_on_startup
                 else []
             )
+            if (getattr(snapshot_store, "invalid_snapshot", False)
+                    and not getattr(self.store, "invalid_connection_records", False)):
+                self.toast_label.set_warning(self.t("session_snapshot_invalid"))
             self.schedule_startup_restore_or_local()
             return
         if getattr(self.store, "resource_limit_error", False):
@@ -570,7 +582,6 @@ class TermiaWindow(
                 self.t("addon_external_failed").format(name=blocker.name(language))
             )
             return
-        self.save_sidebar_width()
         self.shutdown_in_progress = True
         self.stop_tab_drag_scroll()
         self.shutdown_deadline = monotonic() + SHUTDOWN_CLEANUP_DEADLINE_SECONDS
@@ -580,8 +591,19 @@ class TermiaWindow(
         self.snippet_dialogs.shutdown()
         self.ssh_tunnels.shutdown()
         self.cancel_file_transfers(close_dialog=True)
-        self.save_session_snapshot_before_close()
-        self.save_history_before_close()
+        failed_save = False
+        for operation, save in (
+            ("sidebar_width", self.save_sidebar_width),
+            ("session_snapshot", self.save_session_snapshot_before_close),
+            ("connection_history", self.save_history_before_close),
+        ):
+            try:
+                save()
+            except (OSError, TypeError, ValueError):
+                logger.warning("event=application.shutdown_save_failed operation=%s", operation)
+                failed_save = True
+        if failed_save:
+            self.toast_label.set_error(self.t("shutdown_save_failed"))
         self.session_observer.shutdown(self.session_registry.sessions())
         self.prepare_terminal_sessions_for_shutdown()
         self.terminate_open_terminal_processes()
@@ -690,11 +712,11 @@ class TermiaWindow(
             return
         from .workspace_layout import capture_workspace_tabs
 
+        visible = self.visible_sessions_in_tab_order()
+        visible_ids = {session.id for session in visible}
+        remaining = [session for session in self.session_registry.sessions() if session.id not in visible_ids]
         self.session_snapshot_store.save(
-            capture_workspace_tabs(
-                self.session_registry.sessions(),
-                include_local_context=False,
-            )
+            capture_workspace_tabs((*visible, *remaining), include_local_context=False)
         )
 
     def finish_main_window_shutdown(self) -> bool:

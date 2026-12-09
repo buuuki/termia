@@ -1,12 +1,15 @@
 import json
+import os
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 
 from termia.models import ConnectionHistoryEvent
 from termia.stores import ConnectionHistoryStore, ConnectionStore
+from termia.terminal_sessions import TerminalSessionsMixin
 
 
 class HistoryPersistenceTests(unittest.TestCase):
@@ -38,9 +41,77 @@ class HistoryPersistenceTests(unittest.TestCase):
             store.record_end(first, "closed")
             store.record_end(first, "closed")
             store.record_end(second, "disconnected")
+            events = [json.loads(line) for line in store.path.read_text(encoding="utf-8").splitlines()]
 
         self.assertEqual({entry.session_id for entry in store.entries}, {"pane-1", "pane-2"})
-        self.assertEqual(len([event for event in store.events if event.event == "ended"]), 2)
+        self.assertEqual(len([event for event in events if event["event"] == "ended"]), 2)
+
+    def test_incremental_history_preserves_field_merging_and_order(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "history.jsonl"
+            history = ConnectionHistoryStore(path)
+            initial = [
+                ConnectionHistoryEvent(session_id="a", event="started", timestamp="2026-07-22T09:00:00",
+                                       title="First", server_id="a"),
+                ConnectionHistoryEvent(session_id="b", event="started", timestamp="2026-07-22T09:00:00",
+                                       title="Second", server_id="b"),
+            ]
+            self.assertTrue(history.append_events(initial))
+            self.assertEqual([entry.session_id for entry in history.entries], ["b", "a"])
+
+            ending = ConnectionHistoryEvent(session_id="a", event="ended", timestamp="2026-07-22T09:02:00",
+                                            result="closed", duration_seconds=120)
+            with patch.object(history, "_merge_event", wraps=history._merge_event) as merge:
+                self.assertTrue(history.append_event(ending))
+                merge.assert_called_once()
+
+            self.assertEqual([entry.session_id for entry in history.entries], ["a", "b"])
+            self.assertEqual(history.entries[0].title, "First")
+            self.assertEqual(history.entries[0].duration_seconds, 120)
+            self.assertEqual(history.recent_server_ids(), ["a", "b"])
+            self.assertEqual(history.entries, ConnectionHistoryStore(path).entries)
+
+    def test_short_history_write_preserves_previous_file_and_index(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "history.jsonl"
+            history = ConnectionHistoryStore(path)
+            event = ConnectionHistoryEvent(session_id="old", title="Original")
+            self.assertTrue(history.append_event(event))
+            before = path.read_bytes()
+            real_fdopen = os.fdopen
+
+            def short_writer(*args, **kwargs):
+                handle = real_fdopen(*args, **kwargs)
+                wrapped = MagicMock(wraps=handle)
+                wrapped.__enter__.return_value = wrapped
+                wrapped.__exit__.side_effect = handle.__exit__
+                wrapped.write.side_effect = lambda payload: handle.write(payload[:6])
+                return wrapped
+
+            with patch("termia.stores.os.fdopen", side_effect=short_writer):
+                self.assertFalse(history.append_events([
+                    ConnectionHistoryEvent(session_id="new-a"),
+                    ConnectionHistoryEvent(session_id="new-b"),
+                ]))
+
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual([entry.session_id for entry in history.entries], ["old"])
+
+    def test_shutdown_passes_root_and_split_endings_as_one_batch(self) -> None:
+        root_terminal, split_terminal = object(), object()
+        root_pane = SimpleNamespace(terminal=root_terminal, disconnect_requested=False)
+        split_pane = SimpleNamespace(terminal=split_terminal, disconnect_requested=True)
+        session = SimpleNamespace(
+            terminal=root_terminal, disconnect_requested=False, panes={"root": root_pane, "split": split_pane},
+        )
+        host = SimpleNamespace(
+            session_registry=SimpleNamespace(sessions=lambda: [session]),
+            store=SimpleNamespace(record_history_ends=Mock()),
+        )
+
+        TerminalSessionsMixin.save_history_before_close(host)
+
+        host.store.record_history_ends.assert_called_once_with([(session, "closed"), (split_pane, "disconnected")])
 
     def test_missing_and_empty_history_are_valid_empty_states(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -51,7 +122,6 @@ class HistoryPersistenceTests(unittest.TestCase):
             empty = ConnectionHistoryStore(empty_path)
 
         for store in (missing, empty):
-            self.assertEqual(store.events, [])
             self.assertEqual(store.entries, [])
             self.assertEqual(store.recovery_messages, [])
 
@@ -62,7 +132,7 @@ class HistoryPersistenceTests(unittest.TestCase):
 
             store = ConnectionHistoryStore(path)
 
-        self.assertEqual(store.events, [])
+        self.assertEqual(store.entries, [])
         self.assertEqual(store.recovery_messages, [str(path)])
 
     def test_malformed_lines_are_ignored(self) -> None:
@@ -72,7 +142,7 @@ class HistoryPersistenceTests(unittest.TestCase):
 
             store = ConnectionHistoryStore(path)
 
-        self.assertEqual([event.session_id for event in store.events], ["valid"])
+        self.assertEqual([entry.session_id for entry in store.entries], ["valid"])
         self.assertEqual(store.recovery_messages, [])
 
     def test_partially_valid_history_rebuilds_entries(self) -> None:
@@ -105,7 +175,6 @@ class HistoryPersistenceTests(unittest.TestCase):
 
             store = ConnectionHistoryStore(path)
 
-        self.assertEqual(len(store.events), 2)
         self.assertEqual(len(store.entries), 1)
         self.assertEqual(store.entries[0].result, "success")
         self.assertEqual(store.entries[0].duration_seconds, 3.5)

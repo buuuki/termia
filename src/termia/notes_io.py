@@ -278,8 +278,16 @@ def write_notes_file(
     storage_mode: str,
     password: str | None = None,
 ) -> None:
-    encoded = encode_notes_payload(notes_payload(notes, categories), storage_mode, password)
-    atomic_write(path, storage_json_bytes(encoded))
+    atomic_write(path, stored_notes_bytes(notes, categories, storage_mode, password))
+
+
+def stored_notes_bytes(
+    notes: list[Note],
+    categories: list[NoteCategory],
+    storage_mode: str,
+    password: str | None,
+) -> bytes:
+    return storage_json_bytes(encode_notes_payload(notes_payload(notes, categories), storage_mode, password))
 
 
 def export_notes_file(

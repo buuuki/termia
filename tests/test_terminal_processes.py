@@ -15,10 +15,23 @@ from termia.terminal_processes import (
 from termia.terminal_sessions import TerminalSessionsMixin
 
 
-class FakeTerminal:
-    def spawn_sync(self, *args: object) -> tuple[bool, int]:
+class FakePty:
+    def spawn_async(self, *args) -> None:
         self.args = args
+        args[-2](self, "spawn result", None)
+
+    def spawn_finish(self, result) -> tuple[bool, int]:
+        self.result = result
         return True, 4242
+
+
+class FakeTerminal:
+    def pty_new_sync(self, flags):
+        self.pty_flags = flags
+        return FakePty()
+
+    def set_pty(self, pty):
+        self.pty = pty
 
 
 class TerminalProcessTests(unittest.TestCase):
@@ -62,11 +75,15 @@ class TerminalProcessTests(unittest.TestCase):
         terminal = FakeTerminal()
         environment = ["TERM=xterm-256color"]
 
-        process = spawn_terminal_process(terminal, "/tmp", ["/bin/bash", "-l"], environment)
+        with patch("termia.terminal_processes._observe_terminal_exit") as observe:
+            process = spawn_terminal_process(terminal, "/tmp", ["/bin/bash", "-l"], environment)
 
         self.assertEqual(process.pid, 4242)
-        self.assertEqual(terminal.args[1:5], ("/tmp", ["/bin/bash", "-l"], environment, 0))
-        self.assertEqual(terminal.args[5:], (None, None, None))
+        self.assertEqual(terminal.pty_flags, 0)
+        self.assertEqual(terminal.pty.result, "spawn result")
+        self.assertEqual(terminal.pty.args[:4], ("/tmp", ["/bin/bash", "-l"], environment, 0))
+        self.assertEqual(terminal.pty.args[4:8], (None, None, -1, None))
+        observe.assert_called_once_with(terminal, terminal.pty, process, process.exit_observation)
 
     @patch("termia.terminal_processes.process_start_time", return_value="42")
     @patch("termia.terminal_processes.os.killpg")
@@ -238,7 +255,10 @@ class TerminalProcessTests(unittest.TestCase):
         host.orphaned_terminal_processes = {snapshot}
         host.terminate_terminal_process = Mock()
 
-        with patch("termia.terminal_sessions.terminal_process_is_active", return_value=True):
+        with (
+            patch("termia.terminal_sessions.terminal_process_is_active", return_value=True),
+            patch("termia.terminal_sessions.GLib.timeout_add_seconds"),
+        ):
             host.clear_terminal_process_state(session, terminal, pane)
 
         host.terminate_terminal_process.assert_not_called()
@@ -371,12 +391,47 @@ class TerminalProcessTests(unittest.TestCase):
             patch("termia.terminal_sessions.snapshot_terminal_process", return_value=snapshot),
             patch("termia.terminal_sessions.signal_terminal_process", return_value=True) as signal_process,
             patch("termia.terminal_sessions.GLib.timeout_add") as timeout_add,
+            patch("termia.terminal_sessions.GLib.timeout_add_seconds") as periodic_check,
         ):
             self.assertTrue(host.terminate_terminal_process(process))
 
         signal_process.assert_called_once_with(snapshot, signal.SIGTERM)
         timeout_add.assert_called_once_with(500, host.force_terminate_terminal_process, snapshot)
         self.assertEqual(host.orphaned_terminal_processes, {snapshot})
+        periodic_check.assert_called_once_with(1, host.prune_orphaned_terminal_processes)
+
+    def test_repeated_cleanup_releases_finished_processes_during_normal_use(self):
+        host = TerminalSessionsMixin()
+        processes = [TerminalProcess(pid, pid, pid, str(pid)) for pid in range(1000, 1025)]
+        with (
+            patch("termia.terminal_sessions.GLib.timeout_add_seconds", return_value=123) as schedule,
+            patch("termia.terminal_sessions.terminal_process_is_active", return_value=False),
+        ):
+            for process in processes:
+                host.retain_orphaned_terminal_process(process)
+                host.force_terminate_terminal_process(process)
+            self.assertFalse(host.orphaned_terminal_processes)
+            self.assertFalse(host.prune_orphaned_terminal_processes())
+
+        schedule.assert_called_once_with(1, host.prune_orphaned_terminal_processes)
+        self.assertIsNone(host.orphaned_cleanup_source)
+
+    def test_orphan_pruning_keeps_live_children_and_does_not_signal(self):
+        alive = TerminalProcess(42, 42, 42, "original")
+        finished = TerminalProcess(42, 42, 42, "previous")
+        host = TerminalSessionsMixin()
+        host.orphaned_terminal_processes = {finished, alive}
+        host.orphaned_cleanup_source = 123
+
+        with (
+            patch("termia.terminal_sessions.terminal_process_is_active", side_effect=lambda process: process == alive),
+            patch("termia.terminal_sessions.signal_terminal_process") as signal_process,
+        ):
+            self.assertTrue(host.prune_orphaned_terminal_processes())
+
+        self.assertEqual(host.orphaned_terminal_processes, {alive})
+        self.assertEqual(host.orphaned_cleanup_source, 123)
+        signal_process.assert_not_called()
 
     def test_forced_cleanup_does_not_signal_a_reused_snapshot_child_pid(self) -> None:
         process = TerminalProcess(

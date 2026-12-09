@@ -7,11 +7,15 @@ from unittest.mock import Mock, patch
 
 from termia import config_io
 from termia.config_actions import ConfigActionsMixin, Gio, GLib, Gtk
-from termia.config_io import read_connections_payload, write_connections_file
+from termia.config_io import (
+    atomic_write,
+    read_connections_payload,
+    write_connections_file,
+)
 from termia.dialog_actions import add_dialog_action_button
 from termia.dialog_window import DialogWindow
 from termia.i18n import translate_key
-from termia.models import Server
+from termia.models import NoteCategory, Server
 from termia.stores import ConnectionStore
 
 
@@ -197,6 +201,51 @@ class ConnectionImportTests(unittest.TestCase):
             dialog.response(Gtk.ResponseType.OK)
         self.host.toast_label.set_error.assert_called_once()
         self.assertEqual(self.store.path.read_bytes(), self.original)
+
+    def test_profile_replacement_restores_notes_links_and_shortcuts_on_failure(self):
+        server_id = self.store.data.servers[0].id
+        self.store.add_note_category("Attached", server_id)
+        self.store.add_note("Attached note", "Synthetic", "Attached", server_id=server_id)
+        self.store.data.app.keybindings["snippet:previous"] = "Ctrl+Alt+F"
+        self.store.save_settings()
+        paths = tuple(self.root / name for name in ("connections.json", "notes.json", "settings.json"))
+        previous = self.store.data
+        file_contents = [path.read_bytes() for path in paths]
+        write_connections_file(self.incoming, [], [], [], "plain")
+
+        for mode, replace_configuration in (
+            ("import", lambda: self.host.import_connection_file(self.incoming)),
+            ("clear", self.store.clear_configuration),
+        ):
+            for failed_path in paths:
+                with self.subTest(mode=mode, path=failed_path.name):
+                    failures = []
+
+                    def save(path, *contents, failure=failed_path, original=previous, seen=failures):
+                        self.assertIs(self.store.data, original)
+                        if path == failure and not seen:
+                            seen.append(path)
+                            raise OSError("synthetic write failure")
+                        return atomic_write(path, *contents)
+
+                    with (
+                        patch("termia.profile_transaction.atomic_write", side_effect=save),
+                        self.assertRaisesRegex(OSError, "synthetic write failure"),
+                    ):
+                        replace_configuration()
+
+                    self.assertIs(self.store.data, previous)
+                    self.assertEqual(self.store.data.notes[-1].server_id, server_id)
+                    self.assertIn(NoteCategory("Attached", server_id), self.store.data.note_categories)
+                    self.assertIn("snippet:previous", self.store.data.app.keybindings)
+                    self.assertEqual([path.read_bytes() for path in paths], file_contents)
+                    self.assertFalse(self.store.configuration_change.path.exists())
+
+        self.assertTrue(self.host.import_connection_file(self.incoming))
+        self.assertEqual(self.store.data.servers, [])
+        self.assertIsNone(self.store.data.notes[-1].server_id)
+        self.assertIn(NoteCategory("Attached"), self.store.data.note_categories)
+        self.assertNotIn("snippet:previous", self.store.data.app.keybindings)
 
     def test_plain_import_does_not_prompt(self):
         write_connections_file(self.incoming, [], [], [], "plain")
