@@ -202,6 +202,31 @@ class SFTPServiceTests(unittest.TestCase):
             callback, *args = self.queue.get_nowait()
             callback(*args)
 
+    def test_download_logs_result_without_paths_or_error_text(self):
+        for error, outcome in ((None, "completed"), (OSError("/private/file"), "failed")):
+            with self.subTest(outcome=outcome):
+                self.backend.download.side_effect = error
+                service = SFTPService(self.backend, lambda *args: self.queue.put(args), owner_id="fixture")
+                done, failed = Mock(), Mock()
+                with patch("termia.sftp_service.log_event") as log:
+                    service.download("/remote/private-file", Path("/local/private-file"), done, failed, None)
+                    service.worker.join(2)
+                self.assertFalse(service.worker.is_alive())
+                done.assert_not_called()
+                failed.assert_not_called()
+                started, finished = log.call_args_list
+                service_id = started.kwargs["sftp_id"]
+                self.assertEqual(started.args, ("sftp.operation_started",))
+                self.assertEqual(started.kwargs, {
+                    "sftp_id": service_id,
+                    "session_id": "fixture",
+                    "operation": "download",
+                })
+                self.assertEqual(finished.args, ("sftp.operation_finished",))
+                self.assertEqual(finished.kwargs, dict(started.kwargs, outcome=outcome))
+                callback, *args = self.queue.get_nowait()
+                callback(*args)
+
     def test_serializes_until_completion_delivered(self):
         done = Mock()
         self.service.submit(lambda *_: 42, done, Mock())

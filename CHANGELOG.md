@@ -21,6 +21,8 @@
 
 ### Added
 
+- Trace SFTP operations, disconnect failures, and split swaps in debug logs (#606).
+
 - Add signature verification and offline storage for the official Add-ons
   catalog (#585).
 - Discover and install compatible add-ons, including Notes, from the official
