@@ -4,10 +4,9 @@ Termia és un gestor de connexions SSH i espais de treball de terminal per a Lin
 Reuneix sessions locals i remotes, espais de treball desats i transferències de
 fitxers en terminals VTE integrats amb GTK 4.
 
-**Aquest README descriu `0.6.5-beta`.**
-Inclou túnels SSH locals, controls de panells dividits amb sessions actives
-i complements separats de Diagnòstics, Estadístiques, SCP i SFTP. Segueix-ne
-la validació i la publicació a [#582](https://github.com/buuuki/termia/issues/582).
+La darrera versió publicada és [`0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+Aquesta branca de desenvolupament documenta els canvis que es preparen per a `0.6.6-beta`.
+Segueix-ne la preparació a [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia amb diverses sessions SSH integrades](../img/termia-screenshot.png)
 
@@ -125,20 +124,22 @@ compartits de Notes, snippets, SFTP, preferències i registres de l’actualitza
 colors de l’editor de Notes són independents; els diàlegs del portal de l’escriptori
 poden conservar el tema del sistema.
 
-Diagnòstics, Estadístiques, SCP i SFTP
-es distribueixen per separat. Obre **Complements** i prem **Descarrega i
-instal·la** per al complement oficial que vulguis. Termia verifica la suma i el
-registra a la sessió. Activa'l i prem **Desa** per utilitzar-lo sense reiniciar.
-La reinstal·lació d'un complement existent s'aplica en reiniciar i en
-conserva la preferència d’activació.
+Diagnòstics, Estadístiques, SCP, SFTP, Consulta DNS i Notes es distribueixen
+per separat. A `0.6.6-dev`, obre **Complements** i prem **Descarrega i
+instal·la**. Termia verifica la signatura del catàleg i comprova la suma del
+paquet amb la del catàleg signat. Activa el complement i prem **Desa** per
+utilitzar-lo de seguida. Quan reinstal·les un complement, el reemplaçament
+s'aplica en reiniciar i en conserva l'estat d'activació.
 
-La branca `0.6.6-dev` utilitza un catàleg signat que també ofereix **Notes**
-i **Consulta DNS**. Instal·la Notes des de **Complements**, activa'l i prem
-**Desa**. Consulta DNS fa servir les ordres locals `dig` i `whois`.
+La versió publicada `0.6.5-beta` ofereix Diagnòstics, Estadístiques, SCP i SFTP
+des d'una llista integrada i inclou el seu propi editor de Notes. Per utilitzar
+l'editor extern a la branca de desenvolupament, instal·la i activa **Notes** des
+de **Complements**. Consulta DNS necessita l'ordre local `dig` per al DNS i
+`whois` per al WHOIS.
 
 La finestra es pot redimensionar i es manté disponible mentre fas servir els
 terminals. Els plugins s'executen amb els permisos de Termia. Instal·la només
-plugins de confiança. Termia verifica els paquets amb les sumes del catàleg signat.
+plugins de confiança.
 
 Amb el plugin instal·lat i activat, **Eines** obre
 **Diagnòstic de Termia**, una finestra independent compartida
@@ -184,22 +185,17 @@ en sortir.
 
 ## Estat de la versió
 
-El paquet i les ordres de l'etiqueta de més avall es podran fer servir un cop
-publicada `0.6.5-beta`. Consulta a [CHANGELOG.md](../CHANGELOG.md) els canvis
-des de [0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
-El tancament inesperat de GTK/Wayland (#499) segueix en observació.
+El paquet i les ordres de l'etiqueta de més avall instal·len la versió publicada
+`0.6.5-beta`. Consulta [Unreleased al registre de canvis](../CHANGELOG.md#unreleased)
+per veure els canvis en desenvolupament des d'aquella versió. El
+[tancament inesperat de GTK/Wayland #499](https://github.com/buuuki/termia/issues/499) segueix en observació.
 
-Abans d’actualitzar, tanca Termia i fes una còpia de seguretat del perfil.
-Instal·la per separat els complements que necessitis i comprova'n l'activació
-abans de reprendre la feina. Conserva la còpia per si tornes a la beta anterior.
-Abans de tornar de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
-previ: la versió anterior rebutja la nova preferència del botó per mostrar
-la barra d'estat i pot restablir les preferències del terminal als valors
-predeterminats. Les versions anteriors ignoren les amplades de les barres laterals.
-Les versions anteriors a 0.6.2-beta no poden llegir l’esquema 4 de connexions.
-Per tornar enrere, restaura la còpia prèvia i conserva
-les dades més recents per separat. Consulta la
-[compatibilitat de l’emmagatzematge](STORAGE_MIGRATIONS.md#schema-inventory).
+Abans d'actualitzar, tanca Termia i fes una còpia de seguretat del perfil.
+Després d'actualitzar, comprova l'activació dels complements que utilitzes.
+Si has de tornar a la versió anterior, desa per separat les dades més recents
+i restaura la còpia prèvia a l'actualització. Consulta la
+[compatibilitat de l'emmagatzematge](STORAGE_MIGRATIONS.md#schema-inventory)
+per a versions anteriors i les limitacions de cada format.
 
 ## Instal·lar a Ubuntu 24.04 o posterior
 

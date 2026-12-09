@@ -4,10 +4,9 @@ Termia is a GTK 4 terminal workspace and SSH connection manager for Linux.
 It brings local and remote sessions, saved workspaces, and file transfers
 together in embedded VTE terminals.
 
-**This README describes `0.6.5-beta`.**
-It includes local SSH tunnels, live split-pane controls and separate
-Diagnostics, Statistics, SCP and SFTP add-ons. Follow its validation and
-publication in [#582](https://github.com/buuuki/termia/issues/582).
+The latest published release is [`0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+This development branch documents changes being prepared for `0.6.6-beta`.
+Follow release preparation in [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia showing multiple embedded SSH terminal sessions](img/termia-screenshot.png)
 
@@ -119,19 +118,20 @@ Retron also styles secondary window frames and shared Notes, snippets, SFTP, pre
 and update-log containers. Notes editor colors remain independent; native desktop portal
 dialogs may retain the system theme.
 
-Diagnostics, Statistics, SCP and SFTP are
-separately distributed add-ons. Open **Add-ons** and choose **Download and
-install** for an official package. Termia verifies its checksum and registers
-the add-on immediately. Enable it and click **Save** to use it without
-restarting. Reinstalling an existing add-on stages its replacement until restart
-and preserves its activation preference.
+Diagnostics, Statistics, SCP, SFTP, DNS Lookup, and Notes are distributed
+separately. In `0.6.6-dev`, open **Add-ons** and choose **Download and install**.
+Termia verifies the catalog signature and checks the package against the signed
+checksum. Enable the add-on and click **Save** to use it immediately. Reinstalling
+an existing add-on stages its replacement until restart and preserves its
+activation preference.
 
-The `0.6.6-dev` branch uses a signed catalog that also offers **Notes** and
-**DNS Lookup**. To use Notes, install it from **Add-ons**, enable it, and click
-**Save**. DNS Lookup uses the local `dig` and `whois` commands.
+The published `0.6.5-beta` offers Diagnostics, Statistics, SCP, and SFTP from a
+built-in list and includes its own Notes editor. To use the external Notes editor
+on the development branch, install and enable **Notes** from **Add-ons**.
+DNS Lookup needs the local `dig` command for DNS and `whois` for WHOIS.
 
 The window remains usable alongside terminals and can be resized. Plugins run
-with Termia's permissions. Only install trusted plugins. Termia verifies packages against the checksums in the signed catalog.
+with Termia's permissions. Only install trusted plugins.
 
 With the plugin installed and enabled, the titlebar **Tools** grid opens
 **Termia diagnostics**, an independent
@@ -174,21 +174,16 @@ Closing the tunnel window or a terminal tab leaves the tunnel running. Select
 
 ## Release status
 
-The package and tag commands below apply once `0.6.5-beta` is published.
-See [CHANGELOG.md](CHANGELOG.md) for changes since
-[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
-The GTK/Wayland crash (#499) remains under observation.
+The package and tag commands below install published `0.6.5-beta`.
+See [Unreleased in the changelog](CHANGELOG.md#unreleased) for the development
+changes since that release. The [GTK/Wayland crash #499](https://github.com/buuuki/termia/issues/499)
+remains under observation.
 
-Before upgrading, close Termia and back up your profile. Install the separate
-add-ons you need and verify their saved activation choices before resuming work.
-Keep the pre-upgrade backup available if you return to the previous beta.
-Before returning from `0.6.4-beta` to `0.6.3-beta`, restore the pre-upgrade
-`settings.json`: the older client rejects the new status-bar reveal-button
-preference and may reset terminal preferences to defaults. Sidebar width
-preferences are ignored by older clients.
-Versions before 0.6.2-beta cannot read connection schema 4. To downgrade,
-restore the pre-upgrade backup and retain a separate copy of newer data.
-See [storage compatibility](docs/STORAGE_MIGRATIONS.md#schema-inventory).
+Before upgrading, close Termia and make a backup of your profile. Verify the
+activation of the add-ons you use after upgrading. If you need to return to the
+previous release, keep a separate copy of newer data and restore the
+pre-upgrade backup. See [storage compatibility](docs/STORAGE_MIGRATIONS.md#schema-inventory)
+for older versions and format-specific limitations.
 
 ## Install on Ubuntu 24.04 or newer
 
