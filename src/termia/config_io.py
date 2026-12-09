@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import tempfile
 import zlib
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
 
@@ -253,6 +255,23 @@ def read_connections_payload(path: Path, master_password: str | None = None) -> 
     return decoded_connections_payload(read_raw_connections_payload(path), master_password)
 
 
+def atomic_write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        with suppress(OSError):
+            temporary.unlink()
+        raise
+
+
 def write_connections_file(
     path: Path,
     groups: list[Group],
@@ -265,14 +284,11 @@ def write_connections_file(
     snippet_categories: list[str] | None = None,
 ) -> None:
     mode = storage_mode if storage_mode in CONNECTION_STORAGE_MODES else CONNECTION_STORAGE_PLAIN
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = connections_payload(
         groups, servers, local_terminals, mode, master_password,
         workspaces, snippets, snippet_categories,
     )
-    data = storage_json_bytes(payload)
-    path.write_bytes(data)
-    path.chmod(0o600)
+    atomic_write(path.resolve(), storage_json_bytes(payload))
 
 
 def export_connections_file(source: Path, destination: Path) -> None:

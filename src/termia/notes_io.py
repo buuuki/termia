@@ -6,7 +6,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import tempfile
 import zlib
 from dataclasses import asdict
 from pathlib import Path
@@ -28,6 +27,7 @@ from .config_io import (
     InvalidMasterPasswordError,
     MissingMasterPasswordError,
     StorageLimitError,
+    atomic_write,
     bounded_decompress,
     check_size,
     decoded_json_bytes,
@@ -294,23 +294,3 @@ def import_notes_file(
     path: Path, password: str | None = None,
 ) -> tuple[list[Note], list[NoteCategory]]:
     return read_notes_file(path, password)
-
-
-def atomic_write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    temporary = Path(temporary_name)
-    try:
-        os.fchmod(descriptor, 0o600)
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        path.chmod(0o600)
-    except Exception:
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise

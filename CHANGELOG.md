@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Save connections and settings atomically using private temporary files.
+
 - Validate saved SSH endpoints before starting connections and SCP transfers.
   Show validation errors in the connection editor with a theme-aware warning color.
 

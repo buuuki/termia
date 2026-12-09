@@ -20,6 +20,7 @@ from .config_io import (
     InvalidMasterPasswordError,
     MissingMasterPasswordError,
     StorageLimitError,
+    atomic_write,
     connection_storage_mode_from_payload,
     connections_payload,
     decoded_connections_payload,
@@ -455,14 +456,12 @@ class SettingsStore:
         if self.read_only:
             return
         remember_terminal_theme_colors(self.app, self.terminal)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "schema_version": CURRENT_SCHEMA_VERSION,
             "app": asdict(self.app),
             "terminal": asdict(self.terminal),
         }
-        self.path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        self.path.chmod(0o600)
+        atomic_write(self.path.resolve(), json.dumps(payload, indent=2).encode("utf-8"))
 
 
 def backup_invalid_file(path: Path, read_only: bool = False) -> Path | None:

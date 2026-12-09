@@ -777,7 +777,7 @@ class NoteHierarchyTests(unittest.TestCase):
             path = Path(directory) / "notes.json"
             write_notes_file(path, [], self.categories, "plain")
             original = path.read_bytes()
-            with (patch("termia.notes_io.os.replace", side_effect=OSError("test interrupted write")),
+            with (patch("termia.config_io.os.replace", side_effect=OSError("test interrupted write")),
                   self.assertRaises(OSError)):
                 write_notes_file(path, [], [NoteCategory("Different")], "plain")
             self.assertEqual(path.read_bytes(), original)
