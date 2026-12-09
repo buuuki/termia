@@ -2,12 +2,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from termia.models import LocalTerminalProfile, Server, Workspace
 from termia.session_registry import SessionRegistry
 from termia.sidebar import SidebarMixin
-from termia.terminal_sessions import Gtk, TerminalSessionsMixin
+from termia.terminal_sessions import MAX_OPEN_TABS, Gtk, TerminalSessionsMixin
 from termia.workspace_layout import MAX_WORKSPACE_PANES
 
 
@@ -116,6 +116,35 @@ class WorkspaceOpeningTests(unittest.TestCase):
             [("server", "web"), ("layout", "web"), ("local", "shell"), ("layout", "shell")],
         )
         self.assertEqual(host.toast, "Workspace opened: Production (2 tabs; 1 skipped)")
+
+    def test_session_restore_uses_tab_capacity_and_reports_remaining_tabs(self) -> None:
+        first_pane = pane("local", "")
+        split = {"type": "split", "orientation": "vertical", "position": 0.3,
+                 "start": first_pane, "end": first_pane}
+        order = [f"Tab {index}" for index in reversed(range(MAX_OPEN_TABS + 2))]
+        tabs = [{"layout": split if index == 0 else first_pane, "title": title}
+                for index, title in enumerate(order)]
+        session = SimpleNamespace(terminal=object())
+        host = SimpleNamespace(
+            session_registry=SessionRegistry(),
+            workspace_layout_available=Mock(return_value=True),
+            open_workspace_root=Mock(return_value=session),
+            restore_workspace_node=Mock(),
+            restore_workspace_tab_title=Mock(),
+            toast_label=Mock(),
+            t={
+                "sessions_restored": "Restored {count}",
+                "session_restore_tab_limit": "Skipped {skipped}; limit {limit}",
+            }.__getitem__,
+        )
+
+        TerminalSessionsMixin.restore_session_snapshot(host, tabs)
+
+        self.assertEqual([item.args[1] for item in host.restore_workspace_tab_title.call_args_list],
+                         order[:MAX_OPEN_TABS])
+        self.assertEqual(host.restore_workspace_node.call_args_list[0].args[2], split)
+        host.toast_label.set_label.assert_called_once_with(f"Restored {MAX_OPEN_TABS}")
+        host.toast_label.set_warning.assert_called_once_with(f"Skipped 2; limit {MAX_OPEN_TABS}")
 
     def test_opening_thirty_two_panes_does_not_require_confirmation(self) -> None:
         workspace = Workspace(

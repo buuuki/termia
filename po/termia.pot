@@ -1701,6 +1701,10 @@ msgstr ""
 msgid "Do you want to close Termia?"
 msgstr ""
 
+#: src/termia/i18n.py:shutdown_save_failed
+msgid "Termia will close, but some session data or settings could not be saved."
+msgstr ""
+
 #: src/termia/i18n.py:font_size
 msgid "Font and size"
 msgstr ""
@@ -2110,6 +2114,10 @@ msgstr ""
 msgid "Previous session restored: {count} tab(s); {skipped} unavailable tab(s) skipped."
 msgstr ""
 
+#: src/termia/i18n.py:session_restore_tab_limit
+msgid "Skipped {skipped} tab(s) from the previous session because Termia allows at most {limit} open tabs."
+msgstr ""
+
 #: src/termia/i18n.py:global_tab_limit_exceeded
 msgid "Cannot open tabs: {open} already open, {requested} requested, global limit {limit}."
 msgstr ""
@@ -2284,6 +2292,14 @@ msgstr ""
 msgid "Global connections to this server"
 msgstr ""
 
+#: src/termia/i18n.py:connection_records_invalid
+msgid "Some connection records are invalid. Valid entries are available in read-only mode. The original file was kept."
+msgstr ""
+
+#: src/termia/i18n.py:session_snapshot_invalid
+msgid "The saved session contains invalid data. The original file was kept."
+msgstr ""
+
 #: src/termia/i18n.py:config_file_recovered
 msgid "Recovered corrupt configuration. Backup created: {path}"
 msgstr ""
@@ -2406,6 +2422,10 @@ msgstr ""
 
 #: src/termia/i18n.py:import_asbru_success
 msgid "Ásbrú: imported {groups} groups and {servers} servers"
+msgstr ""
+
+#: src/termia/i18n.py:clear_config_failed
+msgid "Could not delete the configuration."
 msgstr ""
 
 #: src/termia/i18n.py:clear_confirm

@@ -7,7 +7,7 @@ import os
 import shlex
 import signal
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -33,6 +33,26 @@ from .terminal_processes import (
 logger = logging.getLogger(__name__)
 
 DESTINATION = "/tmp/.termia"
+SCP_OUTPUT_CHUNK_BYTES = 8192
+SCP_STDERR_TAIL_BYTES = 8192
+_SCP_AUTH_FAILURE_MARKERS = (
+    b"permission denied (",
+    b"authentication that can continue",
+    b"no supported authentication methods available",
+)
+
+
+@dataclass
+class ScpDiagnostics:
+    tail: bytes = b""
+    authentication_failed: bool = False
+
+    def append(self, chunk: bytes) -> None:
+        output = self.tail + chunk
+        if not self.authentication_failed:
+            lowered = output.lower()
+            self.authentication_failed = any(marker in lowered for marker in _SCP_AUTH_FAILURE_MARKERS)
+        self.tail = output[-SCP_STDERR_TAIL_BYTES:]
 
 
 def normalize_remote_destination(value: str) -> str:
@@ -325,36 +345,24 @@ class FileTransferController:
                 "",
                 dialog_state,
                 lambda: self._start_copy_step(server, scp_command, dialog_state, False),
-                on_failure=lambda stderr: self.on_initial_prepare_failure(
+                on_failure=lambda authentication_failed: self.on_initial_prepare_failure(
                     server,
                     scp_command,
                     dialog_state,
-                    stderr,
+                    authentication_failed,
                 ),
                 disable_askpass=True,
             )
         self.toast_label.set_label(self.t("send_files_to_server_started").format(name=server.name))
-
-    @staticmethod
-    def is_authentication_failure(output: str) -> bool:
-        output = output.lower()
-        return any(
-            marker in output
-            for marker in (
-                "permission denied (",
-                "authentication that can continue",
-                "no supported authentication methods available",
-            )
-        )
 
     def on_initial_prepare_failure(
         self,
         server: Server,
         scp_command: list[str],
         state: dict[str, Any],
-        stderr: str,
+        authentication_failed: bool,
     ) -> None:
-        if self.is_authentication_failure(stderr):
+        if authentication_failed:
             self.show_password_dialog(server, scp_command, state)
             return
         self.finish_dialog(state, self.failure_message(state), outcome="failed")
@@ -449,11 +457,11 @@ class FileTransferController:
             secret,
             state,
             lambda: self._start_copy_step(server, scp_command, state, True),
-            on_failure=lambda stderr: self.on_password_prepare_failure(state, stderr),
+            on_failure=lambda authentication_failed: self.on_password_prepare_failure(state, authentication_failed),
         )
 
-    def on_password_prepare_failure(self, state: dict[str, Any], stderr: str) -> None:
-        message = self.t("send_files_to_server_auth_failed") if self.is_authentication_failure(stderr) else self.failure_message(state)
+    def on_password_prepare_failure(self, state: dict[str, Any], authentication_failed: bool) -> None:
+        message = self.t("send_files_to_server_auth_failed") if authentication_failed else self.failure_message(state)
         self.finish_dialog(state, message, outcome="failed")
 
     def on_scanned_host_keys(
@@ -697,7 +705,7 @@ class FileTransferController:
         password: str,
         state: dict[str, Any],
         on_success: Callable[[], None],
-        on_failure: Callable[[str], None] | None = None,
+        on_failure: Callable[[bool], None] | None = None,
         disable_askpass: bool = False,
     ) -> None:
         if state.get("completed"):
@@ -711,7 +719,7 @@ class FileTransferController:
             )
             return
         try:
-            flags = Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
+            flags = Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE
             launcher = Gio.SubprocessLauncher.new(flags)
             if password:
                 launcher.setenv("SSHPASS", password, True)
@@ -731,17 +739,41 @@ class FileTransferController:
         state["process"] = process
         state["process_identity"] = self.capture_subprocess_identity(process)
         log_event("scp.process_started", phase=state.get("phase"))
-        process.communicate_utf8_async(
-            None,
-            state["cancellable"],
-            lambda current_process, result: self.on_command_finished(
-                current_process,
-                result,
-                state,
-                on_success,
-                on_failure,
-            ),
-        )
+        self.drain_command_stderr(process, state, on_success, on_failure)
+
+    def drain_command_stderr(
+        self,
+        process: Gio.Subprocess,
+        state: dict[str, Any],
+        on_success: Callable[[], None],
+        on_failure: Callable[[bool], None] | None,
+    ) -> None:
+        stream = process.get_stderr_pipe()
+        diagnostics = ScpDiagnostics()
+        cancellable = state["cancellable"]
+
+        def read_ready(source: Gio.InputStream, result: Gio.AsyncResult) -> None:
+            try:
+                chunk = source.read_bytes_finish(result).get_data()
+            except GLib.Error:
+                if not state.get("completed") and not cancellable.is_cancelled():
+                    self.request_process_termination(state)
+                    self.finish_dialog(state, self.failure_message(state), outcome="failed")
+                self.clear_process_state(state, process)
+                return
+            if chunk:
+                diagnostics.append(chunk)
+                source.read_bytes_async(SCP_OUTPUT_CHUNK_BYTES, GLib.PRIORITY_DEFAULT, cancellable, read_ready)
+                return
+
+            process.wait_async(
+                cancellable,
+                lambda current, status: self.on_command_finished(
+                    current, status, state, on_success, on_failure, diagnostics.authentication_failed,
+                ),
+            )
+
+        stream.read_bytes_async(SCP_OUTPUT_CHUNK_BYTES, GLib.PRIORITY_DEFAULT, cancellable, read_ready)
 
     def on_command_finished(
         self,
@@ -749,26 +781,26 @@ class FileTransferController:
         result: Gio.AsyncResult,
         state: dict[str, Any],
         on_success: Callable[[], None],
-        on_failure: Callable[[str], None] | None = None,
+        on_failure: Callable[[bool], None] | None = None,
+        authentication_failed: bool = False,
     ) -> None:
+        self.clear_process_state(state, process)
         try:
-            _ok, stdout, stderr = process.communicate_utf8_finish(result)
+            process.wait_finish(result)
         except GLib.Error:
             if state.get("completed") or state["cancellable"].is_cancelled():
                 return
-            self.clear_process_state(state, process)
             self.finish_dialog(
                 state,
                 self.failure_message(state),
                 outcome="failed",
             )
             return
-        self.clear_process_state(state, process)
         if state.get("completed"):
             return
         if not process.get_successful():
             if on_failure is not None:
-                on_failure(stderr or "")
+                on_failure(authentication_failed)
                 return
             self.finish_dialog(
                 state,

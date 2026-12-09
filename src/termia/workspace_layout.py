@@ -127,24 +127,26 @@ def capture_workspace_node(
     )
 
 
-def workspace_layout_is_valid(node: object) -> bool:
-    if not isinstance(node, dict):
+def workspace_layout_is_valid(node: object, *, depth: int = 0) -> bool:
+    if depth >= MAX_WORKSPACE_PANES or not isinstance(node, dict):
         return False
     node_type = node.get("type")
     if node_type == "pane":
         connection_type = node.get("connection_type")
         connection_id = node.get("connection_id")
         return (
-            connection_type in {"server", "local"}
+            connection_type in ("server", "local")
             and isinstance(connection_id, str)
             and (connection_type == "local" or bool(connection_id))
         )
     if node_type == "split":
+        position = node.get("position", 0.5)
         return (
-            node.get("orientation") in {"horizontal", "vertical"}
-            and isinstance(node.get("position", 0.5), (int, float))
-            and workspace_layout_is_valid(node.get("start"))
-            and workspace_layout_is_valid(node.get("end"))
+            node.get("orientation") in ("horizontal", "vertical")
+            and type(position) in (int, float)
+            and -float("inf") < position < float("inf")
+            and workspace_layout_is_valid(node.get("start"), depth=depth + 1)
+            and workspace_layout_is_valid(node.get("end"), depth=depth + 1)
         )
     return False
 
@@ -173,7 +175,7 @@ def normalized_workspace_node(node: object) -> WorkspaceNode | None:
     return {
         "type": "split",
         "orientation": node["orientation"],
-        "position": max(0.1, min(float(node.get("position", 0.5)), 0.9)),
+        "position": max(0.1, min(node.get("position", 0.5), 0.9)),
         "start": start,
         "end": end,
     }

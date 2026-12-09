@@ -136,6 +136,29 @@ class TerminalPaneStateTests(unittest.TestCase):
         self.status_updates = renderer.start()
         self.addCleanup(renderer.stop)
 
+    def test_startup_command_checks_process_identity_and_is_cancelled_on_retirement(self):
+        terminal = FakeTerminal()
+        first = TerminalProcess(42, 42, 42, "synthetic")
+        pane = make_pane(terminal, "root", process=first)
+        host = TerminalSessionsMixin()
+        with (
+            patch("termia.terminal_sessions.GLib.timeout_add", side_effect=[91, 92]) as timeout_add,
+            patch("termia.ui_state.GLib.source_remove") as source_remove,
+        ):
+            host.schedule_initial_local_command(pane, "discarded")
+            pane.child_process = TerminalProcess(42, 42, 42, "synthetic")
+            timeout_add.call_args.args[1]()
+            self.assertEqual(terminal.output, b"")
+            self.assertIsNone(pane.initial_local_command_source_id)
+
+            host.schedule_initial_local_command(pane, "also discarded")
+            pending = timeout_add.call_args.args[1]
+            pane.retire()
+            source_remove.assert_called_once_with(92)
+            pending()
+            self.assertEqual(terminal.output, b"")
+            self.assertIsNone(pane.initial_local_command_source_id)
+
     def test_manual_disconnect_waits_for_exit_then_reopens_local_or_ssh(self):
         for server_id in (None, "server-a"):
             with self.subTest(server_id=server_id):

@@ -1232,6 +1232,10 @@ msgstr "Tancar Termia"
 msgid "Do you want to close Termia?"
 msgstr "Vols tancar Termia?"
 
+#: src/termia/i18n.py:shutdown_save_failed
+msgid "Termia will close, but some session data or settings could not be saved."
+msgstr "El Termia es tancarà, però no s’han pogut desar algunes dades de la sessió o alguns ajustos."
+
 #: src/termia/i18n.py:font_size
 msgid "Font and size"
 msgstr "Tipus de lletra i mida"
@@ -1655,6 +1659,14 @@ msgstr "Estadístiques de la sessió"
 msgid "Global connections to this server"
 msgstr "Connexions globals a aquest servidor"
 
+#: src/termia/i18n.py:connection_records_invalid
+msgid "Some connection records are invalid. Valid entries are available in read-only mode. The original file was kept."
+msgstr "Algunes connexions desades no són vàlides. Les entrades vàlides estan disponibles en mode de només lectura. S’ha conservat el fitxer original."
+
+#: src/termia/i18n.py:session_snapshot_invalid
+msgid "The saved session contains invalid data. The original file was kept."
+msgstr "La sessió desada conté dades no vàlides. S’ha conservat el fitxer original."
+
 #: src/termia/i18n.py:config_file_recovered
 msgid "Recovered corrupt configuration. Backup created: {path}"
 msgstr "Configuració corrupta recuperada. S'ha creat una còpia: {path}"
@@ -1782,6 +1794,10 @@ msgstr "El YAML d'Ásbrú no té un format compatible"
 #: src/termia/i18n.py:import_asbru_success
 msgid "Ásbrú: imported {groups} groups and {servers} servers"
 msgstr "Ásbrú: {groups} grups i {servers} servidors importats"
+
+#: src/termia/i18n.py:clear_config_failed
+msgid "Could not delete the configuration."
+msgstr "No s’ha pogut suprimir la configuració."
 
 #: src/termia/i18n.py:clear_confirm
 msgid "Delete all groups, servers, local terminals, and workspaces? Notes are stored separately and will be kept."
@@ -2064,6 +2080,10 @@ msgstr "La sessió anterior no s'ha restaurat."
 #: src/termia/i18n.py:sessions_restored_with_skipped
 msgid "Previous session restored: {count} tab(s); {skipped} unavailable tab(s) skipped."
 msgstr "Sessió anterior restaurada: {count} pestanya(es); s'han omès {skipped} pestanya(es) no disponibles."
+
+#: src/termia/i18n.py:session_restore_tab_limit
+msgid "Skipped {skipped} tab(s) from the previous session because Termia allows at most {limit} open tabs."
+msgstr "S’han omès {skipped} pestanyes de la sessió anterior perquè el Termia permet un màxim de {limit} pestanyes obertes."
 
 #: src/termia/i18n.py:global_tab_limit_exceeded
 msgid "Cannot open tabs: {open} already open, {requested} requested, global limit {limit}."

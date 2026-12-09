@@ -476,6 +476,9 @@ Long measurements and release-platform checks remain separate validation work.
 
 - Local terminals must start in the user's home directory unless a future setting explicitly changes it.
 - Local terminal prompt customization must apply to newly opened and duplicated local terminals.
+- Start a local terminal profile with a startup command, then exit its shell before
+  the command is sent and quickly restart the same pane. Verify the replacement
+  shell receives only its own startup command, once. Repeat in a split pane.
 - SSH sessions must not send commands automatically unless a non-empty startup
   command was saved for that server. Run it only after SSH authentication, never
   into a password or host-key prompt, and keep the session interactive after it
@@ -657,15 +660,34 @@ Long measurements and release-platform checks remain separate validation work.
   `Down`, and `Enter` from the search field.
 - When close-on-exit is enabled, a split tab must close after the last pane exits regardless of whether the original terminal or a split exits last.
 - Closing Termia must terminate every process group in the isolated VTE session for active SSH, local-terminal, and split-pane sessions without signalling unrelated processes.
+- In an isolated VTE session, let its leader exit normally while a synthetic
+  child in a separate process group remains. Verify that Termia cleans up the
+  child and leaves a separate unrelated session running. Repeat with pidfd
+  unavailable to exercise the waitid fallback.
+- In repeated terminal open/close cycles, verify that the host releases the
+  identities of exited processes without waiting for application shutdown.
+  A live descendant must remain tracked until it exits.
 - Close Termia while terminal leaders have exited but captured child processes
   remain. Cleanup must use the captured process birth identities, terminate the
   remaining owned groups, and avoid signalling a process that reused a PID or
   session ID. Once all processes are gone, terminal-exit callbacks and expired
   uncertain identities must not produce a false 30-second shutdown timeout.
+- With session restoration enabled, reorder tabs, detach one, then close and
+  reopen Termia. Verify that restoration follows the visible order and appends
+  detached tabs. Repeat with 32, 33 and 40 tabs, including nested splits, and
+  verify the snapshot keeps each layout. A larger snapshot must restore only
+  the tabs that fit and report how many were skipped.
+- Inject a write failure when saving the sidebar or the session snapshot at
+  shutdown. Verify that Termia reports the failed save, cleans up processes and
+  transfers, and exits. A failed snapshot replacement must preserve the previous
+  saved session.
 - Close Termia with SCP and SFTP cleanup pending. Shutdown must wait for
   verified completion or a bounded deadline, then report failed or timed-out
   cleanup as unverified rather than successful. Repeat with SFTP disabled and
   confirm ordinary SSH shutdown remains functional.
+- In a local synthetic SCP subprocess, drain large stdout and stderr streams.
+  Verify that stderr retains a bounded tail, authentication failure is detected
+  across read boundaries, and cancelling an active reader stops the operation.
 - Cancel SCP immediately after launch, including before its isolated session
   identity was initially captured. Cleanup must retain the refreshed identity
   and stay pending while its captured children remain after the leader exits.
@@ -855,7 +877,10 @@ Long measurements and release-platform checks remain separate validation work.
   password and re-encrypt both connections and notes. The new password must
   unlock both files and the old password must unlock neither. Cancelling,
   entering a wrong current password, or failing either file write must preserve
-  both original files; read-only instances must reject the action.
+  both original files; read-only instances must reject the action. Interrupt
+  the change before each profile replacement and before confirmation. Reopen
+  the profile and verify the previous password unlocks both original files.
+  A secondary read-only instance must leave pending recovery untouched.
 - The startup master-password prompt must be an in-window modal layer rather
   than a separate desktop window, so it always stays inside Termia on single-
   and multi-monitor desktops and blocks the underlying controls until it is
@@ -1482,6 +1507,9 @@ Long measurements and release-platform checks remain separate validation work.
   fast-forward. Repeat with dirty, development, detached non-release and divergent
   checkouts: refuse without resetting or stashing user files. A fetch may leave
   a tag, but cancellation before application must not alter the working tree.
+  In a local Git fixture, verify preparation resolves the selected annotated
+  tag without changing `FETCH_HEAD`. If the selected tag moves before applying,
+  verify Termia refuses the update and keeps the checkout at its original commit.
 - In a disposable Debian installation, verify a compatible package's digest,
   package identity, version and architecture. Reject missing/wrong digests,
   truncated/oversized downloads and downgrades before requesting authorization.

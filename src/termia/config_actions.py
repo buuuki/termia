@@ -114,14 +114,11 @@ class ConfigActionsMixin:
             return
         if not self.ensure_writable():
             return
-        self.store.data.groups = []
-        self.store.data.servers = []
-        self.store.data.local_terminals = []
-        self.store.data.workspaces = []
-        self.store.data.snippets = []
-        self.store.data.snippet_categories = []
-        self.store.detach_orphaned_notes()
-        self.store.save_connections()
+        try:
+            self.store.clear_configuration()
+        except (OSError, ValueError):
+            self.toast_label.set_error(self.t("clear_config_failed"))
+            return
         self.selected = None
         self.refresh_list()
         self.toast_label.set_label(self.t("clear_config"))
@@ -183,9 +180,7 @@ class ConfigActionsMixin:
         imported = load_store_data_from_json(path, self.store.data, password)
         if not self.ensure_writable():
             return False
-        self.store.data = imported
-        self.store.detach_orphaned_notes()
-        self.store.save_connections()
+        self.store.replace_configuration(imported)
         self.apply_app_theme()
         self.refresh_list()
         self.toast_label.set_label(self.t("import_config_success"))

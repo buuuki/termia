@@ -433,13 +433,34 @@ class TerminalSessionsMixin:
         pane.exit_handler_id = terminal.connect("child-exited", self.on_process_terminal_exited, session)
         self.update_pane_status(pane, f"PID {child_process.pid}")
         self.apply_split_layout(session, split_layout, fallback_working_directory=working_directory)
-        if initial_command.strip():
-            GLib.timeout_add(INITIAL_LOCAL_COMMAND_DELAY_MS, self.feed_initial_local_command, terminal, initial_command.strip())
+        self.schedule_initial_local_command(pane, initial_command)
         return session
 
-    def feed_initial_local_command(self, terminal: Vte.Terminal, command: str) -> bool:
-        terminal.feed_child(f"{command}\n".encode())
-        return GLib.SOURCE_REMOVE
+    def schedule_initial_local_command(self, pane: TerminalPane, command: str) -> None:
+        pane.cancel_initial_local_command()
+        command = command.strip()
+        process = pane.child_process
+        if not command or process is None:
+            return
+
+        def send() -> bool:
+            if pane.initial_local_command_source_id != source_id:
+                return GLib.SOURCE_REMOVE
+            pane.initial_local_command_source_id = None
+            observation = process.exit_observation
+            if (
+                pane.child_process is process
+                and pane.connected
+                and not pane.retired
+                and not pane.disconnect_requested
+                and not getattr(self, "shutdown_in_progress", False)
+                and (observation is None or observation.snapshot is None)
+            ):
+                pane.terminal.feed_child(f"{command}\n".encode())
+            return GLib.SOURCE_REMOVE
+
+        source_id = GLib.timeout_add(INITIAL_LOCAL_COMMAND_DELAY_MS, send)
+        pane.initial_local_command_source_id = source_id
 
     def on_process_terminal_exited(self, terminal: Vte.Terminal, _status: int, session: TerminalSession) -> None:
         self.mark_terminal_inactive(terminal, session)
@@ -588,15 +609,14 @@ class TerminalSessionsMixin:
 
     def restore_session_snapshot(self, tabs: list[dict[str, object]]) -> None:
         """Reopen the last session from safe connection references."""
-        saved_tabs = normalized_workspace_tabs(tabs)
-        layouts = [tab["layout"] for tab in saved_tabs]
-        pane_count = workspace_total_pane_count(tabs)
-        if pane_count > MAX_WORKSPACE_PANES or not self.can_open_terminal_tabs(len(layouts)):
-            return
-
+        capacity = max(0, MAX_OPEN_TABS - len(self.session_registry.sessions()))
         opened_tabs = 0
         skipped_tabs = 0
-        for tab in saved_tabs:
+        limited_tabs = 0
+        for tab in normalized_workspace_tabs(tabs):
+            if opened_tabs >= capacity:
+                limited_tabs += 1
+                continue
             layout = tab["layout"]
             if not self.workspace_layout_available(layout):
                 skipped_tabs += 1
@@ -623,6 +643,10 @@ class TerminalSessionsMixin:
                     count=opened_tabs,
                     skipped=skipped_tabs,
                 )
+            )
+        if limited_tabs:
+            self.toast_label.set_warning(
+                self.t("session_restore_tab_limit").format(skipped=limited_tabs, limit=MAX_OPEN_TABS)
             )
 
     def workspace_layout_available(self, node: dict[str, object]) -> bool:
@@ -951,6 +975,7 @@ class TerminalSessionsMixin:
 
     def reset_pane_connection_attempt(self, pane: TerminalPane | TerminalSession) -> None:
         if isinstance(pane, TerminalPane):
+            pane.cancel_initial_local_command()
             pane.timer_generation += 1
             pane.ssh_endpoint = None
         pane.pending_reconnect = False
@@ -1018,16 +1043,13 @@ class TerminalSessionsMixin:
             return False
 
     def save_history_before_close(self) -> None:
+        closing = []
         for session in self.session_registry.sessions():
-            if session.history_start_recorded and not session.history_end_recorded:
-                result = "disconnected" if session.disconnect_requested else "closed"
-                self.store.record_history_end(session, result)
+            closing.append((session, "disconnected" if session.disconnect_requested else "closed"))
             for pane in session.panes.values():
-                if pane.terminal is session.terminal:
-                    continue
-                if pane.history_start_recorded and not pane.history_end_recorded:
-                    result = "disconnected" if pane.disconnect_requested else "closed"
-                    self.store.record_history_end(pane, result)
+                if pane.terminal is not session.terminal:
+                    closing.append((pane, "disconnected" if pane.disconnect_requested else "closed"))
+        self.store.record_history_ends(closing)
 
     @staticmethod
     def connect_pane_action(pane, emitter, signal, callback, *data) -> None:
@@ -2122,6 +2144,8 @@ class TerminalSessionsMixin:
         pane = self.pane_state(session, terminal)
         is_root = terminal is session.terminal
         history_owner = session if is_root else pane
+        if isinstance(pane, TerminalPane):
+            pane.cancel_initial_local_command()
         pane.server_id = None
         pane.ssh_endpoint = None
         pane.local_profile_id = profile.id if profile is not None else None
@@ -2187,13 +2211,8 @@ class TerminalSessionsMixin:
             session.split_processes[id(terminal)] = child_process
             self.connect_split_exit_handler(session, pane)
         self.start_terminal_timer(session, terminal)
-        if profile is not None and profile.command_on_start.strip():
-            GLib.timeout_add(
-                INITIAL_LOCAL_COMMAND_DELAY_MS,
-                self.feed_initial_local_command,
-                terminal,
-                profile.command_on_start.strip(),
-            )
+        if profile is not None:
+            self.schedule_initial_local_command(pane, profile.command_on_start)
 
     def start_ssh_split_terminal(
         self,
@@ -2504,6 +2523,7 @@ class TerminalSessionsMixin:
         pane: TerminalPane,
     ) -> None:
         if isinstance(pane, TerminalPane):
+            pane.cancel_initial_local_command()
             pane.close_command_completion_channel()
             if pane.command_completion is not None:
                 pane.command_completion = None
@@ -2527,9 +2547,7 @@ class TerminalSessionsMixin:
             if snapshot is None:
                 snapshot = snapshot_terminal_process(process)
             if terminal_process_is_active(snapshot):
-                orphaned = getattr(self, "orphaned_terminal_processes", set())
-                orphaned.add(snapshot)
-                self.orphaned_terminal_processes = orphaned
+                self.retain_orphaned_terminal_process(snapshot)
                 if not termination_pending and not getattr(self, "shutdown_in_progress", False):
                     self.terminate_terminal_process(snapshot)
         pane.child_pid = None
@@ -2773,18 +2791,43 @@ class TerminalSessionsMixin:
             accepted=terminated,
         )
         if terminated and not force:
-            orphaned = {
-                candidate for candidate in getattr(self, "orphaned_terminal_processes", ())
-                if (candidate.pid, candidate.start_time) != (process.pid, process.start_time)
-            }
-            orphaned.add(process)
-            self.orphaned_terminal_processes = orphaned
+            self.retain_orphaned_terminal_process(process)
         if terminated and not force and not getattr(self, "shutdown_in_progress", False):
             GLib.timeout_add(500, self.force_terminate_terminal_process, process)
         return terminated
 
+    def retain_orphaned_terminal_process(self, process: TerminalProcess) -> None:
+        identity = process.pid, process.start_time
+        self.orphaned_terminal_processes = {
+            candidate for candidate in getattr(self, "orphaned_terminal_processes", ())
+            if (candidate.pid, candidate.start_time) != identity
+        }
+        self.orphaned_terminal_processes.add(process)
+        if (getattr(self, "orphaned_cleanup_source", None) is None
+                and not getattr(self, "shutdown_in_progress", False)):
+            self.orphaned_cleanup_source = GLib.timeout_add_seconds(1, self.prune_orphaned_terminal_processes)
+
+    def prune_orphaned_terminal_processes(self) -> bool:
+        if not getattr(self, "shutdown_in_progress", False):
+            self.orphaned_terminal_processes = {
+                process for process in self.orphaned_terminal_processes if terminal_process_is_active(process)
+            }
+            if self.orphaned_terminal_processes:
+                return GLib.SOURCE_CONTINUE
+        self.orphaned_cleanup_source = None
+        return GLib.SOURCE_REMOVE
+
+    def stop_orphaned_terminal_cleanup(self, *_args) -> None:
+        source = self.orphaned_cleanup_source
+        if source is not None:
+            self.orphaned_cleanup_source = None
+            GLib.source_remove(source)
+
     def force_terminate_terminal_process(self, process: TerminalProcess) -> bool:
         if not terminal_process_is_active(process):
+            orphaned = getattr(self, "orphaned_terminal_processes", None)
+            if orphaned is not None:
+                orphaned.discard(process)
             log_event(
                 "process.force_termination_skipped",
                 pid=process.pid,

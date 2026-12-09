@@ -102,7 +102,9 @@ authentication input. Commands that return machine-readable metadata are not
 included in the log. Administrator authentication stays with the desktop agent.
 
 Git updates only fast-forward clean release checkouts to a tag fetched from the
-fixed official HTTPS repository. Requirements are read as bounded declarative
+fixed official HTTPS repository. Preparation resolves the selected tag directly
+and leaves `FETCH_HEAD` untouched. Applying the update requires that the tag
+still points to the reviewed commit. Requirements are read as bounded declarative
 Debian control metadata from the fetched commit; downloaded Python or setup
 scripts are not executed with privileges. Only validated package names are
 passed to native APT via pkexec after user approval, with removals prohibited.

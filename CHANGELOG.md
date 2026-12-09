@@ -4,6 +4,28 @@
 
 ### Fixed
 
+- Deliver delayed local profile startup commands only to the shell started for that attempt.
+
+- Release finished terminal process identities during normal use.
+
+- Bound SCP subprocess output buffering during preparation and transfer.
+
+- Bind Git updates to the exact release tag reviewed before application.
+
+- Update connection history incrementally and batch terminal shutdown events.
+
+- Restore the previous session in visible tab order and respect the live tab and split limits.
+
+- Preserve malformed profiles and session snapshots while loading valid entries.
+
+- Clean up verified terminal descendants after the session leader exits naturally.
+
+- Finish terminal and transfer cleanup when saving session data on exit fails.
+
+- Recover encrypted profiles after an interrupted master password change.
+
+- Preserve connections and personal notes if replacing the configuration fails.
+
 - Save connections and settings atomically using private temporary files.
 
 - Validate saved SSH endpoints before starting connections and SCP transfers.

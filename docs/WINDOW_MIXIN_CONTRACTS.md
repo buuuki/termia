@@ -220,6 +220,9 @@ keybinding dialogs have comparatively small contracts.
   disconnects those UI handlers; its separately owned `child-exited` handler
   survives a live child and is released only after final history/accounting.
   A retained disconnected/reconnect pane keeps its interactions until retired.
+- A pending local profile startup command belongs to one pane and its exact
+  child process. Restart, process exit, or pane retirement cancels the source.
+  Moving a live pane preserves the command for its existing child.
 - Tab labels similarly own their interaction handlers. Detaching/reparenting
   does not retire a session; final tab closure does. GTK internal handlers and
   captured process identities are not disposed through the UI signal owner.
@@ -262,8 +265,10 @@ keybinding dialogs have comparatively small contracts.
 - Writes: drag state and the GTK placement of session pages and labels.
 - `visible_terminal_page()` resolves the stack's visible child. Label order in
   `session_tab_bar` defines keyboard navigation, workspace snapshots and
-  close-neighbor selection. Termia owns tab selection and private drag
-  reordering; GTK owns scrolling and the native overflow menu interaction.
+  close-neighbor selection. The previous-session snapshot records this order
+  and appends detached sessions in registry order. Termia owns tab selection and
+  private drag reordering; GTK owns scrolling and the native overflow menu
+  interaction.
 - Drag motion changes label placement without refreshing the overflow menu.
   Drag end compares initial and final order and invalidates only a changed
   order. A bounded edge-scroll timer revalidates the drag and stops on leave,

@@ -3686,7 +3686,7 @@ class NotesStoreTests(unittest.TestCase):
                 store.close()
 
     def test_failed_reencryption_restores_connections_and_notes(self):
-        from termia.notes_io import atomic_write
+        from termia.config_io import atomic_write
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -3696,16 +3696,16 @@ class NotesStoreTests(unittest.TestCase):
                 store.update_connection_storage_mode(CONNECTION_STORAGE_ENCRYPTED, "old master")
                 paths = (root / "connections.json", root / "notes.json", root / "settings.json")
                 before = {path: path.read_bytes() for path in paths}
-                calls = 0
+                failed_once = False
 
-                def fail_notes_write(path, contents):
-                    nonlocal calls
-                    calls += 1
-                    if calls == 2:
+                def fail_notes_write(path, *contents):
+                    nonlocal failed_once
+                    if path == root / "notes.json" and not failed_once:
+                        failed_once = True
                         raise OSError("disk full")
-                    return atomic_write(path, contents)
+                    return atomic_write(path, *contents)
 
-                with (patch("termia.notes_io.atomic_write", side_effect=fail_notes_write),
+                with (patch("termia.profile_transaction.atomic_write", side_effect=fail_notes_write),
                       self.assertRaises(OSError)):
                     store.change_master_password("old master", "new master")
 
@@ -3717,6 +3717,66 @@ class NotesStoreTests(unittest.TestCase):
                 )
             finally:
                 store.close()
+
+    def test_interrupted_password_change_is_restored_on_writable_startup(self):
+        from termia.config_io import atomic_write
+
+        class Interrupted(BaseException):
+            pass
+
+        for step in ("connections.json", "notes.json", "confirmation"):
+            with self.subTest(step=step), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                store = self.make_store(root)
+                try:
+                    store.add_note("Runbook", "Synthetic note")
+                    store.update_connection_storage_mode(CONNECTION_STORAGE_ENCRYPTED, "old master")
+                    paths = (root / "connections.json", root / "notes.json")
+                    before = [path.read_bytes() for path in paths]
+                    journal = store.password_change.path
+                    real_unlink = Path.unlink
+
+                    def interrupt_write(path, *contents, stop_at=step):
+                        if path.name == stop_at:
+                            raise Interrupted()
+                        return atomic_write(path, *contents)
+
+                    def interrupt_confirmation(
+                        path, *args, stop_at=step, journal_path=journal, unlink=real_unlink, **kwargs,
+                    ):
+                        if stop_at == "confirmation" and path == journal_path:
+                            raise Interrupted()
+                        return unlink(path, *args, **kwargs)
+
+                    with (
+                        patch("termia.profile_transaction.atomic_write", side_effect=interrupt_write),
+                        patch.object(Path, "unlink", interrupt_confirmation),
+                        self.assertRaises(Interrupted),
+                    ):
+                        store.change_master_password("old master", "new master")
+                    self.assertEqual(journal.stat().st_mode & 0o777, 0o600)
+                    interrupted = [path.read_bytes() for path in paths]
+                    secondary = self.make_store(root)
+                    try:
+                        self.assertTrue(secondary.read_only)
+                        self.assertFalse(secondary.unlock_connections("old master"))
+                        self.assertEqual([path.read_bytes() for path in paths], interrupted)
+                        self.assertTrue(journal.exists())
+                    finally:
+                        secondary.close()
+                finally:
+                    store.close()
+
+                recovered = self.make_store(root)
+                try:
+                    self.assertFalse(recovered.read_only)
+                    self.assertFalse(journal.exists())
+                    self.assertEqual([path.read_bytes() for path in paths], before)
+                    self.assertFalse(recovered.unlock_connections("new master"))
+                    self.assertTrue(recovered.unlock_connections("old master"))
+                    self.assertEqual(recovered.data.notes[0].content, "Synthetic note")
+                finally:
+                    recovered.close()
 
     def test_change_master_password_is_rejected_in_read_only_mode(self):
         with tempfile.TemporaryDirectory() as directory:

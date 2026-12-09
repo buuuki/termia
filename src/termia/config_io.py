@@ -8,8 +8,9 @@ import os
 import tempfile
 import zlib
 from contextlib import suppress
-from dataclasses import asdict
+from dataclasses import MISSING, asdict, fields
 from pathlib import Path
+from typing import TypeVar, get_type_hints
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -255,14 +256,15 @@ def read_connections_payload(path: Path, master_password: str | None = None) -> 
     return decoded_connections_payload(read_raw_connections_payload(path), master_password)
 
 
-def atomic_write(path: Path, data: bytes) -> None:
+def atomic_write(path: Path, data: bytes, *chunks: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = Path(temporary_name)
     try:
         with os.fdopen(descriptor, "wb") as stream:
             os.fchmod(stream.fileno(), 0o600)
-            stream.write(data)
+            for chunk in (data, *chunks):
+                stream.write(chunk)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -296,15 +298,46 @@ def export_connections_file(source: Path, destination: Path) -> None:
     destination.chmod(0o600)
 
 
+ConnectionRecord = TypeVar("ConnectionRecord", Group, Server, LocalTerminalProfile)
+
+
+def _connection_records(items: object, model: type[ConnectionRecord]) -> tuple[list[ConnectionRecord], bool]:
+    if not isinstance(items, list):
+        return [], True
+    types = get_type_hints(model)
+    required = {field.name for field in fields(model) if field.default is MISSING and field.default_factory is MISSING}
+    valid = []
+    for item in items:
+        if not isinstance(item, dict) or not required <= item.keys() or item.keys() - types.keys():
+            continue
+        if not all(
+            isinstance(value, types[key]) and (types[key] is not int or type(value) is int)
+            for key, value in item.items()
+        ):
+            continue
+        valid.append(model(**item))
+    return valid, len(valid) != len(items)
+
+
+def connection_records(
+    payload: dict[str, object],
+) -> tuple[list[Group], list[Server], list[LocalTerminalProfile], bool]:
+    groups, invalid_groups = _connection_records(payload.get("groups", []), Group)
+    servers, invalid_servers = _connection_records(payload.get("servers", []), Server)
+    profiles, invalid_profiles = _connection_records(payload.get("local_terminals", []), LocalTerminalProfile)
+    return groups, servers, profiles, invalid_groups or invalid_servers or invalid_profiles
+
+
 def load_store_data_from_json(path: Path, current: StoreData, master_password: str | None = None) -> StoreData:
     payload, _ = migrate_connections_payload(read_connections_payload(path, master_password))
-    groups = [Group(**item) for item in payload.get("groups", [])]
-    servers = [Server(**item) for item in payload.get("servers", [])]
+    groups, servers, profiles, invalid = connection_records(payload)
+    if invalid:
+        raise ValueError("The imported profile contains invalid connection records.")
     snippets = snippets_from_payload(payload.get("snippets", []), groups, servers)
     return StoreData(
         groups=groups,
         servers=servers,
-        local_terminals=[LocalTerminalProfile(**item) for item in payload.get("local_terminals", [])],
+        local_terminals=profiles,
         workspaces=workspaces_from_payload(payload.get("workspaces", [])),
         snippets=snippets,
         snippet_categories=normalized_categories(payload.get("snippet_categories"), snippets),
