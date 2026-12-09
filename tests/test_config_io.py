@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import tempfile
 import unittest
 import zlib
@@ -47,6 +48,51 @@ class ConfigIOTests(unittest.TestCase):
             for data in (b"invalid", zlib.compress(b"small")[:-1], zlib.compress(b"small") + b"trailing"):
                 with self.subTest(data=data), self.assertRaises(ValueError):
                     config_io.bounded_decompress(data)
+
+    def test_failed_profile_save_preserves_previous_files_and_private_permissions(self) -> None:
+        from termia.stores import SettingsStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            connections = root / "connections.json"
+            settings = root / "settings.json"
+            connections.symlink_to(root / "connections-target.json")
+            settings.symlink_to(root / "settings-target.json")
+            write_connections_file(connections, self.groups, self.servers, self.terminals, "plain")
+            store = SettingsStore(settings)
+            store.save()
+            store.app.debug_enabled = not store.app.debug_enabled
+
+            def clear_connections():
+                write_connections_file(connections, [], [], [], "plain")
+
+            real_mkstemp = tempfile.mkstemp
+
+            def create_private_temp(**kwargs):
+                descriptor, name = real_mkstemp(**kwargs)
+                self.assertEqual(os.fstat(descriptor).st_mode & 0o077, 0)
+                return descriptor, name
+
+            for path, save in ((connections, clear_connections), (settings, store.save)):
+                with self.subTest(path=path.name):
+                    original = path.read_bytes()
+                    target = path.resolve()
+                    with (
+                        patch.object(config_io.tempfile, "mkstemp", side_effect=create_private_temp) as create,
+                        patch.object(config_io.os, "fsync", side_effect=OSError("synthetic write failure")) as sync,
+                        self.assertRaisesRegex(OSError, "synthetic write failure"),
+                    ):
+                        save()
+                    create.assert_called_once()
+                    sync.assert_called_once()
+                    self.assertTrue(path.is_symlink())
+                    self.assertEqual(path.read_bytes(), original)
+                    self.assertEqual(list(root.glob(f".{target.name}.*")), [])
+
+                    save()
+                    self.assertTrue(path.is_symlink())
+                    self.assertNotEqual(path.read_bytes(), original)
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_file_budget_preserves_existing_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
