@@ -93,8 +93,9 @@ class LocalPasswordTests(unittest.TestCase):
         session.panes[id(target)] = pane
         host = TerminalSessionsMixin()
         profile = LocalTerminalProfile("local", "Shell", password=" synthetic-ñ ")
+        server = Server("ssh", "SSH", "example.invalid", "tester", password="ssh-secret")
         host.store = SimpleNamespace(data=SimpleNamespace(
-            servers=[Server("ssh", "SSH", "example.invalid", "tester", password="ssh-secret")],
+            servers=[server],
             local_terminals=[profile], app=SimpleNamespace(send_password_enter=False),
         ))
         host.toast_label = Mock()
@@ -105,11 +106,13 @@ class LocalPasswordTests(unittest.TestCase):
             host.send_saved_password(session, target)
             self.assertEqual(target.output, profile.password.encode() + (b"\r" if enter else b""))
             self.assertEqual(root_terminal.output, b"")
-        pane.server_id = "ssh"
+        pane.server_id = server.id
+        pane.ssh_endpoint = (server.host, server.user, server.port)
         target.output = b""
         host.send_saved_password(session, target)
         self.assertEqual(target.output, b"ssh-secret\r")
         pane.server_id = None
+        pane.ssh_endpoint = None
         for case in ("unsaved", "deleted", "empty", "exited", "missing-ssh"):
             with self.subTest(case=case):
                 pane.connected = case != "exited"

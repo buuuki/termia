@@ -76,6 +76,7 @@ class TerminalPane:
     command_completion: tuple[int, int] | None = None
     status_bar_visibility_before_completion: bool | None = None
     session_ref: ReferenceType[TerminalSession] | None = field(default=None, repr=False, compare=False)
+    ssh_endpoint: tuple[str, str, int] | None = field(default=None, repr=False)
 
     def release_exit_handler(self) -> None:
         if self.exit_handler_id is not None:

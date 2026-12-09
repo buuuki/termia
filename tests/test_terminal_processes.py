@@ -485,10 +485,11 @@ class TerminalProcessTests(unittest.TestCase):
                 }[key]
 
         host = Host()
-        host.on_terminal_exited(terminal, 256, SimpleNamespace(name="Example"), session)
+        host.on_terminal_exited(terminal, 256, "Example", session)
 
         host.store.record_history_end.assert_called_once_with(session, "closed")
         self.assertEqual(len(host.closed), 1)
+        host.toast_label.set_label.assert_called_once_with("Closed: Example")
         self.assertFalse(host.reconnect_requested)
 
     def test_ssh_remote_nonzero_exit_closes_a_split_pane(self) -> None:
@@ -598,7 +599,7 @@ class TerminalProcessTests(unittest.TestCase):
         host.on_terminal_exited(
             terminal,
             65280,
-            SimpleNamespace(name="Example"),
+            "Example",
             session,
         )
 
@@ -655,7 +656,7 @@ class TerminalProcessTests(unittest.TestCase):
         host.on_terminal_exited(
             terminal,
             0,
-            SimpleNamespace(name="Example"),
+            "Example",
             session,
         )
 

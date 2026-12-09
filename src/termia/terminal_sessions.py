@@ -7,6 +7,7 @@ import shlex
 import signal
 import time
 import weakref
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -761,7 +762,11 @@ class TerminalSessionsMixin:
         GLib.idle_add(apply_position, paned)
 
     def start_ssh_session(self, server: Server, session: TerminalSession, *, split_layout: str = "none") -> None:
+        # A saved profile can be edited while the host-key lookup is pending.
+        server = replace(server)
         terminal = session.terminal
+        root_pane = self.pane_state(session, terminal)
+        root_pane.ssh_endpoint = None
         session.started_at = time.monotonic()
         session.duration_recorded = False
         session.disconnect_requested = False
@@ -773,7 +778,7 @@ class TerminalSessionsMixin:
         self.sync_root_pane_state(session)
         self.set_status_button_action(session.disconnect_button, self.t("disconnect"), visible=False)
         session.disconnect_button.set_sensitive(True)
-        self.update_pane_status(self.pane_state(session, terminal), "")
+        self.update_pane_status(root_pane, "")
         self.store.record_history_start(session, "ssh", server)
 
         ssh_path = GLib.find_program_in_path("ssh")
@@ -785,7 +790,6 @@ class TerminalSessionsMixin:
             return
 
         if server.password:
-            root_pane = self.pane_state(session, terminal)
             generation = root_pane.timer_generation
             inspect_known_host_async(
                 server.host,
@@ -853,6 +857,7 @@ class TerminalSessionsMixin:
 
         session.child_process = child_process
         session.child_pid = child_process.pid
+        root_pane.ssh_endpoint = self.ssh_endpoint(server)
         log_event(
             "process.started",
             session_id=session.id,
@@ -863,7 +868,9 @@ class TerminalSessionsMixin:
         self.sync_root_pane_state(session)
         self.start_terminal_timer(session, terminal)
         root_pane.release_exit_handler()
-        root_pane.exit_handler_id = terminal.connect("child-exited", self.on_terminal_exited, server, session)
+        root_pane.exit_handler_id = terminal.connect(
+            "child-exited", self.on_terminal_exited, server.name, session,
+        )
         self.session_observer.connection_started(server.id)
         self.update_pane_status(root_pane, f"PID {child_process.pid}")
         self.apply_split_layout(session, split_layout, server=server)
@@ -938,6 +945,7 @@ class TerminalSessionsMixin:
     def reset_pane_connection_attempt(self, pane: TerminalPane | TerminalSession) -> None:
         if isinstance(pane, TerminalPane):
             pane.timer_generation += 1
+            pane.ssh_endpoint = None
         pane.pending_reconnect = False
         pane.disconnect_requested = False
         self.set_status_button_action(pane.disconnect_button, self.t("disconnect"), visible=False)
@@ -1653,11 +1661,17 @@ class TerminalSessionsMixin:
         self.apply_terminal_settings_to_open_tabs()
         self.toast_label.set_label(self.t("terminal_font_size_changed").format(size=new_size))
 
+    @staticmethod
+    def ssh_endpoint(server: Server) -> tuple[str, str, int]:
+        return server.host, server.user, server.port
+
     def send_saved_password(self, session: TerminalSession, terminal: Vte.Terminal | None = None) -> None:
         target = terminal or session.terminal
         pane = self.pane_state(session, target)
         if pane.server_id is not None:
             connection = find_server(self.store.data.servers, pane.server_id)
+            if connection is not None and pane.ssh_endpoint != self.ssh_endpoint(connection):
+                connection = None
         else:
             connection = find_local_terminal_profile(self.store.data.local_terminals, pane.local_profile_id)
         if not pane.connected or connection is None or not connection.password:
@@ -2092,6 +2106,7 @@ class TerminalSessionsMixin:
         is_root = terminal is session.terminal
         history_owner = session if is_root else pane
         pane.server_id = None
+        pane.ssh_endpoint = None
         pane.local_profile_id = profile.id if profile is not None else None
         pane.title = self.local_terminal_session_title(profile)
         pane.started_at = time.monotonic()
@@ -2171,8 +2186,10 @@ class TerminalSessionsMixin:
         *,
         announce: bool = True,
     ) -> None:
+        server = replace(server)
         pane = self.pane_state(session, terminal)
         pane.server_id = server.id
+        pane.ssh_endpoint = None
         pane.local_profile_id = None
         pane.title = server.name
         pane.started_at = time.monotonic()
@@ -2270,6 +2287,7 @@ class TerminalSessionsMixin:
             return
         pane.child_pid = child_process.pid
         pane.child_process = child_process
+        pane.ssh_endpoint = self.ssh_endpoint(server)
         log_event(
             "process.started",
             session_id=session.id,
@@ -2491,6 +2509,7 @@ class TerminalSessionsMixin:
                     self.terminate_terminal_process(snapshot)
         pane.child_pid = None
         pane.child_process = None
+        pane.ssh_endpoint = None
         if terminal is session.terminal:
             session.child_pid = None
             session.child_process = None
@@ -2950,7 +2969,7 @@ class TerminalSessionsMixin:
         self,
         terminal: Vte.Terminal,
         _status: int,
-        server: Server,
+        server_name: str,
         session: TerminalSession,
     ) -> None:
         self.mark_terminal_inactive(terminal, session)
@@ -2988,11 +3007,11 @@ class TerminalSessionsMixin:
         if clean_exit:
             if self.should_close_tab_after_terminal_exit(session):
                 self.close_tab(session.id, session.page, disconnect=False)
-                self.toast_label.set_label(self.t("session_closed_toast").format(title=server.name))
+                self.toast_label.set_label(self.t("session_closed_toast").format(title=server_name))
                 return
             self.remove_terminal_pane_if_split(terminal, session)
             self.update_pane_status(pane, self.t("session_closed_status").format(title=session.title))
             self.update_session_tab_title(session, self.t("tab_closed_title").format(title=session.title))
-            self.toast_label.set_label(self.t("session_closed_toast").format(title=server.name))
+            self.toast_label.set_label(self.t("session_closed_toast").format(title=server_name))
             return
-        self.mark_session_for_reconnect(session, self.t("connection_failed_toast").format(title=server.name))
+        self.mark_session_for_reconnect(session, self.t("connection_failed_toast").format(title=server_name))
