@@ -173,12 +173,36 @@ class SidebarMixin:
         if not self.ensure_writable():
             return
         server = find_server(self.store.data.servers, server_id)
-        if server:
-            self.store.delete_server(server_id)
-            self.selected = None
-            self.toast_label.set_label(f"Servidor eliminado: {server.name}")
-            self.refresh_list()
-            self.render_detail()
+        if server is None:
+            return
+        dialog = Gtk.AlertDialog(
+            message=self.t("delete_server"),
+            detail=self.t("delete_server_confirm_detail").format(name=server.name),
+        )
+        dialog.set_buttons([self.t("cancel"), self.t("delete_server")])
+        dialog.set_cancel_button(0)
+        dialog.set_default_button(0)
+        dialog.choose(self, None, self.on_delete_server_confirmed, server_id)
+
+    def on_delete_server_confirmed(
+        self, dialog: Gtk.AlertDialog, result: Gio.AsyncResult, server_id: str,
+    ) -> None:
+        try:
+            response = dialog.choose_finish(result)
+        except GLib.Error:
+            return
+        if response != 1 or not self.get_visible() or getattr(self, "shutdown_in_progress", False):
+            return
+        if not self.ensure_writable():
+            return
+        server = find_server(self.store.data.servers, server_id)
+        if server is None:
+            return
+        self.store.delete_server(server_id)
+        self.selected = None
+        self.toast_label.set_label(self.t("connection_deleted").format(name=server.name))
+        self.refresh_list()
+        self.render_detail()
 
     def on_server_context_clone(self, _button: Gtk.Button, popover: Gtk.Popover, server_id: str) -> None:
         popover.popdown()

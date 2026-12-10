@@ -671,12 +671,20 @@ msgstr ""
 "¿Quieres continuar?"
 
 #: src/termia/i18n.py:edit_server
-msgid "Edit server"
-msgstr "Editar servidor"
+msgid "Edit connection"
+msgstr "Editar conexión"
 
 #: src/termia/i18n.py:delete_server
-msgid "Delete server"
-msgstr "Eliminar servidor"
+msgid "Delete connection"
+msgstr "Eliminar conexión"
+
+#: src/termia/i18n.py:delete_server_confirm_detail
+msgid "Delete {name}? This action cannot be undone."
+msgstr "¿Quieres eliminar {name}? Esta acción no se puede deshacer."
+
+#: src/termia/i18n.py:connection_deleted
+msgid "Connection deleted: {name}"
+msgstr "Conexión eliminada: {name}"
 
 #: src/termia/i18n.py:clone_connection
 msgid "Clone connection"
@@ -2871,8 +2879,8 @@ msgid "SSH Tunnels"
 msgstr "Túneles SSH"
 
 #: src/termia/i18n.py:tunnel_create
-msgid "Create SSH tunnel…"
-msgstr "Crear túnel SSH…"
+msgid "Create SSH tunnel"
+msgstr "Crear túnel SSH"
 
 #: src/termia/i18n.py:tunnel_local_port
 msgid "Local port"

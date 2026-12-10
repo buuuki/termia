@@ -20,6 +20,7 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   per a Bash. Si una ordre acaba fora de focus, la pestanya, la vora del panell
   i la barra d'estat fan pulsacions. El ✓ verd o el ! vermell es manté fins que tornes al terminal.
 - Connexions organitzades en grups imbricats, preferits i connexions recents.
+  Eliminar una connexió desada requereix confirmació.
   La barra lateral de connexions comença oculta; mostra-la amb el botó de capçalera.
   Les barres laterals de connexions i Notes recorden l’amplada entre sessions.
   Els separadors nadius es poden arrossegar fins als extrems per amagar
@@ -163,7 +164,7 @@ o eliminar-lo.
 ### Túnels SSH
 
 Obre **Eines → Túnels SSH** o fes clic dret en una connexió SSH desada i
-tria **Crea un túnel SSH…** per preseleccionar-la. Cerca pel nom de la connexió,
+tria **Crea un túnel SSH** per preseleccionar-la. Cerca pel nom de la connexió,
 usuari o servidor. Indica un port local lliure i el servidor i port de
 destinació, i prem **Inicia el túnel**. Si un servei web escolta al port 80
 del mateix servidor SSH, usa `127.0.0.1` i `80` com a destinació i `8080`

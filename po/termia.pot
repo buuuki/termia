@@ -657,7 +657,7 @@ msgid "This will open {count} SSH sessions from \"{group}\". Opening more than {
 msgstr ""
 
 #: src/termia/i18n.py:edit_server
-msgid "Edit server"
+msgid "Edit connection"
 msgstr ""
 
 #: src/termia/i18n.py:edit_local_terminal
@@ -665,7 +665,15 @@ msgid "Edit local terminal"
 msgstr ""
 
 #: src/termia/i18n.py:delete_server
-msgid "Delete server"
+msgid "Delete connection"
+msgstr ""
+
+#: src/termia/i18n.py:delete_server_confirm_detail
+msgid "Delete {name}? This action cannot be undone."
+msgstr ""
+
+#: src/termia/i18n.py:connection_deleted
+msgid "Connection deleted: {name}"
 msgstr ""
 
 #: src/termia/i18n.py:delete_local_terminal
@@ -1216,7 +1224,7 @@ msgid "SSH Tunnels"
 msgstr ""
 
 #: src/termia/i18n.py:tunnel_create
-msgid "Create SSH tunnel…"
+msgid "Create SSH tunnel"
 msgstr ""
 
 #: src/termia/i18n.py:tunnel_local_port

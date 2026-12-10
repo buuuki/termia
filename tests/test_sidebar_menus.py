@@ -201,6 +201,66 @@ class ServerContextMenuTests(unittest.TestCase):
                 self.host.present()
                 self.drain()
 
+    def open_delete_confirmation(self, kind):
+        menu = self.open_menu(kind)
+        self.entry(menu, "delete_server").emit("clicked")
+        self.drain(wait=True)
+        alerts = [window for window in Gtk.Window.list_toplevels()
+                  if window.get_visible() and window.get_transient_for() is self.host]
+        self.assertEqual(len(alerts), 1)
+        alert = alerts[0]
+        self.assertIsInstance(alert, Gtk.MessageDialog)
+        self.host.store.delete_server.assert_not_called()
+        return alert
+
+    def prepare_delete_confirmation(self):
+        self.host.on_server_context_delete = SidebarMixin.on_server_context_delete.__get__(self.host)
+        self.host.ensure_writable = lambda: not (self.host.store.read_only or self.host.store.encryption_locked)
+        self.host.store.delete_server = Mock()
+        self.host.toast_label = Gtk.Label()
+        self.host.refresh_list = Mock()
+        self.host.render_detail = Mock()
+        self.host.t = lambda key: "Delete {name}?" if key == "delete_server_confirm_detail" else key
+
+    def test_native_delete_confirmation_names_clicked_server_and_defaults_to_cancel(self):
+        self.prepare_delete_confirmation()
+        selected = SidebarRow("server", "one", "First")
+        self.host.selected = selected
+        for kind in ("server", "favorite", "recent"):
+            with self.subTest(kind=kind):
+                alert = self.open_delete_confirmation(kind)
+                self.assertIsNotNone(self.entry(alert, "Delete Second?"))
+                cancel = alert.get_widget_for_response(0)
+                self.assertIs(alert.get_default_widget(), cancel)
+                cancel.emit("clicked")
+                self.drain(wait=True)
+                self.host.store.delete_server.assert_not_called()
+                self.host.refresh_list.assert_not_called()
+                self.assertIs(self.host.selected, selected)
+
+        alert = self.open_delete_confirmation("recent")
+        alert.get_widget_for_response(1).emit("clicked")
+        self.drain(wait=True)
+        self.host.store.delete_server.assert_called_once_with("two")
+        self.host.refresh_list.assert_called_once_with()
+
+    def test_delete_confirmation_revalidates_target_and_write_access(self):
+        self.prepare_delete_confirmation()
+        for attribute in ("read_only", "encryption_locked"):
+            with self.subTest(attribute=attribute):
+                alert = self.open_delete_confirmation("server")
+                setattr(self.host.store, attribute, True)
+                alert.get_widget_for_response(1).emit("clicked")
+                self.drain(wait=True)
+                self.host.store.delete_server.assert_not_called()
+                setattr(self.host.store, attribute, False)
+
+        alert = self.open_delete_confirmation("server")
+        self.servers.pop()
+        alert.get_widget_for_response(1).emit("clicked")
+        self.drain(wait=True)
+        self.host.store.delete_server.assert_not_called()
+
     def test_rebuild_rows_and_reopen_do_not_retain_old_target(self):
         menu = self.open_menu()
         self.rows.remove(self.button)

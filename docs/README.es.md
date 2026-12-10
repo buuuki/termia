@@ -20,6 +20,7 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   Si un comando termina fuera de foco, emiten pulsos la pestaña, el borde del
   panel y la barra de estado. El ✓ verde o el ! rojo sigue visible hasta que vuelves al terminal.
 - Conexiones organizadas en grupos anidados, favoritos y conexiones recientes.
+  Eliminar una conexión guardada requiere confirmación.
   El sidebar de conexiones empieza oculto; usa su botón de cabecera para mostrarlo.
   Los paneles laterales de conexiones y Notas recuerdan su ancho entre sesiones.
   Sus separadores nativos se pueden arrastrar hasta los bordes para ocultar
@@ -163,7 +164,7 @@ Estadísticas conserva su preferencia e historial al desactivarlo o eliminarlo.
 ### Túneles SSH
 
 Abre **Herramientas → Túneles SSH** o haz clic derecho en una conexión SSH
-guardada y elige **Crear túnel SSH…** para preseleccionarla. Busca por nombre
+guardada y elige **Crear túnel SSH** para preseleccionarla. Busca por nombre
 de conexión, usuario o servidor. Indica un puerto local libre y el servidor y
 puerto de destino, y pulsa **Iniciar túnel**. Si un servicio web escucha en el
 puerto 80 del propio servidor SSH, usa `127.0.0.1` y `80` como destino y
