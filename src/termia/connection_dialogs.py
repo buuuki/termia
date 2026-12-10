@@ -21,6 +21,7 @@ from .choice_widgets import (
 from .connection_utils import group_descendant_ids, group_path_labels
 from .dialog_window import DialogWindow
 from .models import Group, LocalTerminalProfile, Server
+from .session_commands import InvalidSshEndpoint, validated_ssh_host
 from .stores import ReadOnlyStoreError
 from .terminal_config import SPLIT_LAYOUT_CHOICES, normalize_split_layout
 
@@ -182,6 +183,9 @@ class ConnectionDialogsMixin:
                 grid.attach(self.build_form_label(label_text, required), 0, index, 1, 1)
             grid.attach(widget, 1, index, 1, 1)
         grid.attach(self.build_required_hint(), 1, len(rows), 1, 1)
+        error = Gtk.Label(xalign=0, wrap=True, visible=False)
+        error.add_css_class("termia-connection-error")
+        grid.attach(error, 0, len(rows) + 1, 2, 1)
 
         dialog.get_content_area().append(grid)
         warning = Gtk.Label()
@@ -198,6 +202,7 @@ class ConnectionDialogsMixin:
             "response",
             self.on_server_dialog_response,
             {
+                "error": error,
                 "name": name_entry,
                 "host": host_entry,
                 "user": user_entry,
@@ -252,13 +257,15 @@ class ConnectionDialogsMixin:
 
         if response == Gtk.ResponseType.OK:
             if not name or not host or not user:
-                self.toast_label.set_warning(self.t("server_required_fields"))
+                widgets["error"].set_label(self.t("server_required_fields"))
+                widgets["error"].set_visible(True)
                 for widget in (widgets["name"], widgets["host"], widgets["user"]):
                     if not widget.get_text().strip():
                         widget.grab_focus()
                         break
                 return
             try:
+                validated_ssh_host(host, user, port)
                 if server:
                     self.store.update_server(
                         server.id,
@@ -286,6 +293,10 @@ class ConnectionDialogsMixin:
                         split_layout,
                         command_on_start,
                     )
+            except InvalidSshEndpoint:
+                widgets["error"].set_label(self.t("ssh_invalid_endpoint"))
+                widgets["error"].set_visible(True)
+                return
             except ReadOnlyStoreError:
                 self.toast_label.set_label(self.t("read_only_mode_enabled"))
                 dialog.destroy()

@@ -35,7 +35,8 @@ class ServerContextMenuTests(unittest.TestCase):
         self.host.terminal_menu_actions = SimpleNamespace(send_files=Mock(), browse_files=Mock())
         self.host.sftp_tool = SimpleNamespace(browse=Mock())
         self.host.browse_sftp = self.host.sftp_tool.browse
-        self.host.notes_dialogs = SimpleNamespace(show_for_server_after_popover=Mock())
+        self.host.notes_available = Mock(return_value=True)
+        self.host.show_server_notes = Mock()
         self.host.ssh_tunnels = SimpleNamespace(show=Mock())
         self.host.t = lambda key: key
         self.host.get_sidebar_scroll_values = lambda: (11.0, 83.0)
@@ -138,7 +139,7 @@ class ServerContextMenuTests(unittest.TestCase):
                     command.assert_not_called()
                 self.drain(wait=True)
                 if action == "notes":
-                    self.host.notes_dialogs.show_for_server_after_popover.assert_called_once_with(menu, "two")
+                    self.host.show_server_notes.assert_called_once_with("two")
                 elif action == "sftp":
                     self.host.sftp_tool.browse.assert_called_once_with(menu, None, self.servers[1])
                 elif action == "ssh-tunnel":
@@ -147,7 +148,7 @@ class ServerContextMenuTests(unittest.TestCase):
                     self.commands[action].assert_called_once_with(None, menu, "two")
                 for command in self.commands.values():
                     command.reset_mock()
-                self.host.notes_dialogs.show_for_server_after_popover.reset_mock()
+                self.host.show_server_notes.reset_mock()
                 self.host.sftp_tool.browse.reset_mock()
                 self.host.ssh_tunnels.show.reset_mock()
 
@@ -160,8 +161,10 @@ class ServerContextMenuTests(unittest.TestCase):
             self.assertTrue(self.entry(menu, label).is_sensitive())
         self.host.close_active_context_menu()
         self.host.terminal_menu_actions.browse_files = None
+        self.host.notes_available.return_value = False
         menu = self.open_menu()
         self.assertIsNone(self.entry(menu, "sftp_browse"))
+        self.assertIsNone(self.entry(menu, "notes_view_server"))
         self.host.store.encryption_locked = True
         menu = self.open_menu()
         for action in self.host._server_context_actions.values():
@@ -361,6 +364,7 @@ class GroupContextMenuTests(unittest.TestCase):
         self.host.get_sidebar_scroll_values = lambda: (120.0, 0.0)
         self.host.preserve_sidebar_scroll = Mock()
         self.host.ensure_writable = lambda: not (self.host.store.read_only or self.host.store.encryption_locked)
+        self.host.notes_available = Mock(return_value=False)
         self.host.show_group_dialog = Mock()
         self.host.can_open_terminal_tabs = Mock(return_value=True)
         self.host.open_terminal_tab = Mock()

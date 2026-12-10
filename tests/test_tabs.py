@@ -1146,7 +1146,6 @@ class TerminalTabStripApplicationTests(unittest.TestCase):
                     window.prepare_terminal_sessions_for_shutdown()
                     window.terminate_open_terminal_processes(force=True)
                     window.snippet_dialogs.shutdown()
-                    window.notes_dialogs.shutdown()
                     for owner in tuple(getattr(window, "_terminal_context_menus", {})):
                         window.dispose_terminal_context_menu(owner)
                     for session in window.session_registry.sessions():

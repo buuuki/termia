@@ -7,10 +7,15 @@ import posixpath
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import count
 from pathlib import Path
 from threading import Event, Lock, Thread
 from time import monotonic, sleep
 from typing import Any, Protocol
+
+from .debug import log_event
+
+_SERVICE_IDS = count(1)
 
 
 @dataclass(frozen=True)
@@ -102,7 +107,9 @@ class SFTPService:
     on disposal, including callbacks already queued in the UI loop.
     """
 
-    def __init__(self, backend: SFTPBackend, dispatch: Callable[..., Any]):
+    def __init__(self, backend: SFTPBackend, dispatch: Callable[..., Any], *, owner_id: str | None = None):
+        self._service_id = next(_SERVICE_IDS)
+        self._owner_id = owner_id
         self.backend = backend
         self.dispatch = dispatch
         self.busy = False
@@ -134,8 +141,12 @@ class SFTPService:
             return "failed"
         return "pending"
 
+    def _log(self, event: str, **fields: object) -> None:
+        log_event(event, sftp_id=self._service_id, session_id=self._owner_id, **fields)
+
     def connect(self, done, failed, progress):
-        self.submit(lambda backend, _: backend.connect(), done, failed, progress)
+        self.submit(lambda backend, _: backend.connect(), done, failed, progress,
+                    operation_name="connect")
 
     def list_directory(self, path, done, failed, progress):
         self.submit(lambda backend, _: backend.list_directory(path), done, failed, progress)
@@ -154,13 +165,13 @@ class SFTPService:
             for path in paths:
                 backend.upload(path, child_path(destination, path.name), report)
 
-        self.submit(copy, done, failed, progress)
+        self.submit(copy, done, failed, progress, operation_name="upload")
 
     def download(self, source, local, done, failed, progress):
         self.submit(lambda backend, report: backend.download(source, local, report),
-                    done, failed, progress)
+                    done, failed, progress, operation_name="download")
 
-    def submit(self, operation, done, failed, progress=None) -> None:
+    def submit(self, operation, done, failed, progress=None, *, operation_name=None) -> None:
         if self.closed or self.busy or self.cancelled.is_set():
             raise RuntimeError("SFTP service unavailable")
         self.busy = True
@@ -218,6 +229,8 @@ class SFTPService:
             return False
 
         def run():
+            if operation_name is not None:
+                self._log("sftp.operation_started", operation=operation_name)
             try:
                 result = operation(self.backend, report)
                 if self.cancelled.is_set():
@@ -225,9 +238,14 @@ class SFTPService:
             except Exception as error:
                 if self.cancelled.is_set():
                     error = Cancelled()
-                self.dispatch(finish, failed, error)
+                callback, value = failed, error
+                outcome = "cancelled" if isinstance(error, Cancelled) else "failed"
             else:
-                self.dispatch(finish, done, result)
+                callback, value = done, result
+                outcome = "completed"
+            if operation_name is not None:
+                self._log("sftp.operation_finished", operation=operation_name, outcome=outcome)
+            self.dispatch(finish, callback, value)
 
         self.worker = Thread(target=run, name="termia-sftp", daemon=True)
         self.worker.start()
@@ -236,6 +254,7 @@ class SFTPService:
         if self.cancelled.is_set():
             return
         self.cancelled.set()
+        self._log("sftp.disconnect_requested")
 
         def stop_backend():
             failures = 0
@@ -249,6 +268,7 @@ class SFTPService:
                     except Exception:
                         if failures:
                             self.cleanup_failed = True
+                            self._log("sftp.backend_cleanup_finished", outcome="failed")
                             return False
                         failures += 1
                         # One recovery attempt, on this same worker. Repeated
@@ -261,7 +281,8 @@ class SFTPService:
                 if not close_backend():
                     return
                 self.worker.join(0.05)
-            close_backend()
+            if close_backend():
+                self._log("sftp.backend_cleanup_finished", outcome="completed")
 
         self.close_worker = Thread(target=stop_backend, name="termia-sftp-close", daemon=True)
         self.close_worker.start()

@@ -18,7 +18,7 @@ class MainMenuActions:
     security_settings: MenuAction
     optional_tools: MenuAction
     manage_snippets: MenuAction
-    manage_notes: MenuAction
+    manage_notes: MenuAction | None
     statistics: MenuAction | None
     connection_history: MenuAction
     data_locations: MenuAction

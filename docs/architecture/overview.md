@@ -66,9 +66,11 @@ contract later.
   module as Core or an add-on.
 - Statistics, SCP and SFTP are external. Their current
   implementation and known coupling are documented in [the add-on policy](addons.md).
-- Notes, snippets, connection history, updates, and preference surfaces
-  are not classified here. Their classification requires examining actual data
-  ownership, lifecycle, and dependencies first.
+- The external Notes add-on owns its editor and dialogs. Termia supplies
+  `NotesData` for profile storage, encryption and backups, and owns the menu
+  actions and activation lifecycle.
+- Snippets, connection history, updates, and preference surfaces require further
+  classification based on their data ownership, lifecycle, and dependencies.
 
 ## Decisions versus open questions
 
@@ -87,7 +89,7 @@ Approved decisions:
 
 Open questions that require evidence and review:
 
-- Whether Notes, Snippets, SCP, history, or updates should be add-ons or remain
+- Whether Snippets, history, or updates should be add-ons or remain
   Core capabilities.
 - How feature-specific persistence should be owned and how shared settings,
   migrations, import/export, and recovery should interact with that ownership.

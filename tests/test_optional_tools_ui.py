@@ -1,16 +1,21 @@
 import os
 import unittest
+from datetime import datetime, timezone
+from threading import Event
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, GLib, Gtk
 
+from termia.addon_catalog import CatalogEntry, CatalogSnapshot, VerifiedCatalog
 from termia.dialog_window import DialogWindow
+from termia.i18n import translate_key
 from termia.main_menu import MainMenuMixin
-from termia.optional_tools_dialog import OptionalToolsDialog
+from termia.optional_tools_dialog import CatalogActions, OptionalToolsDialog
 
 
 def descendants(widget):
@@ -41,6 +46,188 @@ class OptionalToolsUITests(unittest.TestCase):
         self.assertIs(controller.window, dialog)
         dialog.response(Gtk.ResponseType.CANCEL)
         self.assertIsNone(controller.window)
+
+    def test_dns_lookup_is_installable_in_a_clean_profile(self) -> None:
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(read_only=False, encryption_locked=False)
+        installer = Mock()
+        installer.replacement_pending.return_value = False
+        controller = OptionalToolsDialog(
+            parent, store, lambda key: translate_key(key, "en"), Mock(), installer=installer,
+        )
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+
+        titles = [
+            child for child in descendants(dialog.get_content_area())
+            if isinstance(child, Gtk.Label) and child.get_text() == "DNS Lookup"
+        ]
+        self.assertEqual(len(titles), 1)
+        button = titles[0].get_mnemonic_widget()
+        self.assertIsInstance(button, Gtk.Button)
+        self.assertEqual(button.get_label(), "Download and install")
+        self.assertTrue(button.get_sensitive())
+
+    def wait_for(self, condition):
+        context = GLib.MainContext.default()
+        deadline = monotonic() + 3
+        while monotonic() < deadline:
+            if value := condition():
+                return value
+            context.iteration(False)
+            sleep(0.01)
+        self.fail("Timed out waiting for the add-on catalog")
+
+    @staticmethod
+    def catalog_entry(identifier, title, api_version=2):
+        return CatalogEntry(identifier, "0.1.0", api_version, "", "a" * 64, {"en": title}, {})
+
+    def test_delayed_catalog_fits_rows_and_retains_builtin_descriptions(self):
+        names = {
+            "diagnostics": "Diagnostics", "statistics": "Statistics", "scp": "SCP",
+            "sftp": "SFTP", "dns": "DNS Lookup", "notes": "Notes",
+        }
+        entries = tuple(self.catalog_entry(key, title) for key, title in names.items())
+        snapshot = CatalogSnapshot(VerifiedCatalog(2, entries), datetime.now(timezone.utc), stale=False)
+        release_refresh = Event()
+        self.addCleanup(release_refresh.set)
+
+        def refresh(cancel):
+            release_refresh.wait(2)
+            return snapshot
+
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(
+            read_only=False, encryption_locked=False, data=SimpleNamespace(app=SimpleNamespace(language="en")),
+        )
+        installer = Mock()
+        installer.replacement_pending.return_value = False
+        controller = OptionalToolsDialog(
+            parent, store, lambda key: translate_key(key, "en"), Mock(),
+            installer=installer, catalog=CatalogActions(2, lambda: None, refresh, Mock()),
+        )
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+        self.wait_for(lambda: dialog.get_height() > 0)
+
+        self.assertGreaterEqual(dialog.get_height(), 400)
+        release_refresh.set()
+
+        def catalog_fits():
+            scroller = dialog.get_content_area().get_first_child()
+            rows = scroller.get_child().get_child()
+            adjustment = scroller.get_vadjustment()
+            return (
+                any(isinstance(widget, Gtk.Label) and widget.get_text() == "Notes"
+                    for widget in descendants(rows))
+                and adjustment.get_page_size() >= rows.measure(Gtk.Orientation.VERTICAL, rows.get_width()).natural
+            )
+
+        self.wait_for(catalog_fits)
+        description = translate_key("addon_catalog_diagnostics_description", "en")
+        self.assertTrue(any(
+            isinstance(widget, Gtk.Label) and widget.get_text() == description
+            for widget in descendants(dialog.get_content_area())
+        ))
+        dialog.response(Gtk.ResponseType.CANCEL)
+
+    def test_signed_catalog_refresh_preserves_focus_and_unsaved_activation(self):
+        older = self.catalog_entry("cached", "Cached add-on")
+        newer = self.catalog_entry("new", "New official add-on")
+        incompatible = self.catalog_entry("future", "Future add-on", api_version=3)
+        date = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        release_refresh = Event()
+        self.addCleanup(release_refresh.set)
+
+        def refresh(cancel):
+            release_refresh.wait()
+            return CatalogSnapshot(VerifiedCatalog(2, (newer, incompatible)), date, stale=False)
+
+        state = {"local": ("Local add-on", True)}
+        def installed():
+            return [(key, title, "", enabled, True) for key, (title, enabled) in state.items()]
+
+        def register(identifier):
+            state[identifier] = ("New official add-on", False)
+
+        download = Mock()
+        apply = Mock()
+        catalog = CatalogActions(
+            api_version=2, load=lambda: CatalogSnapshot(VerifiedCatalog(1, (older,)), date, stale=True),
+            refresh=refresh, install=download,
+        )
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(
+            read_only=False, encryption_locked=False, data=SimpleNamespace(app=SimpleNamespace(language="en")),
+        )
+        installer = Mock()
+        installer.replacement_pending.return_value = False
+        installer.has_destination.return_value = False
+        controller = OptionalToolsDialog(
+            parent, store, lambda key: translate_key(key, "en"), Mock(),
+            external_options=installed, external_apply=apply, installer=installer,
+            register_installed=register, catalog=catalog,
+        )
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+
+        def label(value):
+            return next((child for child in descendants(dialog.get_content_area())
+                         if isinstance(child, Gtk.Label) and child.get_text() == value), None)
+
+        self.wait_for(lambda: label("Cached add-on"))
+        self.assertFalse(label("Cached add-on").get_mnemonic_widget().get_sensitive())
+        local_switch = label("Local add-on").get_mnemonic_widget()
+        self.assertTrue(local_switch.grab_focus())
+        local_switch.set_active(False)
+        release_refresh.set()
+
+        title = self.wait_for(lambda: label("New official add-on"))
+        self.assertIsNone(label("Future add-on"))
+        self.assertIsNone(label("Cached add-on"))
+        refreshed_switch = label("Local add-on").get_mnemonic_widget()
+        self.assertIs(dialog.get_focus(), refreshed_switch)
+        self.assertFalse(refreshed_switch.get_active())
+        self.assertTrue(title.get_mnemonic_widget().get_sensitive())
+        title.get_mnemonic_widget().emit("clicked")
+        self.wait_for(lambda: isinstance(label("New official add-on").get_mnemonic_widget(), Gtk.Switch))
+        self.assertIs(download.call_args.args[0], newer)
+        self.assertFalse(download.call_args.args[2])
+        dialog.response(Gtk.ResponseType.OK)
+        apply.assert_called_once_with("local", False)
+
+    def test_signed_catalog_offline_shows_uninstalled_addons_and_refresh_date(self):
+        entry = self.catalog_entry("cached", "Cached add-on")
+        date = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        snapshot = CatalogSnapshot(VerifiedCatalog(1, (entry,)), date, stale=True)
+        catalog = CatalogActions(2, lambda: snapshot, lambda cancel: snapshot, Mock())
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(
+            read_only=False, encryption_locked=False, data=SimpleNamespace(app=SimpleNamespace(language="en")),
+        )
+        installer = Mock()
+        installer.replacement_pending.return_value = False
+        controller = OptionalToolsDialog(
+            parent, store, lambda key: translate_key(key, "en"), Mock(), installer=installer, catalog=catalog,
+        )
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+        message = translate_key("addon_catalog_stale", "en").format(date=date.astimezone().strftime("%x %X"))
+
+        def labels():
+            return [child for child in descendants(dialog.get_content_area()) if isinstance(child, Gtk.Label)]
+
+        self.wait_for(lambda: any(label.get_text() == message for label in labels()))
+        title = next(label for label in labels() if label.get_text() == "Cached add-on")
+        self.assertTrue(title.get_mnemonic_widget().get_sensitive())
 
     def test_main_menu_only_shows_statistics_when_enabled(self) -> None:
         class Host(MainMenuMixin):

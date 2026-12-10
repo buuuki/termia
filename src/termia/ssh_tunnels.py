@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from gi.repository import Gio, GLib
 
 from .models import Server
-from .session_commands import build_ssh_command
+from .session_commands import InvalidSshEndpoint, build_ssh_command
 
 READY = b"TERMIA_LOCAL_FORWARD_READY"
 
@@ -162,8 +162,12 @@ class SshTunnels:
         if ssh is None:
             raise TunnelError("ssh_missing")
 
-        command = build_ssh_command(server, ssh, include_startup_command=False)
-        endpoint = command.pop()
+        try:
+            command = build_ssh_command(server, ssh, include_startup_command=False)
+        except InvalidSshEndpoint:
+            raise TunnelError("ssh_invalid_endpoint") from None
+        endpoint = command[-1]
+        del command[-2:]
         command.extend([
             "-F", os.devnull, "-N", "-T",
             "-o", "StrictHostKeyChecking=yes",

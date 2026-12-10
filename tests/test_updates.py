@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from threading import Event
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 from termia.update_controller import CheckResult, UpdateController
 from termia.update_dependencies import DependencyPlan
@@ -159,6 +159,60 @@ class InstallerTests(unittest.TestCase):
             adapter.prepare(candidate, Path(directory), Event())
         self.assertFalse(any(call.args[0][0] == "/usr/bin/pkexec" for call in run.call_args_list))
 
+    def test_git_prepare_resolves_selected_annotated_tag_without_rewriting_fetch_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, checkout = root / "source", root / "checkout"
+            source.mkdir()
+
+            def git(repo, *args):
+                return subprocess.run(
+                    ["git", "-C", str(repo), "-c", "user.name=Test",
+                     "-c", "user.email=test@example.invalid", *args],
+                    check=True, capture_output=True, text=True,
+                ).stdout.strip()
+
+            git(source, "init", "-b", "main")
+            git(source, "commit", "--allow-empty", "-m", "current release")
+            git(source, "tag", "v0.6.0-beta.1")
+            original = git(source, "rev-parse", "HEAD")
+            git(root, "clone", "--branch", "main", str(source), str(checkout))
+            git(checkout, "fetch", "--no-tags", str(source), "refs/tags/v0.6.0-beta.1")
+            ref_file = checkout / ".git" / "FETCH_HEAD"
+            fetch_head = ref_file.read_bytes()
+            git(source, "commit", "--allow-empty", "-m", "selected release")
+            git(source, "tag", "-a", "v0.6.0-beta.2", "-m", "selected release")
+            target = git(source, "rev-parse", "HEAD")
+
+            def use_local_source(args, cancel, **kwargs):
+                if "fetch" in args:
+                    self.assertIn(REPOSITORY + ".git", args)
+                    args = list(args)
+                    args[args.index(REPOSITORY + ".git")] = str(source)
+                    args[args.index("protocol.file.allow=never")] = "protocol.file.allow=always"
+                return command(args, cancel, **kwargs)
+
+            candidate = select_release([release()], "0.6.0-beta.1")
+            adapter = GitInstaller(checkout, "0.6.0-beta.1", run=use_local_source)
+            self.assertEqual(adapter.prepare(candidate, root, Event()), target)
+            self.assertEqual(ref_file.read_bytes(), fetch_head)
+            self.assertEqual(git(checkout, "rev-parse", "HEAD"), original)
+
+    def test_git_rejects_a_release_tag_changed_after_preparation(self):
+        candidate = select_release([release()], "0.6.0-beta.1")
+        adapter = GitInstaller(Path("/synthetic"), "0.6.0-beta.1")
+        adapter.original_head = "original"
+        adapter.availability = Mock(return_value="")
+        adapter.git = Mock(side_effect=["original", "different"])
+
+        with self.assertRaisesRegex(UpdateError, "update_checkout_blocked"):
+            adapter.apply("reviewed", candidate)
+
+        self.assertEqual(adapter.git.call_args_list, [
+            call("rev-parse", "HEAD"),
+            call("rev-parse", "--verify", "--end-of-options", "refs/tags/v0.6.0-beta.2^{commit}", cancel=None),
+        ])
+
     def test_git_applies_fast_forward_but_preserves_ignored_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -174,6 +228,7 @@ class InstallerTests(unittest.TestCase):
             git("add", "-f", "protected")
             git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "next")
             target = git("rev-parse", "HEAD")
+            git("tag", "v0.6.0-beta.2")
             git("checkout", "-B", "main", previous)
             (root / "protected").write_text("local ignored data")
             adapter = GitInstaller(root, "0.6.0-beta.1")

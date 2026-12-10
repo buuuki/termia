@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 import shlex
+import sys
 
 import gi
 
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk
 
+from .command_completion import COMMAND_COMPLETION_SOCKET, SEND_COMMAND_EVENT
 from .constants import DEFAULT_PROMPT_COLOR
 from .models import TerminalSettings
 
@@ -106,6 +108,8 @@ def build_local_prompt_shell_command(
     settings: TerminalSettings,
     bash_path: str,
     shell_arguments: list[str] | None = None,
+    *,
+    report_command_completion: bool = False,
 ) -> list[str]:
     quoted_ps1 = shlex.quote(build_prompt_ps1(settings))
     rcfile_lines = [
@@ -113,6 +117,29 @@ def build_local_prompt_shell_command(
         'PS1="$TERMIA_PS1"',
         "export PS1",
     ]
+    if report_command_completion:
+        # Preserve the user's hooks and their view of the last exit status.
+        send_event = f"{shlex.quote(sys.executable)} -I -c {shlex.quote(SEND_COMMAND_EVENT)}"
+        rcfile_lines.extend((
+            f'if [[ -n "${{{COMMAND_COMPLETION_SOCKET}-}}" ]] && shopt -q promptvars; then',
+            f'    __termia_completion_socket="${COMMAND_COMPLETION_SOCKET}"',
+            f"    unset {COMMAND_COMPLETION_SOCKET}",
+            "    __termia_send_command_event() {",
+            f'        {send_event} "$__termia_completion_socket" "$1" 2>/dev/null',
+            "    }",
+            "    __termia_capture_status() {",
+            "        __termia_command_status=$?",
+            '        return "$__termia_command_status"',
+            "    }",
+            "    __termia_report_status() {",
+            "        local prompt_status=$?",
+            '        __termia_send_command_event "$__termia_command_status"',
+            '        return "$prompt_status"',
+            "    }",
+            '    PROMPT_COMMAND=(__termia_capture_status "${PROMPT_COMMAND[@]}" __termia_report_status)',
+            "    PS0='$( __termia_send_command_event start )'\"${PS0-}\"",
+            "fi",
+        ))
     command = build_bash_rcfile_shell_command(bash_path, shell_arguments, rcfile_lines)
     script = f"export TERMIA_PS1={quoted_ps1}; {command[-1]}"
     return [bash_path, "-lc", script]

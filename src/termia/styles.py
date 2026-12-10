@@ -8,7 +8,14 @@ from .constants import (
     DEFAULT_NOTES_EDITOR_FOREGROUND,
     DEFAULT_TERMINAL_FOREGROUND,
 )
-from .theme_styles import DARK_GLOW_THEME, build_dark_glow_css, build_interaction_css
+from .theme_styles import (
+    DARK_GLOW_CLASS,
+    DARK_GLOW_THEME,
+    build_dark_glow_css,
+    build_flat_chrome_css,
+    build_interaction_css,
+    build_main_header_spacing_css,
+)
 
 
 def build_application_css(
@@ -21,6 +28,9 @@ def build_application_css(
     include_retron: bool = True,
 ) -> bytes:
     thickness = max(1, split_separator_thickness)
+    standard_windows = f"window:not(.{DARK_GLOW_CLASS})"
+    standard_chrome = build_flat_chrome_css(standard_windows, standard=True)
+    standard_header_spacing = build_main_header_spacing_css(standard_windows)
     return (
         ".termia-connections-tree { background: transparent; } "
         "window.termia-notes-window:not(.termia-dark-glow) "
@@ -60,7 +70,7 @@ def build_application_css(
         f"color: {terminal_foreground}; border: 0; }} "
         "window:not(.termia-dark-glow) .termia-terminal-pane > .termia-pane-status.active { "
         f"background-color: mix({terminal_background}, {terminal_foreground}, 0.04); }} "
-        "window:not(.termia-dark-glow) .termia-pane-status > label { "
+        "window:not(.termia-dark-glow) .termia-pane-status > label:not(.termia-command-completion-badge) { "
         f"color: {terminal_foreground}; }} "
         "window:not(.termia-dark-glow) .termia-pane-status > label.dim-label { opacity: 1; } "
         "window:not(.termia-dark-glow) .termia-pane-status > .termia-status-timer { "
@@ -98,8 +108,41 @@ def build_application_css(
         ".termia-terminal-paste-preview { border: 1px solid #000000; } "
         ".termia-tab-label { padding: 7px 10px; margin: 0 2px; border-radius: 8px; "
         "background: transparent; border: 0; box-shadow: none; } "
+        "window:not(.termia-dark-glow) .termia-tab-label:not(.active):not(:hover):not(.dragging) "
+        "{ background: alpha(@theme_fg_color, 0.03); } "
         ".termia-tab-label:hover { background: alpha(@theme_fg_color, 0.06); } "
         ".termia-tab-label.active { background: alpha(@theme_fg_color, 0.13); } "
+        ".termia-command-completion-badge { font-weight: 700; margin: 0 3px; } "
+        ".termia-command-succeeded > .termia-command-completion-badge { color: #26965D; } "
+        ".termia-command-failed > .termia-command-completion-badge { color: #D34343; } "
+        ".termia-terminal-pane.termia-command-succeeded { "
+        "outline: 1px solid alpha(#26965D, 0.35); outline-offset: -1px; "
+        "animation: termia-pane-command-success 1.6s ease-in-out 6; } "
+        ".termia-terminal-pane.termia-command-failed { "
+        "outline: 1px solid alpha(#D34343, 0.35); outline-offset: -1px; "
+        "animation: termia-pane-command-error 1.6s ease-in-out 6; } "
+        "@keyframes termia-pane-command-success { "
+        "50% { outline-color: alpha(#26965D, 0.95); } } "
+        "@keyframes termia-pane-command-error { "
+        "50% { outline-color: alpha(#D34343, 0.95); } } "
+        "@keyframes termia-command-success { "
+        "50% { background-color: alpha(#26965D, 0.48); "
+        "box-shadow: inset 0 0 0 2px alpha(#26965D, 0.85); } } "
+        "@keyframes termia-command-error { "
+        "50% { background-color: alpha(#D34343, 0.48); "
+        "box-shadow: inset 0 0 0 2px alpha(#D34343, 0.85); } } "
+        ".termia-tab-label.termia-command-succeeded:not(.dragging) { "
+        "animation: termia-command-success 1.6s ease-in-out 6; } "
+        ".termia-tab-label.termia-command-failed:not(.dragging) { "
+        "animation: termia-command-error 1.6s ease-in-out 6; } "
+        "@keyframes termia-status-command-success { "
+        "50% { box-shadow: inset 0 0 0 32px alpha(#26965D, 0.20); } } "
+        "@keyframes termia-status-command-error { "
+        "50% { box-shadow: inset 0 0 0 32px alpha(#D34343, 0.20); } } "
+        ".termia-pane-status.termia-command-succeeded:not(.dragging) { "
+        "animation: termia-status-command-success 1.6s ease-in-out 6; } "
+        ".termia-pane-status.termia-command-failed:not(.dragging) { "
+        "animation: termia-status-command-error 1.6s ease-in-out 6; } "
         ".termia-tab-label.dragging, "
         "window:not(.termia-dark-glow) .termia-terminal-pane > .termia-pane-status.dragging { "
         "background: alpha(@theme_selected_bg_color, 0.25); opacity: 0.72; } "
@@ -149,4 +192,7 @@ def build_application_css(
         "border-color: @theme_selected_bg_color; color: @theme_fg_color; } "
         ".termia-required-marker { font-size: 1.2em; font-weight: 700; } "
         ".termia-required-hint { color: alpha(@theme_fg_color, 0.8); } "
+        ".termia-connection-error { color: mix(currentColor, #e01b24, 0.30); font-weight: 600; } "
+        f"{standard_chrome}"
+        f"{standard_header_spacing}"
     ).encode() + (build_dark_glow_css(dark_glow_border_color).encode() if include_retron and theme == DARK_GLOW_THEME else b"") + (build_interaction_css(theme, terminal_background, terminal_foreground, dark_glow_border_color).encode() if include_retron else b"")

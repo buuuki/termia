@@ -4,10 +4,8 @@ Termia es un gestor de conexiones SSH y espacios de trabajo de terminal para Lin
 Reúne sesiones locales y remotas, espacios de trabajo guardados y transferencias
 de archivos en terminales VTE integrados con GTK 4.
 
-**Este README describe `0.6.5-beta`.**
-Incluye túneles SSH locales, controles de paneles divididos con sesiones activas
-y complementos separados de Diagnósticos, Estadísticas, SCP y SFTP. Sigue
-la validación y la publicación en [#582](https://github.com/buuuki/termia/issues/582).
+Este README describe `0.6.6-beta`. Sigue la validación y la publicación
+en [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia con varias sesiones SSH integradas](../img/termia-screenshot.png)
 
@@ -18,6 +16,9 @@ la validación y la publicación en [#582](https://github.com/buuuki/termia/issu
 - Terminales locales y SSH con pestañas, paneles divididos y ventanas separables.
   Usa `Ctrl+Shift+flechas` para moverte entre paneles de Termia; `Ctrl+flechas`
   queda disponible para aplicaciones del terminal como tmux.
+- La opción **Personalizar prompt local** está activada por defecto para Bash.
+  Si un comando termina fuera de foco, emiten pulsos la pestaña, el borde del
+  panel y la barra de estado. El ✓ verde o el ! rojo sigue visible hasta que vuelves al terminal.
 - Conexiones organizadas en grupos anidados, favoritos y conexiones recientes.
   El sidebar de conexiones empieza oculto; usa su botón de cabecera para mostrarlo.
   Los paneles laterales de conexiones y Notas recuerdan su ancho entre sesiones.
@@ -63,8 +64,9 @@ la validación y la publicación en [#582](https://github.com/buuuki/termia/issu
 - Notas personales o asociadas a servidores, con guardado automático,
   categorías e importación/exportación. Haz clic derecho en una pestaña para
   renombrar, eliminar, clonar, guardar o cerrarla; el editor conserva el estado
-  de guardado y la fecha de modificación. Abre **Herramientas → Notas**;
-  su sidebar se oculta en cada apertura y puedes mostrarlo con su botón de cabecera.
+  de guardado y la fecha de modificación. Instala y activa el complemento Notes para abrir **Herramientas → Notas**.
+  Termia conserva las notas guardadas al desactivar o retirar el complemento.
+  Su panel lateral se oculta en cada apertura y puedes mostrarlo con su botón de cabecera.
   El cursor de inserción sigue el color del texto del editor. Cambia los colores
   con los selectores de la barra; arrastrar un color sobre la nota no lo inserta.
 - Datos de conexión locales con cifrado opcional mediante contraseña maestra.
@@ -85,6 +87,12 @@ preferencias del terminal: se guardan para el tema seleccionado. Los colores
 del editor de Notas siguen siendo independientes.
 Retron añade espacio interior al terminal y una barra de título tenue sin
 halo luminoso.
+
+Los botones de icono de la barra de título y del listado de servidores se
+realzan sin recuadro. Retron aplica el mismo estilo a las X y al selector de
+pestañas. El fondo de la pestaña seleccionada destaca más que el de la pestaña
+bajo el puntero.
+
 Con Retron activo, abre el editor de apariencia desde **Herramientas**, la cuadrícula de la barra de
 título, o desde **General**. Ambos accesos abren la misma ventana.
 **Campos de texto → Componente con foco** permite ajustar los bordes y halos de entradas
@@ -116,16 +124,22 @@ compartidos de Notas, snippets, SFTP, preferencias y registros del actualizador.
 colores del editor de Notas son independientes; los diálogos del portal del escritorio
 pueden conservar el tema del sistema.
 
-Diagnósticos, Estadísticas, SCP y SFTP se
-distribuyen por separado. Abre **Complementos** y pulsa **Descargar e instalar**
-para el complemento oficial que quieras. Termia verifica su suma y lo registra
-en la sesión. Actívalo y pulsa **Guardar** para usarlo sin reiniciar. La
-reinstalación de un complemento existente se aplica al reiniciar.
+Diagnósticos, Estadísticas, SCP, SFTP, Consulta DNS y Notes se distribuyen por
+separado. Abre **Complementos** y pulsa **Descargar e instalar**.
+Termia verifica la firma del catálogo y comprueba la suma del paquete con la
+del catálogo firmado. Activa el complemento y pulsa **Guardar** para usarlo de
+inmediato. Al reinstalar un complemento, el reemplazo se aplica al reiniciar y
+conserva su estado de activación.
+
+La versión anterior `0.6.5-beta` ofrecía Diagnósticos, Estadísticas, SCP y SFTP
+desde una lista integrada e incluía su propio editor de Notas. Para usar el editor
+externo en `0.6.6-beta`, instala y activa **Notes** desde
+**Complementos**. Consulta DNS necesita el comando local `dig` para DNS y
+`whois` para WHOIS.
 
 La ventana puede redimensionarse y permanece disponible mientras usas los
 terminales. Los plugins se ejecutan con los permisos de Termia. Instala solo
-plugins de confianza. Las sumas fijadas en Termia verifican los paquetes
-oficiales seleccionados para esta versión.
+plugins de confianza.
 
 Con el plugin instalado y activado, **Herramientas** abre
 **Diagnóstico de Termia**, una ventana independiente
@@ -170,30 +184,26 @@ al salir.
 
 ## Estado de la versión
 
-El paquete y las órdenes del tag de abajo se podrán usar una vez publicada
-`0.6.5-beta`. Consulta en [CHANGELOG.md](../CHANGELOG.md) los cambios desde
-[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
-El cierre inesperado de GTK/Wayland (#499) sigue en observación.
+El enlace de descarga y las órdenes de la etiqueta estarán disponibles cuando
+se publique `0.6.6-beta`. Hasta entonces, usa la [página de `0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+Consulta el [registro de cambios](../CHANGELOG.md#066-beta---2026-12-09)
+para ver las novedades desde esa versión. El
+[cierre inesperado de GTK/Wayland #499](https://github.com/buuuki/termia/issues/499) sigue en observación.
 
-Antes de actualizar, cierra Termia y copia tu perfil como respaldo.
-Instala por separado los complementos que necesites y comprueba su activación
-antes de reanudar el trabajo. Conserva la copia por si vuelves a la beta anterior.
-Antes de volver de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
-previo: la versión anterior rechaza la nueva preferencia del botón para revelar
-la barra de estado y puede restablecer las preferencias del terminal a sus
-valores predeterminados. Las versiones anteriores ignoran las anchuras de paneles.
-Las versiones anteriores a 0.6.2-beta no pueden leer el esquema 4 de conexiones.
-Para volver atrás, restaura la copia previa y conserva aparte
-los datos más recientes. Consulta la
-[compatibilidad del almacenamiento](STORAGE_MIGRATIONS.md#schema-inventory).
+Antes de actualizar, cierra Termia y haz una copia de seguridad del perfil.
+Tras actualizar, comprueba la activación de los complementos que utilizas.
+Si necesitas volver a la versión anterior, guarda por separado tus datos más
+recientes y restaura la copia previa a la actualización. Consulta la
+[compatibilidad del almacenamiento](STORAGE_MIGRATIONS.md#schema-inventory)
+para versiones anteriores y limitaciones de cada formato.
 
 ## Instalar en Ubuntu 24.04 o posterior
 
 Paquete Debian:
-[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
+[termia_0.6.6.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.6-beta/termia_0.6.6.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.5.beta-1_all.deb
+sudo apt install ./termia_0.6.6.beta-1_all.deb
 ```
 
 APT instala las dependencias necesarias, el lanzador y el icono.
@@ -239,8 +249,8 @@ Para un checkout limpio, una vez publicada la etiqueta:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
-git merge --ff-only v0.6.5-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.6-beta
+git merge --ff-only v0.6.6-beta
 ./scripts/termia-setup.sh install
 ```
 
@@ -318,7 +328,7 @@ sudo apt build-dep .
 dpkg-buildpackage -us -uc -b
 ```
 
-El paquete se crea en el directorio padre como `termia_0.6.5~beta-1_all.deb`.
+El paquete se crea en el directorio padre como `termia_0.6.6~beta-1_all.deb`.
 Una compilación local es independiente del archivo oficial de la release
 y no tiene necesariamente la misma suma de comprobación.
 

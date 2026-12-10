@@ -102,7 +102,9 @@ authentication input. Commands that return machine-readable metadata are not
 included in the log. Administrator authentication stays with the desktop agent.
 
 Git updates only fast-forward clean release checkouts to a tag fetched from the
-fixed official HTTPS repository. Requirements are read as bounded declarative
+fixed official HTTPS repository. Preparation resolves the selected tag directly
+and leaves `FETCH_HEAD` untouched. Applying the update requires that the tag
+still points to the reviewed commit. Requirements are read as bounded declarative
 Debian control metadata from the fetched commit; downloaded Python or setup
 scripts are not executed with privileges. Only validated package names are
 passed to native APT via pkexec after user approval, with removals prohibited.
@@ -128,9 +130,10 @@ to files, credentials or other process state. Only install trusted plugins;
 plugin code can crash or block Termia. Compatibility checks and caught Python
 exceptions do not provide isolation.
 
-The Add-ons window can install the official, version-pinned packages after an
-explicit user action. Termia verifies their checksums against pinned values and
-validates their manifests and archive contents. Replacements apply on restart.
+The Add-ons window can install packages from the official signed catalog after
+an explicit user action. Termia verifies the catalog using a pinned public
+key and checks package checksums against the signed entries. It also checks
+manifests and archive contents. Replacements are verified again on restart.
 Other plugins may be installed manually while Termia is closed. A checksum
 alone does not authenticate a publisher. `TERMIA_DISABLE_PLUGINS=1` prevents external code from loading
 without deleting the installed files or saved choices. See

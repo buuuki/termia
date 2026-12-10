@@ -7,6 +7,8 @@ import json
 import os
 import re
 import time
+from bisect import bisect_left, insort
+from collections.abc import Iterable
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +22,8 @@ from .config_io import (
     InvalidMasterPasswordError,
     MissingMasterPasswordError,
     StorageLimitError,
+    atomic_write,
+    connection_records,
     connection_storage_mode_from_payload,
     connections_payload,
     decoded_connections_payload,
@@ -94,6 +98,7 @@ from .notes import (
     timestamp_now,
 )
 from .notes_store import NotesFileStore
+from .profile_transaction import ProfileRecoveryError, ProfileTransaction
 from .snippets import (
     SnippetError,
     normalize_snippet,
@@ -196,8 +201,8 @@ class ConnectionHistoryStore:
     def __init__(self, path: Path, *, read_only: bool = False) -> None:
         self.path = path
         self.read_only = read_only
-        self.events: list[ConnectionHistoryEvent] = []
-        self.entries: list[ConnectionHistoryEntry] = []
+        self._entries_by_id: dict[str, ConnectionHistoryEntry] = {}
+        self._entry_order: list[tuple[str, str]] = []
         self.recovery_messages: list[str] = []
         self.load()
 
@@ -205,91 +210,119 @@ class ConnectionHistoryStore:
         if not self.path.exists():
             return
         try:
-            for raw_line in self.path.read_text(encoding="utf-8").splitlines():
-                line = raw_line.strip()
-                if not line:
-                    continue
-                try:
-                    payload = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(payload, dict):
-                    continue
-                payload, _ = migrate_history_event_payload(payload)
-                fields = ConnectionHistoryEvent.__dataclass_fields__
-                event = ConnectionHistoryEvent(**{key: value for key, value in payload.items() if key in fields})
-                if not event.event_id:
-                    event.event_id = str(uuid4())
-                self.events.append(event)
+            with self.path.open(encoding="utf-8") as history:
+                for raw_line in history:
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    try:
+                        payload = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(payload, dict):
+                        continue
+                    payload, _ = migrate_history_event_payload(payload)
+                    fields = ConnectionHistoryEvent.__dataclass_fields__
+                    event = ConnectionHistoryEvent(**{key: value for key, value in payload.items() if key in fields})
+                    entry = self._entries_by_id.get(event.session_id)
+                    if entry is None:
+                        entry = ConnectionHistoryEntry(session_id=event.session_id)
+                        self._entries_by_id[event.session_id] = entry
+                    self._merge_event(entry, event)
         except OSError:
+            self._entries_by_id.clear()
             self.recovery_messages.append(str(self.path))
             return
-        self.rebuild_entries()
+        self._entry_order = sorted(self.sort_key(entry) for entry in self._entries_by_id.values())
 
-    def rebuild_entries(self) -> None:
-        grouped: dict[str, ConnectionHistoryEntry] = {}
-        for event in self.events:
-            entry = grouped.get(event.session_id)
-            if entry is None:
-                entry = ConnectionHistoryEntry(session_id=event.session_id)
-                grouped[event.session_id] = entry
-            if event.kind:
-                entry.kind = event.kind
-            if event.title:
-                entry.title = event.title
-            if event.server_id:
-                entry.server_id = event.server_id
-            if event.server_name:
-                entry.server_name = event.server_name
-            if event.host:
-                entry.host = event.host
-            if event.port:
-                entry.port = event.port
-            if event.user:
-                entry.user = event.user
-            if event.event == "started":
-                if event.timestamp:
-                    entry.started_at = event.timestamp
-                elif event.started_at:
-                    entry.started_at = event.started_at
-            elif event.event == "ended":
-                if event.started_at:
-                    entry.started_at = event.started_at
-                elif event.timestamp and not entry.started_at:
-                    entry.started_at = event.timestamp
-                if event.ended_at:
-                    entry.ended_at = event.ended_at
-                elif event.timestamp:
-                    entry.ended_at = event.timestamp
-                if event.result:
-                    entry.result = event.result
-                if event.duration_seconds is not None:
-                    entry.duration_seconds = event.duration_seconds
-                if event.detail:
-                    entry.detail = event.detail
-        self.entries = sorted(
-            grouped.values(),
-            key=self.sort_key,
-            reverse=True,
-        )
+    @property
+    def entries(self) -> list[ConnectionHistoryEntry]:
+        return [self._entries_by_id[session_id] for _timestamp, session_id in reversed(self._entry_order)]
+
+    @staticmethod
+    def _merge_event(entry: ConnectionHistoryEntry, event: ConnectionHistoryEvent) -> None:
+        if event.kind:
+            entry.kind = event.kind
+        if event.title:
+            entry.title = event.title
+        if event.server_id:
+            entry.server_id = event.server_id
+        if event.server_name:
+            entry.server_name = event.server_name
+        if event.host:
+            entry.host = event.host
+        if event.port:
+            entry.port = event.port
+        if event.user:
+            entry.user = event.user
+        if event.event == "started":
+            if event.timestamp:
+                entry.started_at = event.timestamp
+            elif event.started_at:
+                entry.started_at = event.started_at
+        elif event.event == "ended":
+            if event.started_at:
+                entry.started_at = event.started_at
+            elif event.timestamp and not entry.started_at:
+                entry.started_at = event.timestamp
+            if event.ended_at:
+                entry.ended_at = event.ended_at
+            elif event.timestamp:
+                entry.ended_at = event.timestamp
+            if event.result:
+                entry.result = event.result
+            if event.duration_seconds is not None:
+                entry.duration_seconds = event.duration_seconds
+            if event.detail:
+                entry.detail = event.detail
 
     def sort_key(self, entry: ConnectionHistoryEntry) -> tuple[str, str]:
         return (entry.ended_at or entry.started_at, entry.session_id)
 
+    def _update_entry(self, event: ConnectionHistoryEvent) -> None:
+        entry = self._entries_by_id.get(event.session_id)
+        if entry is None:
+            entry = ConnectionHistoryEntry(session_id=event.session_id)
+            self._entries_by_id[event.session_id] = entry
+        else:
+            previous_key = self.sort_key(entry)
+            self._entry_order.pop(bisect_left(self._entry_order, previous_key))
+        self._merge_event(entry, event)
+        insort(self._entry_order, self.sort_key(entry))
+
     def append_event(self, event: ConnectionHistoryEvent) -> bool:
+        return self.append_events([event])
+
+    def append_events(self, events: list[ConnectionHistoryEvent]) -> bool:
         if self.read_only:
             return False
+        if not events:
+            return True
+        payload = "".join(
+            json.dumps(asdict(event), ensure_ascii=False, separators=(",", ":")) + "\n"
+            for event in events
+        ).encode("utf-8")
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(asdict(event), ensure_ascii=False, separators=(",", ":")))
-                handle.write("\n")
-            self.path.chmod(0o600)
+            descriptor = os.open(self.path, os.O_APPEND | os.O_CREAT | os.O_RDWR, 0o600)
+            with os.fdopen(descriptor, "a+b", buffering=0) as handle:
+                os.fchmod(handle.fileno(), 0o600)
+                offset = handle.seek(0, os.SEEK_END)
+                if offset:
+                    handle.seek(-1, os.SEEK_END)
+                    if handle.read(1) != b"\n":
+                        payload = b"\n" + payload
+                try:
+                    if handle.write(payload) != len(payload):
+                        raise OSError("Incomplete history write")
+                except OSError:
+                    handle.truncate(offset)
+                    raise
         except OSError:
             self.recovery_messages.append(str(self.path))
             return False
-        self.events.append(event)
-        self.rebuild_entries()
+        for event in events:
+            self._update_entry(event)
         return True
 
     def clear(self) -> None:
@@ -302,18 +335,16 @@ class ConnectionHistoryStore:
         except OSError:
             self.recovery_messages.append(str(self.path))
             return
-        self.events.clear()
-        self.entries.clear()
+        self._entries_by_id.clear()
+        self._entry_order.clear()
 
     def finalize_unfinished_entries(self, *, timestamp: str | None = None) -> int:
         """Close records left open by an earlier Termia process."""
         if self.read_only:
             return 0
         ended_at = timestamp or datetime.now().astimezone().isoformat(timespec="seconds")
-        unfinished = [entry for entry in self.entries if entry.started_at and not entry.ended_at]
-        finalized = 0
-        for entry in unfinished:
-            event = ConnectionHistoryEvent(
+        events = [
+            ConnectionHistoryEvent(
                 event_id=str(uuid4()),
                 session_id=entry.session_id,
                 kind=entry.kind,
@@ -329,9 +360,9 @@ class ConnectionHistoryStore:
                 port=entry.port,
                 user=entry.user,
             )
-            if self.append_event(event):
-                finalized += 1
-        return finalized
+            for entry in self.entries if entry.started_at and not entry.ended_at
+        ]
+        return len(events) if self.append_events(events) else 0
 
     def _event_payload(
         self,
@@ -390,27 +421,37 @@ class ConnectionHistoryStore:
         *,
         detail: str = "",
     ) -> None:
-        if self.read_only or session.history_end_recorded or not session.history_start_recorded:
+        self.record_ends(((session, result),), detail=detail)
+
+    def record_ends(
+        self, sessions: Iterable[tuple[TerminalSession | TerminalPane, str]], *, detail: str = "",
+    ) -> None:
+        if self.read_only:
+            return
+        pending = {}
+        for session, result in sessions:
+            if session.history_start_recorded and not session.history_end_recorded:
+                pending.setdefault(session.id, (session, result))
+        if not pending:
             return
         timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
-        duration = max(0.0, time.monotonic() - session.started_at)
-        if self.append_event(
+        now = time.monotonic()
+        events = [
             self._event_payload(
-                session,
-                session.history_kind,
-                "ended",
-                timestamp,
-                result=result,
-                duration_seconds=duration,
-                detail=detail,
+                session, session.history_kind, "ended", timestamp,
+                result=result, duration_seconds=max(0.0, now - session.started_at), detail=detail,
             )
-        ):
-            session.history_end_recorded = True
+            for session, result in pending.values()
+        ]
+        if self.append_events(events):
+            for session, _result in pending.values():
+                session.history_end_recorded = True
 
     def recent_server_ids(self, limit: int = 10) -> list[str]:
         ids: list[str] = []
         seen: set[str] = set()
-        for entry in self.entries:
+        for _timestamp, session_id in reversed(self._entry_order):
+            entry = self._entries_by_id[session_id]
             if entry.server_id and entry.server_id not in seen:
                 seen.add(entry.server_id)
                 ids.append(entry.server_id)
@@ -454,15 +495,17 @@ class SettingsStore:
     def save(self) -> None:
         if self.read_only:
             return
-        remember_terminal_theme_colors(self.app, self.terminal)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(self.path.resolve(), self.serialize(self.app, self.terminal))
+
+    @staticmethod
+    def serialize(app: AppSettings, terminal: TerminalSettings) -> bytes:
+        remember_terminal_theme_colors(app, terminal)
         payload = {
             "schema_version": CURRENT_SCHEMA_VERSION,
-            "app": asdict(self.app),
-            "terminal": asdict(self.terminal),
+            "app": asdict(app),
+            "terminal": asdict(terminal),
         }
-        self.path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        self.path.chmod(0o600)
+        return json.dumps(payload, indent=2).encode("utf-8")
 
 
 def backup_invalid_file(path: Path, read_only: bool = False) -> Path | None:
@@ -598,11 +641,29 @@ class ConnectionStore:
         self.instance_lock = InstanceWriteLock(lock_path)
         self._read_only = self.instance_lock.read_only
         self._resource_limit_error = False
+        self.invalid_connection_records = False
+        notes_path = notes_path if notes_path is not None else path.with_name(NOTES_FILE.name)
+        self.password_change = ProfileTransaction(
+            path.with_name(f".{path.name}.password-change"), path, notes_path,
+        )
+        self.configuration_change = ProfileTransaction(
+            path.with_name(f".{path.name}.configuration-change"), path, notes_path, settings_path,
+        )
+        self._profile_recovery_blocked = False
+        transactions = (self.password_change, self.configuration_change)
+        try:
+            if self._read_only:
+                self._profile_recovery_blocked = any(transaction.path.exists() for transaction in transactions)
+            else:
+                for transaction in transactions:
+                    transaction.restore()
+        except (OSError, ValueError):
+            self._profile_recovery_blocked = True
         self.settings_store = SettingsStore(settings_path, read_only=self.read_only)
         self.statistics_store = StatisticsStore(statistics_path, read_only=self.read_only)
         self.history_store = ConnectionHistoryStore(history_path, read_only=self.read_only)
         self.notes_file_store = NotesFileStore(
-            notes_path if notes_path is not None else path.with_name(NOTES_FILE.name),
+            notes_path,
             read_only=self.read_only,
         )
         self.recovery_messages: list[str] = [
@@ -637,14 +698,17 @@ class ConnectionStore:
 
     @property
     def read_only(self) -> bool:
-        return self._read_only or self.resource_limit_error
+        return (
+            self._read_only or self._profile_recovery_blocked
+            or self.resource_limit_error or self.invalid_connection_records
+        )
 
     @read_only.setter
     def read_only(self, value: bool) -> None:
         self._read_only = value
 
     def load(self) -> None:
-        if self.resource_limit_error:
+        if self._profile_recovery_blocked or self.resource_limit_error or self.invalid_connection_records:
             return
         if not self.path.exists():
             self.notes_file_store.load(
@@ -726,6 +790,13 @@ class ConnectionStore:
             return
         self.encryption_locked = False
         self.encryption_error = ""
+        groups, servers, profiles, invalid_records = connection_records(payload)
+        if invalid_records:
+            # Keep the original file and associations intact while allowing
+            # access to the profile records that can be loaded safely.
+            self.invalid_connection_records = True
+            for store in (self.notes_file_store, self.settings_store, self.statistics_store, self.history_store):
+                store.read_only = True
         legacy_statistics, embedded_statistics_migrated = migrate_embedded_statistics_payload(payload)
         if legacy_statistics and not self.statistics_store.path.exists():
             fields = StatisticsSettings.__dataclass_fields__
@@ -756,14 +827,12 @@ class ConnectionStore:
             self.settings_store.save()
             settings_migrated = True
 
-        groups = [Group(**item) for item in payload.get("groups", [])]
-        servers = [Server(**item) for item in payload.get("servers", [])]
         snippets = snippets_from_payload(payload.get("snippets", []), groups, servers)
         self.notes_file_store.load(app.connection_storage_mode, self.master_password)
         self.data = StoreData(
             groups=groups,
             servers=servers,
-            local_terminals=[LocalTerminalProfile(**item) for item in payload.get("local_terminals", [])],
+            local_terminals=profiles,
             workspaces=workspaces_from_payload(payload.get("workspaces", [])),
             snippets=snippets,
             snippet_categories=normalized_categories(payload.get("snippet_categories"), snippets),
@@ -779,9 +848,12 @@ class ConnectionStore:
         if self.notes_file_store.encryption_locked:
             self.encryption_locked = True
             self.encryption_error = self.notes_file_store.encryption_error
-        self.detach_orphaned_notes()
+        if not invalid_records:
+            self.detach_orphaned_notes()
         split_layouts_normalized = self.normalize_split_layouts()
         repaired = self.repair_references()
+        if invalid_records:
+            return
         if (
             connections_migrated
             or embedded_statistics_migrated
@@ -804,6 +876,8 @@ class ConnectionStore:
             raise ReadOnlyStoreError("Encrypted connections are locked.")
 
     def unlock_connections(self, master_password: str) -> bool:
+        if self._profile_recovery_blocked or self.invalid_connection_records:
+            return False
         self.master_password = master_password
         self.load()
         if self.encryption_locked or self.resource_limit_error:
@@ -856,14 +930,63 @@ class ConnectionStore:
             self.data.snippets,
             self.data.snippet_categories,
         )
-        live_actions = {snippet_action(snippet.id) for snippet in self.data.snippets}
-        keybindings = {
-            action: value for action, value in self.data.app.keybindings.items()
-            if not is_snippet_action(action) or action in live_actions
-        }
+        keybindings = self.connection_keybindings(self.data)
         if keybindings != self.data.app.keybindings:
             self.data.app.keybindings = keybindings
             self.save_settings()
+
+    @staticmethod
+    def connection_keybindings(data: StoreData) -> dict[str, str]:
+        live_actions = {snippet_action(snippet.id) for snippet in data.snippets}
+        return {
+            action: value for action, value in data.app.keybindings.items()
+            if not is_snippet_action(action) or action in live_actions
+        }
+
+    def replace_configuration(self, candidate: StoreData) -> None:
+        self.ensure_writable()
+        notes, categories, detached = self.notes_without_orphaned_servers(candidate)
+        notes_changed = bool(detached or categories != candidate.note_categories)
+        candidate = replace(
+            candidate, notes=notes, note_categories=categories,
+            snippet_categories=normalized_categories(candidate.snippet_categories, candidate.snippets),
+        )
+        storage_mode = candidate.app.connection_storage_mode
+        updates = {
+            self.path: storage_json_bytes(connections_payload(
+                candidate.groups, candidate.servers, candidate.local_terminals,
+                storage_mode, self.master_password, candidate.workspaces,
+                candidate.snippets, candidate.snippet_categories,
+            )),
+        }
+        if notes_changed:
+            updates[self.notes_file_store.path] = self.notes_file_store.prepare_replacement(
+                notes, categories, storage_mode, self.master_password,
+            )
+        keybindings = self.connection_keybindings(candidate)
+        settings_changed = keybindings != candidate.app.keybindings
+        if settings_changed:
+            candidate.app = replace(candidate.app, keybindings=keybindings)
+            updates[self.settings_store.path] = self.settings_store.serialize(candidate.app, candidate.terminal)
+
+        try:
+            self.configuration_change.apply(updates)
+        except ProfileRecoveryError:
+            self._profile_recovery_blocked = True
+            raise
+
+        self.data = candidate
+        if notes_changed:
+            self.notes_file_store.adopt_replacement(notes, categories)
+        if settings_changed:
+            self.settings_store.app = candidate.app
+            self.settings_store.terminal = candidate.terminal
+
+    def clear_configuration(self) -> None:
+        self.replace_configuration(replace(
+            self.data, groups=[], servers=[], local_terminals=[],
+            workspaces=[], snippets=[], snippet_categories=[],
+        ))
 
     def save_notes(self) -> None:
         if self.read_only or self.encryption_locked:
@@ -966,11 +1089,12 @@ class ConnectionStore:
             self._restore_notes(snapshot)
             raise
 
-    def detach_orphaned_notes(self) -> int:
-        server_ids = {server.id for server in self.data.servers}
+    @staticmethod
+    def notes_without_orphaned_servers(data: StoreData) -> tuple[list[Note], list[NoteCategory], int]:
+        server_ids = {server.id for server in data.servers}
         updated = []
         detached = 0
-        for note in self.data.notes:
+        for note in data.notes:
             if note.server_id and note.server_id not in server_ids:
                 note = replace(note, server_id=None, modified_at=timestamp_now())
                 detached += 1
@@ -980,10 +1104,14 @@ class ConnectionStore:
                 NoteCategory(category.name, None)
                 if category.server_id and category.server_id not in server_ids
                 else category
-                for category in self.data.note_categories
+                for category in data.note_categories
             ],
             updated,
         )
+        return updated, categories, detached
+
+    def detach_orphaned_notes(self) -> int:
+        updated, categories, detached = self.notes_without_orphaned_servers(self.data)
         if detached or categories != self.data.note_categories:
             self.data.notes = updated
             self.data.note_categories = categories
@@ -1173,6 +1301,9 @@ class ConnectionStore:
     ) -> None:
         self.history_store.record_end(session, result, detail=detail)
 
+    def record_history_ends(self, sessions: Iterable[tuple[TerminalSession | TerminalPane, str]]) -> None:
+        self.history_store.record_ends(sessions)
+
     def recent_server_ids(self, limit: int = 10) -> list[str]:
         return self.history_store.recent_server_ids(limit)
 
@@ -1233,7 +1364,6 @@ class ConnectionStore:
             )
 
         from .notes_io import (
-            atomic_write,
             encode_notes_payload,
             notes_payload,
             read_notes_file,
@@ -1266,28 +1396,16 @@ class ConnectionStore:
                 ),
             )
 
-        paths = [self.path]
-        if notes_exist:
-            paths.append(notes_path)
-        snapshots = {path: path.read_bytes() for path in paths}
-        previous_password = self.master_password
+        updates = {self.path: connection_bytes}
+        if notes_bytes is not None:
+            updates[notes_path] = notes_bytes
         try:
-            atomic_write(self.path, connection_bytes)
-            if notes_bytes is not None:
-                atomic_write(notes_path, notes_bytes)
-        except Exception as error:
-            self.master_password = previous_password
-            rollback_errors = []
-            for path, contents in snapshots.items():
-                try:
-                    atomic_write(path, contents)
-                except Exception as rollback_error:
-                    rollback_errors.append(rollback_error)
-            if rollback_errors:
-                raise MasterPasswordRollbackError(
-                    "Master password change failed and storage rollback was incomplete."
-                ) from error
-            raise
+            self.password_change.apply(updates)
+        except ProfileRecoveryError as error:
+            self._profile_recovery_blocked = True
+            raise MasterPasswordRollbackError(
+                "Master password change could not be confirmed or rolled back."
+            ) from error
         self.master_password = new_password
 
     def add_group(self, name: str, parent_id: str | None = None) -> Group:

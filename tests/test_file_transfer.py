@@ -13,7 +13,9 @@ from gi.repository import Gio, GLib, Gtk
 
 from termia.file_transfer import (
     DESTINATION,
+    SCP_STDERR_TAIL_BYTES,
     FileTransferController,
+    ScpDiagnostics,
     build_scp_commands,
     format_scp_remote_path,
     normalize_remote_destination,
@@ -51,6 +53,16 @@ class FileTransferTests(unittest.TestCase):
         state.update(overrides)
         return state
 
+    def test_stderr_diagnostics_remain_bounded_and_keep_early_authentication_result(self) -> None:
+        diagnostics = ScpDiagnostics()
+        diagnostics.append(b"PERMISSION DEN")
+        diagnostics.append(b"IED (publickey).")
+        for _ in range(1024):
+            diagnostics.append(b"x" * SCP_STDERR_TAIL_BYTES)
+
+        self.assertTrue(diagnostics.authentication_failed)
+        self.assertEqual(diagnostics.tail, b"x" * SCP_STDERR_TAIL_BYTES)
+
     def test_builds_ssh_and_scp_commands_for_files_and_directories(self) -> None:
         server = Server(
             id="server-1",
@@ -76,13 +88,30 @@ class FileTransferTests(unittest.TestCase):
 
         self.assertEqual(ssh_command[:5], ["/usr/bin/ssh", "-p", "2200", "-i", str(Path("~/.ssh/id_ed25519").expanduser())])
         self.assertEqual(
-            ssh_command[-2:],
-            ["admin@example.test", f"test -d {DESTINATION}"],
+            ssh_command[-3:],
+            ["--", "admin@example.test", f"test -d {DESTINATION}"],
         )
         self.assertNotIn("mkdir", ssh_command[-1])
         self.assertIn("-r", scp_command)
         self.assertEqual(scp_command[-1], f"admin@example.test:{DESTINATION}/")
         self.assertIn(str(file_path), scp_command)
+
+    def test_scp_separates_ipv6_destination_from_local_operands(self) -> None:
+        server = Server("server-1", "Fixture", "2001:db8::1", "admin")
+        path = Path("report:old.txt")
+        ssh_command, scp_command = build_scp_commands(
+            server, [path], "/usr/bin/ssh", "/usr/bin/scp",
+        )
+        self.assertEqual(ssh_command[-3:-1], ["--", "admin@2001:db8::1"])
+        self.assertEqual(scp_command[-3:], ["--", str(path.absolute()), f"admin@[2001:db8::1]:{DESTINATION}/"])
+
+    def test_invalid_scp_endpoint_aborts_before_host_key_lookup(self) -> None:
+        controller, _, toast = self.build_controller()
+        server = Server("server-1", "Fixture", "-alias", "admin")
+        controller.start_upload(server, [Path("report.txt")])
+        controller.inspect_known_host.assert_not_called()
+        toast.set_error.assert_called_once_with("ssh_invalid_endpoint")
+        self.assertTrue(controller.inactive_notified)
 
     def test_normalizes_absolute_remote_destinations(self) -> None:
         self.assertEqual(normalize_remote_destination(" /srv/uploads/ "), "/srv/uploads")
@@ -128,7 +157,7 @@ class FileTransferTests(unittest.TestCase):
 
         self.assertEqual(ssh_command[:2], ["/usr/bin/sshpass", "-e"])
         self.assertEqual(scp_command[:2], ["/usr/bin/sshpass", "-e"])
-        self.assertIn("file;touch compromised", scp_command)
+        self.assertIn(str(Path("file;touch compromised").absolute()), scp_command)
 
     def test_defers_upload_until_known_host_check_finishes(self) -> None:
         inspect_known_host = Mock()
@@ -198,7 +227,7 @@ class FileTransferTests(unittest.TestCase):
             server,
             scp_command,
             state,
-            "Permission denied (publickey,password).",
+            True,
         )
 
         controller.show_password_dialog.assert_called_once_with(server, scp_command, state)
@@ -346,7 +375,7 @@ class FileTransferTests(unittest.TestCase):
         )
         self.assertIs(state["process"], process)
         self.assertEqual(state["process_identity"], identity)
-        process.communicate_utf8_async.assert_called_once()
+        process.get_stderr_pipe.return_value.read_bytes_async.assert_called_once()
 
     def test_passwordless_prepare_disables_interactive_subprocess_input(self) -> None:
         controller, _parent, _toast = self.build_controller()
@@ -371,7 +400,7 @@ class FileTransferTests(unittest.TestCase):
             )
 
         flags = new_launcher.call_args.args[0]
-        self.assertEqual(flags, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+        self.assertEqual(flags, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
         launcher.set_stdin_file_path.assert_called_once_with(os.devnull)
         launcher.unsetenv.assert_any_call("SSH_ASKPASS")
         launcher.unsetenv.assert_any_call("DISPLAY")
@@ -481,7 +510,7 @@ class FileTransferTests(unittest.TestCase):
     def test_late_success_callback_does_not_continue_after_cancellation(self) -> None:
         controller, _parent, _toast = self.build_controller()
         process = Mock()
-        process.communicate_utf8_finish.return_value = (True, "", "")
+        process.wait_finish.return_value = True
         state = self.build_state(process=process, completed=True, cancelled=True)
         on_success = Mock()
 

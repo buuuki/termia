@@ -114,7 +114,7 @@ class TerminalSettings:
     split_separator_thickness: int = DEFAULT_SPLIT_SEPARATOR_THICKNESS
     ls_colors: str = DEFAULT_LS_COLORS
     ansi_palette: list[str] = field(default_factory=lambda: DEFAULT_ANSI_PALETTE.copy())
-    prompt_enabled: bool = False
+    prompt_enabled: bool = True
     prompt_template: str = r"\u@\h:\w\$ "
     prompt_color: str = DEFAULT_PROMPT_COLOR
 

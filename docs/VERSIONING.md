@@ -89,6 +89,14 @@ add-ons. Preparation and validation are tracked in
 [#582](https://github.com/buuuki/termia/issues/582). Complete source validation
 before packaging. Follow the draft and public asset gates below.
 
+### 0.6.6-beta release scope
+
+`0.6.6-beta` is the planned integrated beta from `0.6.6-dev`. Its scope includes
+the signed add-on catalog, external Notes, and audit fixes since `0.6.5-beta`.
+[#613](https://github.com/buuuki/termia/issues/613) tracks source and add-on
+compatibility validation before packaging, followed by installation and upgrade
+checks. The GTK/Wayland crash (#499) remains under observation.
+
 A release candidate is optional. A beta may become the stable release directly
 once it meets the release criteria. Publish an `rc` when an additional round
 of public validation would be useful.
@@ -131,14 +139,11 @@ state into `main`, create the matching annotated tag and GitHub release, and
 then create the next `<MAJOR.MINOR.PATCH>-dev` branch from the updated
 `main`.
 
-The published `0.6.4-beta` delivery is tracked in
-[#532](https://github.com/buuuki/termia/issues/532). Promotion does not publish
-release assets. Keep `0.6.5-dev` active until publication completes, then create `0.6.6-dev`
-from the updated `main`. Retain previous branches unless cleanup is approved.
-The branch transition does not change the application version. Future feature
-work or stable promotion requires separate approval; do not automatically
-allocate work to `0.7.0`. Update release metadata only during approved release
-preparation.
+The active `0.6.6-dev` branch was created from `main` after publication of
+`0.6.5-beta` ([#582](https://github.com/buuuki/termia/issues/582)). Retain previous
+branches unless cleanup is approved. A branch transition does not change the
+application version. Update release metadata only during approved preparation.
+Future feature scope and stable promotion require separate approval.
 
 ## Release workflow before the first stable version
 

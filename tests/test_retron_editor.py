@@ -74,7 +74,6 @@ class RetronHeaderTests(unittest.TestCase):
                 window.shutdown_in_progress = True
                 window.prepare_terminal_sessions_for_shutdown()
                 window.snippet_dialogs.shutdown()
-                window.notes_dialogs.shutdown()
                 window.retron_runtime.close()
                 window.destroy()
                 store.close()

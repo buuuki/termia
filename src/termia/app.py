@@ -5,16 +5,19 @@ import argparse
 import logging
 import os
 import signal
+from base64 import b64decode
 from dataclasses import asdict, replace
 from time import monotonic
 from weakref import WeakKeyDictionary
 
 import gi
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from .addon_catalog import CatalogCache
 from .config_actions import ConfigActionsMixin
 from .connection_dialogs import ConnectionDialogsMixin
 from .connection_history_presenter import ConnectionHistoryPresenter
@@ -46,14 +49,14 @@ from .known_hosts import inspect_known_host_async
 from .main_menu import MainMenuMixin
 from .main_menu_actions import MainMenuActions
 from .models import Server
-from .notes_dialogs import NotesDialogs
-from .notes_presenter import NotesPresenter
+from .notes_contract import NotesData
 from .notifications import (
     NOTIFICATION_ICONS,
     GroupedNotificationLabel,
     NotificationSeverity,
 )
-from .optional_tools_dialog import OptionalToolsDialog
+from .optional_tools_dialog import CatalogActions, OptionalToolsDialog
+from .plugin_runtime import API_VERSION as ADDON_API_VERSION
 from .plugin_runtime import PluginRuntime
 from .preferences import PreferencesMixin
 from .retron_runtime import RetronRuntime
@@ -82,6 +85,10 @@ from .transfer_lifecycle import ManagedTransfer
 from .ui_state import RowObject, TerminalSession
 
 logger = logging.getLogger(__name__)
+
+OFFICIAL_CATALOG_KEY = Ed25519PublicKey.from_public_bytes(
+    b64decode("mW2L1ioQ/JullWe964kxV8WfT4SrOE7luegVluANKHc=", validate=True),
+)
 
 TOAST_VISIBLE_SECONDS = 5
 SHUTDOWN_CLEANUP_DEADLINE_SECONDS = 30
@@ -149,8 +156,6 @@ class TermiaWindow(
 
         self.store = ConnectionStore(DATA_FILE)
         self.connect_system_theme_changes()
-        app.initialize_plugins(self.store)
-        self.session_observer = MetricsSessionObserver(app.plugins.publish_session_event)
         self.session_snapshot_store = SessionSnapshotStore(
             SESSION_SNAPSHOT_FILE,
             read_only=self.store.read_only,
@@ -177,6 +182,13 @@ class TermiaWindow(
         self.toast_label.set_margin_top(10)
         self.toast_label.set_margin_bottom(10)
         self.toast_hide_id: int | None = None
+        app.initialize_plugins(
+            self.store,
+            notes_ensure_writable=self.ensure_writable,
+            notes_show_error=self.toast_label.set_error,
+            notes_show_toast=self.toast_label.set_label,
+        )
+        self.session_observer = MetricsSessionObserver(app.plugins.publish_session_event)
         self.optional_tools_dialog = OptionalToolsDialog(
             self, self.store, self.t, self.toast_label.set_label,
             external_options=lambda: self.get_application().plugins.options(
@@ -186,6 +198,7 @@ class TermiaWindow(
             installer=(None if self.get_application().plugins.blocked
                        else self.get_application().plugins.installer),
             register_installed=self.get_application().plugins.register_installed,
+            catalog=self.get_application().addon_catalog,
         )
         self.history_presenter = ConnectionHistoryPresenter(
             lambda: self.store.history_store.entries,
@@ -249,26 +262,13 @@ class TermiaWindow(
             self.toast_label.set_label,
         )
         self.terminal_shortcut_handler = self.snippet_dialogs.on_terminal_shortcut
-        self.notes_presenter = NotesPresenter(
-            lambda: self.store.data.notes,
-            lambda: self.store.data.note_categories,
-            lambda: self.store.data.servers,
-        )
-        self.notes_dialogs = NotesDialogs(
-            self,
-            self.store,
-            self.notes_presenter,
-            self.t,
-            self.ensure_writable,
-            self.toast_label.set_error,
-            self.toast_label.set_label,
-        )
         self.tab_lifecycle_actions = TabLifecycleActions(
             duplicate_session=self.duplicate_session,
             disconnect_session=self.disconnect_session,
             terminate_split_processes=self.terminate_split_processes,
             confirm_session_action=self.confirm_session_action,
         )
+        self.shutdown_in_progress = False
         self.main_menu_actions = MainMenuActions(
             general_preferences=lambda: self.on_app_preferences(None),
             terminal_settings=lambda: self.on_terminal_settings(None),
@@ -276,7 +276,7 @@ class TermiaWindow(
             security_settings=lambda: self.on_security_settings(None),
             optional_tools=self.optional_tools_dialog.show,
             manage_snippets=self.snippet_dialogs.show_manager,
-            manage_notes=self.notes_dialogs.show_manager,
+            manage_notes=self.show_notes if self.notes_available() else None,
             statistics=self.show_statistics if self.statistics_available() else None,
             connection_history=self.connection_history_dialog.show,
             data_locations=self.on_data_locations,
@@ -306,10 +306,10 @@ class TermiaWindow(
             run_snippet=self.snippet_dialogs.show_picker,
         )
         self.close_confirmation_pending = False
-        self.shutdown_in_progress = False
         self.file_transfer_controllers: set[ManagedTransfer] = set()
         self.shutdown_transfers: tuple[ManagedTransfer, ...] = ()
         self.orphaned_terminal_processes: set[TerminalProcess] = set()
+        self.orphaned_cleanup_source: int | None = None
         self.shutdown_terminal_processes: tuple[TerminalProcess, ...] = ()
         self.shutdown_deadline = 0.0
         self.shutdown_force_sent = False
@@ -320,6 +320,7 @@ class TermiaWindow(
         )
         self.connect("close-request", self.on_main_window_close_request)
         self.connect("destroy", lambda *_args: self.ssh_tunnels.shutdown())
+        self.connect("destroy", self.stop_orphaned_terminal_cleanup)
         self.connect("destroy", app.plugins.close)
         self.connect("destroy", lambda *_args: self.store.close())
         if hasattr(GLib, "unix_signal_add"):
@@ -328,10 +329,14 @@ class TermiaWindow(
         self._build_ui()
         if self.store.resource_limit_error:
             self.toast_label.set_error(self.t("storage_limit_rejected"))
+        elif getattr(self.store, "invalid_connection_records", False):
+            self.toast_label.set_error(self.t("connection_records_invalid"))
         elif self.store.recovery_messages:
             self.toast_label.set_label(
                 self.t("config_file_recovered").format(path=self.store.recovery_messages[0])
             )
+        elif self.session_snapshot_store.invalid_snapshot:
+            self.toast_label.set_warning(self.t("session_snapshot_invalid"))
         elif self.store.read_only:
             self.toast_label.set_label(self.t("read_only_mode_enabled"))
         self.set_sidebar_visible(False)
@@ -504,7 +509,10 @@ class TermiaWindow(
             self.apply_app_theme()
             self.refresh_translated_chrome()
             self.refresh_list()
-            self.toast_label.set_label(self.t("connections_unlocked"))
+            if getattr(self.store, "invalid_connection_records", False):
+                self.toast_label.set_error(self.t("connection_records_invalid"))
+            else:
+                self.toast_label.set_label(self.t("connections_unlocked"))
             snapshot_store = getattr(self, "session_snapshot_store", None)
             if snapshot_store is None:
                 self.schedule_startup_local_terminal()
@@ -514,6 +522,9 @@ class TermiaWindow(
                 if self.store.data.app.restore_sessions_on_startup
                 else []
             )
+            if (getattr(snapshot_store, "invalid_snapshot", False)
+                    and not getattr(self.store, "invalid_connection_records", False)):
+                self.toast_label.set_warning(self.t("session_snapshot_invalid"))
             self.schedule_startup_restore_or_local()
             return
         if getattr(self.store, "resource_limit_error", False):
@@ -564,9 +575,13 @@ class TermiaWindow(
     def begin_main_window_shutdown(self) -> None:
         if self.shutdown_in_progress:
             return
-        if not self.notes_dialogs.prepare_shutdown():
+        blocker = self.get_application().plugins.shutdown_blocker()
+        if blocker is not None:
+            language = normalize_language(self.store.data.app.language)
+            self.toast_label.set_error(
+                self.t("addon_external_failed").format(name=blocker.name(language))
+            )
             return
-        self.save_sidebar_width()
         self.shutdown_in_progress = True
         self.stop_tab_drag_scroll()
         self.shutdown_deadline = monotonic() + SHUTDOWN_CLEANUP_DEADLINE_SECONDS
@@ -574,11 +589,21 @@ class TermiaWindow(
         self.shutdown_transfers = tuple(self.file_transfer_controllers)
         log_event("application.shutdown_started", sessions=len(self.session_registry.sessions()))
         self.snippet_dialogs.shutdown()
-        self.notes_dialogs.shutdown()
         self.ssh_tunnels.shutdown()
         self.cancel_file_transfers(close_dialog=True)
-        self.save_session_snapshot_before_close()
-        self.save_history_before_close()
+        failed_save = False
+        for operation, save in (
+            ("sidebar_width", self.save_sidebar_width),
+            ("session_snapshot", self.save_session_snapshot_before_close),
+            ("connection_history", self.save_history_before_close),
+        ):
+            try:
+                save()
+            except (OSError, TypeError, ValueError):
+                logger.warning("event=application.shutdown_save_failed operation=%s", operation)
+                failed_save = True
+        if failed_save:
+            self.toast_label.set_error(self.t("shutdown_save_failed"))
         self.session_observer.shutdown(self.session_registry.sessions())
         self.prepare_terminal_sessions_for_shutdown()
         self.terminate_open_terminal_processes()
@@ -648,6 +673,25 @@ class TermiaWindow(
             controller.cancel_active_transfer(close_dialog=True)
             self.toast_label.set_error(self.t("addon_open_failed"))
 
+    def notes_available(self) -> bool:
+        plugin = self.get_application().plugins.plugins.get("notes")
+        return bool(
+            not self.shutdown_in_progress and plugin and "notes_data" in plugin.capabilities
+            and plugin.requested_enabled and plugin.instance is not None and not plugin.problem
+        )
+
+    def show_notes(self) -> None:
+        if self.notes_available():
+            self.get_application().plugins.show(
+                "notes", normalize_language(self.store.data.app.language)
+            )
+
+    def show_server_notes(self, server_id: str) -> None:
+        if self.notes_available():
+            self.get_application().plugins.show_session(
+                "notes", normalize_language(self.store.data.app.language), server_id,
+            )
+
     def statistics_available(self):
         plugin = self.get_application().plugins.plugins.get("statistics")
         return bool(plugin and plugin.requested_enabled and plugin.instance and not plugin.problem)
@@ -668,11 +712,11 @@ class TermiaWindow(
             return
         from .workspace_layout import capture_workspace_tabs
 
+        visible = self.visible_sessions_in_tab_order()
+        visible_ids = {session.id for session in visible}
+        remaining = [session for session in self.session_registry.sessions() if session.id not in visible_ids]
         self.session_snapshot_store.save(
-            capture_workspace_tabs(
-                self.session_registry.sessions(),
-                include_local_context=False,
-            )
+            capture_workspace_tabs((*visible, *remaining), include_local_context=False)
         )
 
     def finish_main_window_shutdown(self) -> bool:
@@ -851,15 +895,11 @@ class TermiaWindow(
         self.external_tool_ids = set()
         self.register_external_tools()
         self.tool_registry.register(Tool(
-            "notes", "notes_title", "accessories-text-editor-symbolic",
-            self.notes_dialogs.show_manager,
-            lambda: not self.shutdown_in_progress and not self.store.encryption_locked,
-        ))
-        self.tool_registry.register(Tool(
             "ssh-tunnels", "ssh_tunnels", "network-transmit-receive-symbolic",
             self.ssh_tunnels.show, self.ssh_tunnels.available,
         ))
         self.tool_launcher = ToolLauncher(self.tool_registry, self.t)
+        self.tool_launcher.add_css_class("termia-tools-launcher")
         self.connect("destroy", lambda *_: self.tool_launcher.close())
         header.pack_end(self.tool_launcher)
 
@@ -919,6 +959,7 @@ class TermiaWindow(
         body.set_shrink_end_child(True)
 
         sidebar_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        sidebar_actions.add_css_class("termia-sidebar-actions")
         add_group = Gtk.Button(icon_name="folder-new-symbolic")
         self.add_group_button = add_group
         add_group.connect("clicked", self.on_add_group)
@@ -1248,7 +1289,10 @@ class TermiaWindow(
                     identifier, normalize_language(self.store.data.app.language)
                 ),
                 lambda plugin=plugin: (not self.shutdown_in_progress
-                                       and plugin.instance is not None and not plugin.problem),
+                                       and plugin.instance is not None and not plugin.problem
+                                       and (plugin.id != "notes" or (
+                                           self.notes_available() and not self.store.encryption_locked
+                                       ))),
             ))
             self.external_tool_ids.add(plugin.id)
 
@@ -1445,27 +1489,47 @@ class TermiaApp(Gtk.Application):
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE)
 
-    def initialize_plugins(self, store):
+    def initialize_plugins(
+        self, store, *, notes_ensure_writable=None, notes_show_error=None, notes_show_toast=None,
+    ):
         def diagnostics_context():
             return asdict(self.diagnostic_context())
 
+        capabilities = {
+            "diagnostics_context": diagnostics_context,
+            "context": diagnostics_context,  # Compatibility alias for API 2 plugins.
+            "session_events": 1,
+            "scp_upload_ui": 1,
+            "sftp_explorer": 1,
+            "statistics_data": StatisticsData(store),
+            "attach_window": self.add_window,
+            "apply_style": self.apply_addon_style,
+        }
+        if notes_ensure_writable is not None and notes_show_error is not None and notes_show_toast is not None:
+            capabilities.update(
+                notes_data=NotesData(store),
+                notes_ensure_writable=notes_ensure_writable,
+                notes_show_error=notes_show_error,
+                notes_show_toast=notes_show_toast,
+            )
         self.plugins = PluginRuntime(
-            PLUGINS_DIR, PLUGIN_SETTINGS_DIR,
-            {
-                "diagnostics_context": diagnostics_context,
-                "context": diagnostics_context,  # Compatibility alias for API 2 plugins.
-                "session_events": 1,
-                "scp_upload_ui": 1,
-                "sftp_explorer": 1,
-                "statistics_data": StatisticsData(store),
-                "attach_window": self.add_window,
-                "apply_style": self.apply_addon_style,
-            },
+            PLUGINS_DIR, PLUGIN_SETTINGS_DIR, capabilities,
             blocked=os.environ.get("TERMIA_DISABLE_PLUGINS") == "1",
             changed=self.refresh_plugin_actions,
+            catalog_key=OFFICIAL_CATALOG_KEY,
             legacy_defaults={"statistics": store.data.app.statistics_enabled,
                              "sftp": store.data.app.sftp_enabled},
         )
+        self.addon_catalog = None
+        if OFFICIAL_CATALOG_KEY is not None and not self.plugins.blocked:
+            installer = self.plugins.installer
+            cache = CatalogCache(PLUGIN_SETTINGS_DIR / "catalog.json", OFFICIAL_CATALOG_KEY)
+            self.addon_catalog = CatalogActions(
+                ADDON_API_VERSION,
+                cache.load,
+                lambda cancel: cache.refresh(installer.download_catalog, cancel),
+                installer.install_catalog_entry,
+            )
         self.connect("shutdown", self.plugins.close)
 
     @staticmethod
@@ -1496,7 +1560,9 @@ class TermiaApp(Gtk.Application):
                         window.sftp_tool.cancel_all()
                     available = window.statistics_available()
                     window.main_menu_actions = replace(
-                        window.main_menu_actions, statistics=window.show_statistics if available else None,
+                        window.main_menu_actions,
+                        statistics=window.show_statistics if available else None,
+                        manage_notes=window.show_notes if window.notes_available() else None,
                     )
                     window.terminal_menu_actions = replace(
                         window.terminal_menu_actions,

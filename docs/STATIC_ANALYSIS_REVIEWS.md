@@ -109,6 +109,16 @@ variables. The only interpolated argument is the tag pattern derived from the
 declared package version. Each query has a two-second timeout. Both records
 are bound to the module's source digest so changes to the queries trigger review.
 
+## Git release tag context for #605
+
+The updater resolves the selected tag directly and checks that it still names
+the reviewed commit before applying the update. A local Git fixture covers
+annotated tag resolution and preservation of `FETCH_HEAD`. The reviewed
+B603 subprocess call keeps the same absolute executables, argument vectors,
+environment filtering and authorization boundaries. This refresh covers only
+the `update_installers.py` context digest and preserves all existing findings
+and review decisions.
+
 ## Validation
 
 ```bash

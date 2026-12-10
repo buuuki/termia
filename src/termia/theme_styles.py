@@ -9,6 +9,71 @@ from .retron_style_values import (
     DEFAULT_DARK_GLOW_BORDER_COLOR,
 )
 
+PROFILE_BUTTON_SELECTOR = (
+    "button:not(.termia-tab-close):not(.minimize):not(.maximize):not(.close):not(.termia-status-reveal)"
+)
+WINDOW_CONTROLS = tuple(f"windowcontrols button.{action}" for action in ("minimize", "maximize", "close"))
+
+
+def build_main_header_spacing_css(root: str) -> str:
+    header = f"{root} headerbar.termia-main-header"
+    end = f"{header} > windowhandle > box > box.end"
+    controls = f"{end} > windowcontrols.end"
+    tools = f"{end} > menubutton.termia-tools-launcher"
+    return (
+        f"{end}, {controls} {{ border-spacing: 6px; }} "
+        f"{controls}:dir(ltr) {{ margin-left: 0; }} "
+        f"{controls}:dir(rtl) {{ margin-right: 0; }} "
+        f"{tools} {{ margin-left: 0; margin-right: 0; }} "
+        f"{tools} > button, {controls} > button {{ min-width: 32px; "
+        "padding-left: 0; padding-right: 0; margin-left: 0; margin-right: 0; "
+        "border-left-width: 0; border-right-width: 0; } "
+    )
+
+
+def build_flat_chrome_css(root: str, *, standard: bool = False) -> str:
+    """Keep icon feedback on selected controls without painting a frame."""
+    header_side = "headerbar > windowhandle > box > box"
+    # Follow the header's direct children and Termia's single action group.
+    # Descendant selectors would also match buttons inside a menu's popover.
+    header_buttons = tuple(
+        f"{parent} > {child}"
+        for parent in (header_side, f"{header_side} > box")
+        for child in (f"{PROFILE_BUTTON_SELECTOR}.image-button", f"menubutton > {PROFILE_BUTTON_SELECTOR}:not(.text-button)")
+    )
+    sidebar_button = f".termia-sidebar-actions > {PROFILE_BUTTON_SELECTOR}"
+    buttons = (*header_buttons, sidebar_button)
+    if standard:
+        buttons += WINDOW_CONTROLS
+    else:
+        buttons += ("button.termia-tab-close", f"menubutton.termia-tab-overflow-button > {PROFILE_BUTTON_SELECTOR}")
+    control_images = tuple(f"{control} > image" for control in WINDOW_CONTROLS)
+
+    def rule(selectors: tuple[str, ...], declarations: str) -> str:
+        scoped = ", ".join(f"{root} {selector}" for selector in selectors)
+        return f"{scoped} {{ {declarations} }} "
+
+    css = rule((*buttons, *control_images),
+               "background-image: none; background-color: transparent; border-color: transparent; box-shadow: none;")
+    if standard:
+        icon_opacities = (("", 0.75), (":hover", 1.0), (":focus-visible", 1.0), (":checked", 1.0), (":active", 0.55))
+        for state, opacity in icon_opacities:
+            icons = tuple(
+                f"{button}{state}:not(:disabled) {icon}"
+                for button in buttons
+                for icon in ("image", "arrow")
+            )
+            css += rule(icons, f"opacity: {opacity:g};")
+        css += rule((f"{sidebar_button}:focus-visible",),
+                    "outline: 2px solid @theme_selected_bg_color; outline-offset: -2px;")
+        return css
+
+    for state, foreground in (("hover", DARK_GLOW_COLORS["cyan"]), ("active", "#FFFFFF"), ("checked", "#FFFFFF")):
+        button_states = tuple(f"{button}:{state}:not(:disabled)" for button in buttons)
+        control_states = tuple(f"{control}:{state}:not(:disabled) > image" for control in WINDOW_CONTROLS)
+        css += rule((*button_states, *control_states), f"color: {foreground};")
+    return css
+
 
 def build_dark_glow_css(border_color: str = DEFAULT_DARK_GLOW_BORDER_COLOR) -> str:
     c = DARK_GLOW_COLORS
@@ -47,22 +112,20 @@ def build_dark_glow_css(border_color: str = DEFAULT_DARK_GLOW_BORDER_COLOR) -> s
     css += rule("entry:disabled", f"color: {c['muted']}; border-color: {c['border']};")
     css += rule("button:focus-visible", f"outline: 2px solid {c['cyan']}; outline-offset: 2px;")
     css += rule("entry:focus-within,spinbutton:focus-within", f"outline: 1px solid {c['cyan']}; outline-offset: 2px;")
-    # Keep GTK's full native hit target transparent; decorate its compact image.
-    controls = tuple(f"windowcontrols button.{action}" for action in ("minimize", "maximize", "close"))
+    controls = WINDOW_CONTROLS
     css += rule("windowcontrols", "border-spacing: 6px;")
     css += rule("windowcontrols.end:dir(ltr),windowcontrols.start:dir(rtl)", "margin-right: 6px;")
     css += rule("windowcontrols.start:dir(ltr),windowcontrols.end:dir(rtl)", "margin-left: 6px;")
     css += rule(",".join(controls), "background: transparent; border: 0; box-shadow: none; outline: 0; "
                 "padding-left: 0; padding-right: 0; margin-left: 0; margin-right: 0; min-width: 0;")
     css += rule(",".join(control + " > image" for control in controls),
-                f"background: {c['control']}; border: {retron.BORDER_WIDTH:g}px solid {c['border']}; "
+                f"border: {retron.BORDER_WIDTH:g}px solid transparent; "
                 f"border-radius: {retron.BORDER_RADIUS:g}px; box-shadow: none; "
                 "min-width: 24px; min-height: 24px; margin-left: 0; margin-right: 0;")
-    for state, background in (("hover", c["hover"]), ("active", c["selection"])):
-        css += rule(",".join(control + f":{state} > image" for control in controls),
-                    f"background: {background}; border-color: {c['cyan']};")
     css += rule(",".join(control + ":focus-visible > image" for control in controls),
                 f"outline: 2px solid {c['cyan']}; outline-offset: 2px;")
+    css += build_flat_chrome_css(root)
+    css += build_main_header_spacing_css(root)
     css += rule(".termia-tool-grid,.termia-tool-grid > flowboxchild", "background: transparent;")
     css += rule(".termia-tool-tile:hover,.termia-tool-tile:focus-visible",
                 f"border-color: {c['cyan']}; box-shadow: 0 0 3px alpha({c['cyan']}, 0.12);")
@@ -232,7 +295,8 @@ def build_interaction_css(
          f"background-color: {terminal_background}; color: {terminal_foreground}; "
          f"border: {retron.BORDER_WIDTH:g}px solid alpha({accent}, {retron.FRAME_OPACITY:.2f}); border-radius: 999px; "
          "box-shadow: none; padding: 3px 12px; margin-bottom: 8px; font-size: 0.9em;")
-    rule(".termia-pane-status > label", f"color: {terminal_foreground}; opacity: 1;")
+    rule(".termia-pane-status > label:not(.termia-command-completion-badge)",
+         f"color: {terminal_foreground}; opacity: 1;")
     rule(".termia-status-reveal-container",
          f"margin: {3 + retron.BORDER_WIDTH:g}px {12 + retron.BORDER_WIDTH:g}px 0; font-size: 0.9em;")
     rule(".termia-pane-status > label,.termia-pane-status button,button.termia-status-reveal",
@@ -256,12 +320,14 @@ def build_interaction_css(
 
     note_tab = ".termia-notes-notebook > header > tabs > tab"
     tabs = (".termia-tab-label", note_tab)
+    tab_hover_opacity = retron.TAB_BACKGROUND_OPACITY["hover"]
+    tab_selected_opacity = retron.TAB_BACKGROUND_OPACITY["selected"]
     for tab in tabs:
         rule(tab, f"box-shadow: inset 0 0 0 {retron.BORDER_WIDTH:g}px alpha({accent}, {retron.FRAME_OPACITY:.2f});")
-        rule(f"{tab}:hover", f"background-color: {hover}; "
+        rule(f"{tab}:hover", f"background-color: alpha({hover}, {tab_hover_opacity:g}); "
              f"box-shadow: inset 0 0 0 {retron.BORDER_WIDTH:g}px alpha({accent}, {retron.STRONG_FRAME_OPACITY:.2f});")
         active = f"{tab}.active" if tab == ".termia-tab-label" else f"{tab}:checked"
-        rule(active, f"background-color: {selected}; "
+        rule(active, f"background-color: alpha({selected}, {tab_selected_opacity:g}); "
              f"box-shadow: inset 0 0 0 {retron.BORDER_WIDTH:g}px alpha({accent}, {retron.STRONG_FRAME_OPACITY:.2f}), 0 0 {retron.GLOW_BLUR:g}px alpha({accent}, {retron.GLOW_OPACITY:.2f});")
         rule(f"{tab}:focus-visible,{tab}:focus-within",
              f"outline: 2px solid {accent}; outline-offset: -3px;")

@@ -21,6 +21,7 @@ from .notes_io import (
     atomic_write,
     decode_notes_payload,
     notes_from_payload,
+    stored_notes_bytes,
     write_notes_file,
 )
 
@@ -85,6 +86,18 @@ class NotesFileStore:
             storage_mode,
             password,
         )
+
+    def prepare_replacement(
+        self, notes: list[Note], categories: list[NoteCategory], storage_mode: str, password: str | None,
+    ) -> bytes:
+        contents = stored_notes_bytes(notes, categories, storage_mode, password)
+        if self._backup_before_save:
+            self.backup_current_file()
+        return contents
+
+    def adopt_replacement(self, notes: list[Note], categories: list[NoteCategory]) -> None:
+        self.replace_data(notes, categories)
+        self._backup_before_save = False
 
     def backup_invalid_file(self) -> Path | None:
         if not self.path.exists() or self.read_only:

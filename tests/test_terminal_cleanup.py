@@ -37,6 +37,24 @@ if os.fork() == 0:
 time.sleep(30)
 """
 
+NATURAL_EXIT_COMMAND = """
+import os, signal, sys, time
+from pathlib import Path
+reader, writer = os.pipe()
+if os.fork() == 0:
+    os.close(reader)
+    os.setpgrp()
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    Path(sys.argv[1]).write_text(str(os.getpid()))
+    os.write(writer, b"1")
+    time.sleep(8)
+    os._exit(0)
+os.close(writer)
+os.read(reader, 1)
+os._exit(0)
+"""
+
 
 class CleanupHost(TerminalSessionsMixin, TabsMixin):
     """Real tab/process lifecycle with unrelated presentation services stubbed."""
@@ -49,7 +67,7 @@ class CleanupHost(TerminalSessionsMixin, TabsMixin):
     def __init__(self, session, window):
         self.session_registry = SessionRegistry([session])
         self.store = SimpleNamespace(
-            data=SimpleNamespace(app=SimpleNamespace(close_tab_on_disconnect=False)),
+            data=SimpleNamespace(app=SimpleNamespace(close_tab_on_disconnect=False, close_tab_on_ssh_exit=True)),
             record_history_end=Mock(),
         )
         self.session_observer = Mock()
@@ -127,7 +145,6 @@ class TerminalCleanupIntegrationTests(unittest.TestCase):
                     window.prepare_terminal_sessions_for_shutdown()
                     window.terminate_open_terminal_processes(force=True)
                     window.snippet_dialogs.shutdown()
-                    window.notes_dialogs.shutdown()
                     window.destroy()
                     store.close()
 
@@ -160,7 +177,76 @@ class TerminalCleanupIntegrationTests(unittest.TestCase):
             except ProcessLookupError:
                 pass
 
+    def test_restarting_same_vte_delivers_only_the_replacement_startup_command(self):
+        terminal = Vte.Terminal()
+        window = Gtk.Window(child=terminal)
+        self.addCleanup(window.destroy)
+        window.present()
+        statuses = []
+        terminal.connect("child-exited", lambda _terminal, status: statuses.append(status))
+        pane = TerminalPane(
+            "root", terminal, window, Gtk.Label(), Gtk.Label(), Gtk.Button(), Gtk.Box(),
+            "Synthetic", time.monotonic(),
+        )
+        host = TerminalSessionsMixin()
+        first = spawn_terminal_process(terminal, None, ["/bin/sh", "-c", "exit 0"], [])
+        self.addCleanup(self.kill_owned_process, first.pid, first.start_time)
+        pane.child_process = first
+        with patch("termia.terminal_sessions.GLib.timeout_add", return_value=91) as timeout_add:
+            host.schedule_initial_local_command(pane, "discarded")
+        stale_callback = timeout_add.call_args.args[1]
+        self.wait_until(lambda: bool(statuses))
+        session = SimpleNamespace(
+            terminal=terminal, child_pid=first.pid, child_process=first,
+            split_child_pids={}, split_processes={},
+        )
+        with patch("termia.ui_state.GLib.source_remove") as source_remove:
+            host.clear_terminal_process_state(session, terminal, pane)
+        source_remove.assert_called_once_with(91)
+        self.assertIsNone(pane.child_process)
+
+        with tempfile.TemporaryDirectory(prefix="termia-startup-command-") as directory:
+            output = Path(directory) / "stdin"
+            reader = "import sys; from pathlib import Path; Path(sys.argv[1]).write_text(sys.stdin.readline())"
+            second = spawn_terminal_process(terminal, None, [sys.executable, "-c", reader, str(output)], [])
+            self.addCleanup(self.kill_owned_process, second.pid, second.start_time)
+            pane.child_process = second
+            with patch("termia.terminal_sessions.GLib.timeout_add", return_value=92) as timeout_add:
+                host.schedule_initial_local_command(pane, "  replacement  ")
+            current_callback = timeout_add.call_args.args[1]
+            stale_callback()
+            self.assertEqual(pane.initial_local_command_source_id, 92)
+            current_callback()
+            self.wait_until(lambda: len(statuses) == 2)
+            self.assertEqual(output.read_text(), "replacement\n")
+            self.assertIsNone(pane.initial_local_command_source_id)
+
+    def test_short_lived_child_keeps_its_exit_status_without_pidfd(self):
+        terminal = Vte.Terminal()
+        window = Gtk.Window(child=terminal)
+        self.addCleanup(window.destroy)
+        window.present()
+        statuses = []
+        terminal.connect("child-exited", lambda _terminal, status: statuses.append(status))
+
+        with patch("termia.terminal_processes.os.pidfd_open", side_effect=OSError("synthetic")):
+            process = spawn_terminal_process(terminal, None, ["/bin/sh", "-c", "exit 7"], [])
+
+        self.wait_until(lambda: bool(statuses))
+        self.assertEqual([os.waitstatus_to_exitcode(status) for status in statuses], [7])
+        self.assertNotEqual(process_start_time(process.pid), process.start_time)
+
     def test_closing_tab_kills_resistant_child_after_vte_leader_exits(self):
+        self.exercise_terminal_cleanup(RESISTANT_CHILD_COMMAND, close_requested=True)
+
+    def test_natural_exit_kills_resistant_child_in_a_separate_group(self):
+        self.exercise_terminal_cleanup(NATURAL_EXIT_COMMAND, close_requested=False)
+
+    def test_natural_exit_cleans_up_without_pidfd_support(self):
+        with patch("termia.terminal_processes.os.pidfd_open", side_effect=OSError("synthetic")):
+            self.exercise_terminal_cleanup(NATURAL_EXIT_COMMAND, close_requested=False)
+
+    def exercise_terminal_cleanup(self, command, *, close_requested):
         with tempfile.TemporaryDirectory(prefix="termia-cleanup-") as temporary:
             ready = Path(temporary) / "ready"
             terminal = Vte.Terminal()
@@ -172,10 +258,10 @@ class TerminalCleanupIntegrationTests(unittest.TestCase):
             window.present()
             process = spawn_terminal_process(
                 terminal, temporary,
-                [sys.executable, "-c", RESISTANT_CHILD_COMMAND, str(ready)], [],
+                [sys.executable, "-c", command, str(ready)], [],
             )
             self.addCleanup(self.kill_owned_process, process.pid, process.start_time)
-            self.wait_until(lambda: ready.exists() and bool(ready.read_text()))
+            self.wait_until(lambda: ready.exists() and bool(ready.read_text()), dispatch=False)
             child = int(ready.read_text())
             self.addCleanup(self.kill_owned_process, child, process_start_time(child))
 
@@ -204,14 +290,62 @@ class TerminalCleanupIntegrationTests(unittest.TestCase):
             host = CleanupHost(session, window)
             terminal.connect("child-exited", host.on_process_terminal_exited, session)
 
-            host.close_tab(session.id, page, disconnect=True)
+            if close_requested:
+                host.close_tab(session.id, page, disconnect=True)
 
-            self.assertIsNone(host.session_registry.get(session.id))
             self.wait_until(lambda: session.child_process is None)
+            self.assertIsNone(host.session_registry.get(session.id))
             self.wait_until(lambda: not self.running(child))
+            self.wait_until(lambda: not host.orphaned_terminal_processes)
             host.prepare_terminal_sessions_for_shutdown()
             self.wait_until(lambda: not host.pending_shutdown_terminal_processes())
             self.assertIsNone(unrelated.poll())
+
+    def test_scp_drains_large_output_from_a_local_subprocess(self):
+        controller = FileTransferController(Mock(), lambda key: key, Mock(), Mock(), Mock(), ui=Mock())
+        state = {"cancellable": Gio.Cancellable(), "phase": "prepare"}
+        succeeded, failed = Mock(), Mock()
+        script = (
+            "import os; "
+            "os.write(2, b'Permission denied (publickey).\\n'); "
+            "[(os.write(1, b'o' * 8192), os.write(2, b'\\xff' * 8192)) for _ in range(1024)]; "
+            "raise SystemExit(1)"
+        )
+
+        controller.run_command([sys.executable, "-c", script], "", state, succeeded, failed)
+
+        self.wait_until(lambda: failed.called, timeout=8)
+        failed.assert_called_once_with(True)
+        succeeded.assert_not_called()
+        self.assertIsNone(state["process"])
+
+    def test_scp_cancellation_stops_an_active_output_reader(self):
+        with tempfile.TemporaryDirectory(prefix="termia-scp-output-") as directory:
+            ready = Path(directory) / "ready"
+            controller = FileTransferController(Mock(), lambda key: key, Mock(), Mock(), Mock(), ui=Mock())
+            state = {
+                "cancellable": Gio.Cancellable(), "phase": "copy",
+                "cancel": Mock(), "progress": Mock(), "status": Mock(),
+            }
+            controller.active_state = state
+            succeeded, failed = Mock(), Mock()
+            script = (
+                "import os, sys, time; from pathlib import Path; "
+                "os.write(2, b'x' * 8192); Path(sys.argv[1]).touch(); "
+                "[(os.write(2, b'x' * 8192), time.sleep(0.01)) for _ in range(500)]"
+            )
+
+            controller.run_command([sys.executable, "-c", script, str(ready)], "", state, succeeded, failed)
+            identity = state["process_identity"]
+            self.addCleanup(self.kill_owned_process, identity.pid, identity.start_time)
+            self.wait_until(ready.exists)
+            controller.cancel_transfer(state)
+
+            self.wait_until(lambda: state["process"] is None)
+            self.wait_until(lambda: controller.shutdown_cleanup_state() == "stopped")
+            self.assertTrue(state["cancelled"])
+            succeeded.assert_not_called()
+            failed.assert_not_called()
 
     def test_scp_controller_observes_real_children_after_refresh_and_cancellation(self):
         with tempfile.TemporaryDirectory(prefix="termia-scp-cleanup-") as temporary:

@@ -1,7 +1,39 @@
 import importlib.util
+import os
 import unittest
 from types import MethodType, SimpleNamespace
 from unittest.mock import Mock, call, patch
+
+
+@unittest.skipUnless(importlib.util.find_spec("gi"), "GTK bindings are unavailable")
+class LocalShellStartupTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from termia.models import LocalTerminalProfile, TerminalSettings
+        from termia.terminal_sessions import TerminalSessionsMixin
+
+        self.settings = TerminalSettings()
+        self.profile_type = LocalTerminalProfile
+        self.host = TerminalSessionsMixin()
+        self.host.store = SimpleNamespace(data=SimpleNamespace(terminal=self.settings))
+
+    def test_default_bash_starts_with_custom_prompt_and_completion_hook(self) -> None:
+        with patch.dict(os.environ, {"SHELL": "/bin/bash"}):
+            command = self.host.build_local_terminal_command(None)
+
+        self.assertEqual(command[:2], ["/bin/bash", "-lc"])
+        self.assertIn("TERMIA_PS1=", command[2])
+        self.assertIn("TERMIA_COMMAND_COMPLETION_SOCKET", command[2])
+
+    def test_local_shell_selection_preserves_non_bash_shells(self) -> None:
+        profile = self.profile_type(id="fish", name="Fish", shell="/usr/bin/fish", arguments="--login")
+        with patch.dict(os.environ, {"SHELL": "/usr/bin/zsh"}):
+            self.assertEqual(self.host.build_local_terminal_command(None), ["/usr/bin/zsh"])
+            self.assertEqual(self.host.build_local_terminal_command(profile), ["/usr/bin/fish", "--login"])
+
+    def test_disabled_customization_preserves_native_bash_startup(self) -> None:
+        self.settings.prompt_enabled = False
+        with patch.dict(os.environ, {"SHELL": "/bin/bash"}):
+            self.assertEqual(self.host.build_local_terminal_command(None), ["/bin/bash"])
 
 
 @unittest.skipUnless(importlib.util.find_spec("gi"), "GTK bindings are unavailable")

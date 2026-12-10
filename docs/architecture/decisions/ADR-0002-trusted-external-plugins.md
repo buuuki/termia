@@ -34,9 +34,11 @@ built in. Issue #538 subsequently moved Statistics to the same external model.
 - Discover manifests at startup and after user-initiated official installation in the user data directory's `termia/plugins`
   subdirectory, or `TERMIA_PLUGINS_DIR`. Each plugin has its own directory,
   manifest, import namespace, code, resources and translations.
-- A user may install pinned official archives through Add-ons. Termia validates
-  their SHA-256 checksums, archive contents and manifests. Replacement takes
-  effect on restart. Other plugin archives are installed manually.
+- A user may install official archives through Add-ons from the
+  [signed catalog](../signed-addon-catalog.md). Termia validates the catalog
+  signature with a pinned public key and checks package SHA-256, archive contents
+  and manifests. Replacement takes effect on restart. Other plugin archives are
+  installed manually.
 - External enablement changes apply on Save; Cancel discards pending choices.
   SFTP applies activation on Save after its extraction (#543). This distinction
   supersedes ADR-0001's restart-only rule only for external plugins.
@@ -45,7 +47,12 @@ built in. Issue #538 subsequently moved Statistics to the same external model.
   empty disabled markers retain their meaning. Do not migrate connection data.
 - A plugin supplies `create(**capabilities)` and a controller with
   `show(language)` and `close()`. Closing, disabling and shutdown must release
-  its workers, timers and windows. Loaded modules remain cached; changing
+  its workers, timers and windows. Controllers may implement
+  `prepare_close() -> bool` to save pending work before disable or normal
+  application shutdown. Return `True` to proceed, or report the reason and
+  return `False` to keep the controller open and allow a retry. An exception
+  also blocks the operation. Disable runs this check before saving the
+  preference. Loaded modules remain cached; changing
   plugin files requires restart. This is not hot reload.
 - Diagnostics receives copied counts and process identities, window attachment
   and semantic styling callbacks. It must not receive the connection store,

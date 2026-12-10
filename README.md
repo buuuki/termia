@@ -4,10 +4,8 @@ Termia is a GTK 4 terminal workspace and SSH connection manager for Linux.
 It brings local and remote sessions, saved workspaces, and file transfers
 together in embedded VTE terminals.
 
-**This README describes `0.6.5-beta`.**
-It includes local SSH tunnels, live split-pane controls and separate
-Diagnostics, Statistics, SCP and SFTP add-ons. Follow its validation and
-publication in [#582](https://github.com/buuuki/termia/issues/582).
+This README describes `0.6.6-beta`. Follow validation and publication
+in [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia showing multiple embedded SSH terminal sessions](img/termia-screenshot.png)
 
@@ -18,6 +16,9 @@ publication in [#582](https://github.com/buuuki/termia/issues/582).
 - Local and SSH terminals with tabs, split panes, and detachable windows.
   Use `Ctrl+Shift+Arrow` to move between Termia panes; `Ctrl+Arrow` remains
   available to terminal applications such as tmux.
+- **Customize local prompt** is enabled by default for local Bash. When a
+  command finishes out of focus, the tab, pane border, and status bar pulse.
+  A green ✓ or red ! stays visible until you return to that terminal.
 - Connections organized in nested groups, favorites, and recent connections.
   The connections sidebar starts hidden; use its header button to show it.
   Connections and Notes remember their sidebar widths between sessions.
@@ -61,8 +62,9 @@ publication in [#582](https://github.com/buuuki/termia/issues/582).
 - Reusable command snippets with categories, scope, variables, and shortcuts;
   commands are previewed before sending them.
 - Personal and server-linked notes with autosave, categories, and import/export.
-  Open **Tools → Notes**; the notes sidebar opens hidden each time and can
-  be shown with its header button.
+  Install and enable the Notes add-on to open **Tools → Notes**.
+  Termia retains your saved notes when the add-on is disabled or removed.
+  The notes sidebar opens hidden each time and can be shown with its header button.
   Right-click a note tab to rename, delete, clone, save, or close it; the editor
   retains its save status and modification time.
   The insertion cursor follows the editor text color. Use the toolbar color
@@ -83,6 +85,11 @@ on the sidebar's dark background (`#182231`).
 Use Terminal preferences to change those colors for the selected theme at any
 time. Notes editor colors remain independent. Retron adds terminal content padding and a subdued
 main header without a halo.
+
+Titlebar and server-list icon buttons use icon feedback without a surrounding
+frame. Retron applies the same treatment to tab close buttons and the tab list
+selector. Selected tabs have a stronger fill than tabs under the pointer.
+
 With Retron active, use **Tools → Retron appearance editor** in the titlebar grid or
 **General → Retron appearance editor** to open the same visual editor.
 **Text fields → Focused component** controls entry and numeric-field borders and glows.
@@ -110,15 +117,20 @@ Retron also styles secondary window frames and shared Notes, snippets, SFTP, pre
 and update-log containers. Notes editor colors remain independent; native desktop portal
 dialogs may retain the system theme.
 
-Diagnostics, Statistics, SCP and SFTP are
-separately distributed add-ons. Open **Add-ons** and choose **Download and
-install** for an official package. Termia verifies its checksum and registers
-the add-on immediately. Enable it and click **Save** to use it without
-restarting. Reinstalling an existing add-on stages its replacement until restart.
+Diagnostics, Statistics, SCP, SFTP, DNS Lookup, and Notes are distributed
+separately. Open **Add-ons** and choose **Download and install**.
+Termia verifies the catalog signature and checks the package against the signed
+checksum. Enable the add-on and click **Save** to use it immediately. Reinstalling
+an existing add-on stages its replacement until restart and preserves its
+activation preference.
+
+The previous `0.6.5-beta` offered Diagnostics, Statistics, SCP, and SFTP from a
+built-in list and included its own Notes editor. To use the external Notes
+editor in `0.6.6-beta`, install and enable **Notes** from **Add-ons**.
+DNS Lookup needs the local `dig` command for DNS and `whois` for WHOIS.
 
 The window remains usable alongside terminals and can be resized. Plugins run
-with Termia's permissions. Only install trusted plugins. The pinned checksums
-verify the official packages selected for this build.
+with Termia's permissions. Only install trusted plugins.
 
 With the plugin installed and enabled, the titlebar **Tools** grid opens
 **Termia diagnostics**, an independent
@@ -161,29 +173,25 @@ Closing the tunnel window or a terminal tab leaves the tunnel running. Select
 
 ## Release status
 
-The package and tag commands below apply once `0.6.5-beta` is published.
-See [CHANGELOG.md](CHANGELOG.md) for changes since
-[0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
-The GTK/Wayland crash (#499) remains under observation.
+The download and tag commands below apply once `0.6.6-beta` is published.
+Until then, use the [`0.6.5-beta` release page](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+See the [changelog](CHANGELOG.md#066-beta---2026-12-09) for changes since that
+release. The [GTK/Wayland crash #499](https://github.com/buuuki/termia/issues/499)
+remains under observation.
 
-Before upgrading, close Termia and back up your profile. Install the separate
-add-ons you need and verify their saved activation choices before resuming work.
-Keep the pre-upgrade backup available if you return to the previous beta.
-Before returning from `0.6.4-beta` to `0.6.3-beta`, restore the pre-upgrade
-`settings.json`: the older client rejects the new status-bar reveal-button
-preference and may reset terminal preferences to defaults. Sidebar width
-preferences are ignored by older clients.
-Versions before 0.6.2-beta cannot read connection schema 4. To downgrade,
-restore the pre-upgrade backup and retain a separate copy of newer data.
-See [storage compatibility](docs/STORAGE_MIGRATIONS.md#schema-inventory).
+Before upgrading, close Termia and make a backup of your profile. Verify the
+activation of the add-ons you use after upgrading. If you need to return to the
+previous release, keep a separate copy of newer data and restore the
+pre-upgrade backup. See [storage compatibility](docs/STORAGE_MIGRATIONS.md#schema-inventory)
+for older versions and format-specific limitations.
 
 ## Install on Ubuntu 24.04 or newer
 
 Debian package:
-[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
+[termia_0.6.6.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.6-beta/termia_0.6.6.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.5.beta-1_all.deb
+sudo apt install ./termia_0.6.6.beta-1_all.deb
 ```
 
 APT installs the required dependencies, desktop launcher, and icon.
@@ -228,8 +236,8 @@ For a clean source checkout, after the release tag is published:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
-git merge --ff-only v0.6.5-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.6-beta
+git merge --ff-only v0.6.6-beta
 ./scripts/termia-setup.sh install
 ```
 
@@ -307,7 +315,7 @@ dpkg-buildpackage -us -uc -b
 ```
 
 The package is created in the parent directory as
-`termia_0.6.5~beta-1_all.deb`. A local build is separate from the official
+`termia_0.6.6~beta-1_all.deb`. A local build is separate from the official
 release asset and does not necessarily have the same checksum.
 
 ## Documentation

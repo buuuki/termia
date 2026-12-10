@@ -2,8 +2,10 @@
 
 ## Component types and lifecycle
 
-Diagnostics, Statistics, SCP and SFTP are trusted external plugins. The Add-ons
-window can install the pinned official packages when requested by the user.
+Diagnostics, Statistics, SCP, SFTP, DNS Lookup and Notes are trusted external plugins.
+The Add-ons window offers compatible packages from the
+[signed official catalog](signed-addon-catalog.md) and installs them on
+explicit request.
 Termia registers newly installed official plugins immediately. Restart after
 manual installation or replacement of plugin code. Activation changes apply
 on Save and Cancel discards pending choices.
@@ -104,6 +106,17 @@ source tree: `diagnostics.py` reads Linux process counters and
 worker. Monitoring starts on opening and stops on closing the window.
 The duplicate implementations in `src/termia` are removed. API 2 compatibility
 checks, trust limits and lifecycle requirements are defined in ADR-0002.
+
+## Notes data access
+
+Termia owns Notes profile storage, protection, backups, and import/export.
+The Notes interface receives `NotesData` from `app.py`. It returns note
+snapshots, category lists, and server identifiers and names. It delegates
+edits, preference saves, and import replacement to the host. The external
+editor owns its GTK window and dialogs. Termia supplies the writable guard and
+notification callbacks. Personal and server menu actions are available whenever
+Notes is active. The add-on's `prepare_close()` keeps pending work available if
+saving blocks deactivation or shutdown (#594).
 
 ## Further contract work
 

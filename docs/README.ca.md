@@ -4,10 +4,8 @@ Termia és un gestor de connexions SSH i espais de treball de terminal per a Lin
 Reuneix sessions locals i remotes, espais de treball desats i transferències de
 fitxers en terminals VTE integrats amb GTK 4.
 
-**Aquest README descriu `0.6.5-beta`.**
-Inclou túnels SSH locals, controls de panells dividits amb sessions actives
-i complements separats de Diagnòstics, Estadístiques, SCP i SFTP. Segueix-ne
-la validació i la publicació a [#582](https://github.com/buuuki/termia/issues/582).
+Aquest README descriu `0.6.6-beta`. Segueix-ne la validació i la publicació
+a [#613](https://github.com/buuuki/termia/issues/613).
 
 ![Termia amb diverses sessions SSH integrades](../img/termia-screenshot.png)
 
@@ -18,6 +16,9 @@ la validació i la publicació a [#582](https://github.com/buuuki/termia/issues/
 - Terminals locals i SSH amb pestanyes, panells dividits i finestres separables.
   Fes servir `Ctrl+Shift+fletxes` per moure't entre panells de Termia;
   `Ctrl+fletxes` queda disponible per a aplicacions del terminal com tmux.
+- La personalització de l'indicador d'ordres local està activada per defecte
+  per a Bash. Si una ordre acaba fora de focus, la pestanya, la vora del panell
+  i la barra d'estat fan pulsacions. El ✓ verd o el ! vermell es manté fins que tornes al terminal.
 - Connexions organitzades en grups imbricats, preferits i connexions recents.
   La barra lateral de connexions comença oculta; mostra-la amb el botó de capçalera.
   Les barres laterals de connexions i Notes recorden l’amplada entre sessions.
@@ -64,8 +65,9 @@ la validació i la publicació a [#582](https://github.com/buuuki/termia/issues/
 - Notes personals o associades a servidors, amb desament automàtic,
   categories i importació/exportació. Fes clic dret en una pestanya per
   reanomenar, eliminar, clonar, desar o tancar-la; l’editor conserva l’estat
-  de desament i la data de modificació. Obre **Eines → Notes**; la barra
-  lateral s’oculta en cada obertura i pots mostrar-la amb el botó de capçalera.
+  de desament i la data de modificació. Instal·la i activa el complement Notes per obrir **Eines → Notes**.
+  Termia conserva les notes desades en desactivar o retirar el complement.
+  La barra lateral s’oculta en cada obertura i pots mostrar-la amb el botó de capçalera.
   El cursor d’inserció segueix el color del text de l’editor. Canvia els colors
   amb els selectors de la barra; arrossegar un color sobre la nota no l’insereix.
 - Dades de connexió locals amb xifratge opcional mitjançant contrasenya mestra.
@@ -86,6 +88,12 @@ preferències del terminal: es desen per al tema seleccionat. Els colors de
 l'editor de Notes continuen sent independents.
 Retron afegeix espai interior al terminal i una barra de títol tènue sense
 halo lluminós.
+
+Els botons amb icona de la barra de títol i de la llista de servidors es
+ressalten sense marc. Retron aplica el mateix estil a les X i al selector de
+pestanyes. El fons de la pestanya seleccionada destaca més que el de la pestanya
+sota el punter.
+
 Amb Retron actiu, obre l’editor d’aparença des d’**Eines**, la quadrícula de la barra de títol,
 o des de **General**. Tots dos accessos obren la mateixa finestra.
 **Camps de text → Component amb focus** permet ajustar les vores i resplendors de les
@@ -115,16 +123,22 @@ compartits de Notes, snippets, SFTP, preferències i registres de l’actualitza
 colors de l’editor de Notes són independents; els diàlegs del portal de l’escriptori
 poden conservar el tema del sistema.
 
-Diagnòstics, Estadístiques, SCP i SFTP
-es distribueixen per separat. Obre **Complements** i prem **Descarrega i
-instal·la** per al complement oficial que vulguis. Termia verifica la suma i el
-registra a la sessió. Activa'l i prem **Desa** per utilitzar-lo sense reiniciar.
-La reinstal·lació d'un complement existent s'aplica en reiniciar.
+Diagnòstics, Estadístiques, SCP, SFTP, Consulta DNS i Notes es distribueixen
+per separat. Obre **Complements** i prem **Descarrega i
+instal·la**. Termia verifica la signatura del catàleg i comprova la suma del
+paquet amb la del catàleg signat. Activa el complement i prem **Desa** per
+utilitzar-lo de seguida. Quan reinstal·les un complement, el reemplaçament
+s'aplica en reiniciar i en conserva l'estat d'activació.
+
+La versió anterior `0.6.5-beta` oferia Diagnòstics, Estadístiques, SCP i SFTP
+des d'una llista integrada i incloïa el seu propi editor de Notes. Per utilitzar
+l'editor extern a `0.6.6-beta`, instal·la i activa **Notes** des
+de **Complements**. Consulta DNS necessita l'ordre local `dig` per al DNS i
+`whois` per al WHOIS.
 
 La finestra es pot redimensionar i es manté disponible mentre fas servir els
 terminals. Els plugins s'executen amb els permisos de Termia. Instal·la només
-plugins de confiança. Les sumes fixades a Termia verifiquen els paquets
-oficials seleccionats per a aquesta versió.
+plugins de confiança.
 
 Amb el plugin instal·lat i activat, **Eines** obre
 **Diagnòstic de Termia**, una finestra independent compartida
@@ -170,30 +184,26 @@ en sortir.
 
 ## Estat de la versió
 
-El paquet i les ordres de l'etiqueta de més avall es podran fer servir un cop
-publicada `0.6.5-beta`. Consulta a [CHANGELOG.md](../CHANGELOG.md) els canvis
-des de [0.6.4-beta](https://github.com/buuuki/termia/releases/tag/v0.6.4-beta).
-El tancament inesperat de GTK/Wayland (#499) segueix en observació.
+L'enllaç de descàrrega i les ordres de l'etiqueta estaran disponibles quan
+es publiqui `0.6.6-beta`. Fins aleshores, fes servir la [pàgina de `0.6.5-beta`](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta).
+Consulta el [registre de canvis](../CHANGELOG.md#066-beta---2026-12-09)
+per veure les novetats des d'aquella versió. El
+[tancament inesperat de GTK/Wayland #499](https://github.com/buuuki/termia/issues/499) segueix en observació.
 
-Abans d’actualitzar, tanca Termia i fes una còpia de seguretat del perfil.
-Instal·la per separat els complements que necessitis i comprova'n l'activació
-abans de reprendre la feina. Conserva la còpia per si tornes a la beta anterior.
-Abans de tornar de `0.6.4-beta` a `0.6.3-beta`, restaura el `settings.json`
-previ: la versió anterior rebutja la nova preferència del botó per mostrar
-la barra d'estat i pot restablir les preferències del terminal als valors
-predeterminats. Les versions anteriors ignoren les amplades de les barres laterals.
-Les versions anteriors a 0.6.2-beta no poden llegir l’esquema 4 de connexions.
-Per tornar enrere, restaura la còpia prèvia i conserva
-les dades més recents per separat. Consulta la
-[compatibilitat de l’emmagatzematge](STORAGE_MIGRATIONS.md#schema-inventory).
+Abans d'actualitzar, tanca Termia i fes una còpia de seguretat del perfil.
+Després d'actualitzar, comprova l'activació dels complements que utilitzes.
+Si has de tornar a la versió anterior, desa per separat les dades més recents
+i restaura la còpia prèvia a l'actualització. Consulta la
+[compatibilitat de l'emmagatzematge](STORAGE_MIGRATIONS.md#schema-inventory)
+per a versions anteriors i les limitacions de cada format.
 
 ## Instal·lar a Ubuntu 24.04 o posterior
 
 Paquet Debian:
-[termia_0.6.5.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.5-beta/termia_0.6.5.beta-1_all.deb).
+[termia_0.6.6.beta-1_all.deb](https://github.com/buuuki/termia/releases/download/v0.6.6-beta/termia_0.6.6.beta-1_all.deb).
 
 ```bash
-sudo apt install ./termia_0.6.5.beta-1_all.deb
+sudo apt install ./termia_0.6.6.beta-1_all.deb
 ```
 
 APT instal·la les dependències necessàries, el llançador i la icona.
@@ -239,8 +249,8 @@ Per a un checkout net, un cop publicada l'etiqueta:
 
 ```bash
 git status --short
-git fetch https://github.com/buuuki/termia.git tag v0.6.5-beta
-git merge --ff-only v0.6.5-beta
+git fetch https://github.com/buuuki/termia.git tag v0.6.6-beta
+git merge --ff-only v0.6.6-beta
 ./scripts/termia-setup.sh install
 ```
 
@@ -318,7 +328,7 @@ sudo apt build-dep .
 dpkg-buildpackage -us -uc -b
 ```
 
-El paquet es crea al directori pare com a `termia_0.6.5~beta-1_all.deb`.
+El paquet es crea al directori pare com a `termia_0.6.6~beta-1_all.deb`.
 Una compilació local és independent del fitxer oficial de la release
 i no té necessàriament la mateixa suma de comprovació.
 

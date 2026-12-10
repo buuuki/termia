@@ -63,12 +63,12 @@ from the published baseline, as described in [Versioning](docs/VERSIONING.md).
 Handle maintenance and future development sequentially; do not work on
 multiple issues/branches or publish multiple open PRs concurrently.
 
-Use `0.6.5-dev` until `v0.6.5-beta` is published. After publication, create
-`0.6.6-dev` from the updated `main`. Retain the previous branches unless
-their cleanup is approved. Preparation of the `0.6.5-beta` delivery is
-tracked in #582. Follow [Versioning](docs/VERSIONING.md)
-for candidate validation and publication. Future feature deliveries and stable
-promotion require separate approval.
+Use `0.6.6-dev` for the active development line. It was created from `main`
+after publishing `v0.6.5-beta`. Retain previous branches unless their cleanup
+is approved. [#613](https://github.com/buuuki/termia/issues/613) tracks preparation
+of `0.6.6-beta`. Follow [Versioning](docs/VERSIONING.md) for validation and
+publication. Future feature deliveries and stable promotion require separate
+approval.
 
 Every release, including prereleases, must complete the
 [mandatory documentation review](docs/VERSIONING.md#mandatory-documentation-review).
@@ -154,12 +154,27 @@ Open `htmlcov/index.html` for module details and missing branches. A focused
 run can use `coverage run scripts/run_sandbox_tests.py tests.test_terminal_cleanup`;
 its results are not a full-suite baseline. Erase old data before a new baseline.
 The commands above measure all host production Python under `src/termia`,
-including unimported modules. Diagnostics, Statistics, SCP and SFTP sources and tests live in the
-separate sibling `termia-plugins` checkout. For plugin or shared-contract work,
-also run its suite and the combined coverage procedure in that checkout's
-`README.md`; a host-only report does not establish plugin coverage. Keep separate
-Termia, Diagnostics, Statistics, SCP and SFTP subtotals and a combined result. Missing plugin sources must
-block combined validation rather than silently reduce its scope.
+including unimported modules. Run them from the `termia` repository root.
+
+For plugin or shared-contract work, check out both repositories under the same
+parent directory:
+
+```text
+workspace/
+├── termia/
+└── termia-plugins/
+```
+
+From the `termia` root, `../termia-plugins` points to the plugin sources and
+tests. If the plugin checkout is elsewhere, use its actual path in test
+commands and set `TERMIA_PLUGINS_DIR` to that path when launching the add-on
+lab.
+
+Run the plugin suite and combined coverage procedure as described in the
+`termia-plugins` README. A host-only report does not establish plugin coverage.
+Keep separate Termia, Diagnostics, Statistics, SCP and SFTP subtotals and a
+combined result. Missing plugin sources must block combined validation rather
+than silently reduce its scope.
 Dependencies, tests and generated reports are outside that measurement scope.
 There is initially no minimum percentage. The combined CI checks out
 `${{ github.repository_owner }}/termia-plugins` at the full commit SHA pinned in
@@ -185,12 +200,12 @@ Install the development-only tools in a virtual environment, then compare your
 working changes against the target branch of the change. For ordinary maintenance,
 use the active development branch named above; for a release promotion into `main`,
 use `origin/main`. Confirm that the corresponding local remote-tracking reference
-is current. The example below targets `0.6.5-dev`; replace it when the target changes.
+is current. Replace `0.6.6-dev` in the example when the target changes.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-ci.txt
-TERMIA_ANALYSIS_BASE=$(git merge-base HEAD origin/0.6.5-dev)
+TERMIA_ANALYSIS_BASE=$(git merge-base HEAD origin/0.6.6-dev)
 PATH="$PWD/.venv/bin:$PATH" python3 scripts/check_static_analysis.py --base "$TERMIA_ANALYSIS_BASE"
 ```
 

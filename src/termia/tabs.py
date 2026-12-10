@@ -86,6 +86,30 @@ class TabsMixin:
         session.terminal.grab_focus()
         log_event("tab.selected", session_id=session.id)
 
+    @staticmethod
+    def style_command_completion(widget: Gtk.Widget, status: int | None) -> None:
+        for css_class, matches in (
+            ("termia-command-succeeded", status == 0),
+            ("termia-command-failed", status is not None and status != 0),
+        ):
+            if matches:
+                widget.add_css_class(css_class)
+            else:
+                widget.remove_css_class(css_class)
+
+    def update_tab_command_completion(self, session: TerminalSession) -> None:
+        badge = getattr(session.tab_label, "_termia_completion_badge", None)
+        if badge is None:
+            return
+        completion = max(
+            (pane.command_completion for pane in session.active_panes() if pane.command_completion is not None),
+            default=None,
+        )
+        status = completion[1] if completion is not None else None
+        self.style_command_completion(session.tab_label, status)
+        badge.set_label("✓" if status == 0 else "!")
+        badge.set_visible(status is not None)
+
     def update_session_tab_states(self) -> None:
         visible_page = self.terminal_stack.get_visible_child()
         for session in self.session_registry.sessions():
@@ -367,7 +391,11 @@ class TabsMixin:
         right_click.set_button(3)
         signals.connect(right_click, "pressed", self.on_tab_right_click, session_id, box)
         box.add_controller(right_click)
+        badge = Gtk.Label(visible=False, can_target=False)
+        badge.add_css_class("termia-command-completion-badge")
+        box._termia_completion_badge = badge
         box.append(label)
+        box.append(badge)
         box.append(close_button)
         return box
 

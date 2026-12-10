@@ -2,6 +2,94 @@
 
 ## Unreleased
 
+## 0.6.6-beta - 2026-12-09
+
+Integrated beta since `0.6.5-beta`. This release adds the signed add-on catalog
+and the external Notes editor, and includes SSH, SCP, and profile storage fixes.
+Back up your profile before upgrading. Preparation, validation, and publication
+are tracked in [#613](https://github.com/buuuki/termia/issues/613).
+
+### Fixed
+
+- Deliver delayed local profile startup commands only to the shell started for that attempt.
+
+- Release finished terminal process identities during normal use.
+
+- Bound SCP subprocess output buffering during preparation and transfer.
+
+- Bind Git updates to the exact release tag reviewed before application.
+
+- Update connection history incrementally and batch terminal shutdown events.
+
+- Restore the previous session in visible tab order and respect the live tab and split limits.
+
+- Preserve malformed profiles and session snapshots while loading valid entries.
+
+- Clean up verified terminal descendants after the session leader exits naturally.
+
+- Finish terminal and transfer cleanup when saving session data on exit fails.
+
+- Recover encrypted profiles after an interrupted master password change.
+
+- Preserve connections and personal notes if replacing the configuration fails.
+
+- Save connections and settings atomically using private temporary files.
+
+- Validate saved SSH endpoints before starting connections and SCP transfers.
+  Show validation errors in the connection editor with a theme-aware warning color.
+
+- Keep SSH session credentials bound to the connection attempt and destination.
+  Pass only the server name to the terminal exit callback.
+
+- Keep verified catalog results available when saving the local copy fails,
+  and preserve keyboard focus when Add-ons refreshes its list (#585).
+
+- Clear incomplete signed add-on replacements on restart so installation can
+  be retried while keeping the installed version (#585).
+
+- Fit the Add-ons window to the initial catalog and keep built-in descriptions
+  when a catalog entry omits them (#585).
+
+### Added
+
+- Trace SFTP operations, disconnect failures, and split swaps in debug logs (#606).
+
+- Add signature verification and offline storage for the official Add-ons
+  catalog (#585).
+- Discover and install compatible add-ons, including Notes, from the official
+  signed catalog. Show the previous verified list when offline (#585).
+
+- Offer DNS Lookup in the built-in Add-ons catalog (#598).
+
+- Show success and failure indicators on unfocused local Bash tabs and panes
+  when the customized prompt is enabled (#588).
+
+### Changed
+
+- Update the release documentation for the signed add-on catalog, the external
+  Notes editor, and profile compatibility when upgrading or rolling back (#613).
+
+- Move the Notes editor to an external add-on while retaining profile storage,
+  encryption and backups in Termia (#594).
+
+- Pin the official Add-ons catalog to the published `v0.1.0.dev1` preview
+  (#598).
+
+- Allow external add-ons to save pending work before disabling or quitting
+  Termia (#596).
+
+- Separate the Notes interface from profile storage in preparation for an
+  external add-on (#594).
+
+- Enable the customized local Bash prompt by default and honor the selected
+  shell when starting a local terminal (#591).
+
+- Refine tab highlighting, simplify header and server-list icon buttons, and
+  align the main window controls across appearance modes (#588).
+
+- Clarify where to check out `termia` and `termia-plugins` when developing or
+  testing add-ons (#586).
+
 ## 0.6.5-beta - 2026-12-03
 
 Integrated beta since `0.6.4-beta`. Diagnostics, Statistics, SCP and SFTP are

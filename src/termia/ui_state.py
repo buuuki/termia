@@ -10,8 +10,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Vte", "3.91")
-from gi.repository import GObject, Gtk, Vte
+from gi.repository import GLib, GObject, Gtk, Vte
 
+from .command_completion import CommandCompletionChannel
 from .sidebar_projection import SidebarRow as RowObject
 from .terminal_processes import TerminalProcess
 
@@ -70,8 +71,13 @@ class TerminalPane:
     ui_signals: SignalConnections = field(default_factory=SignalConnections, repr=False)
     retired: bool = False
     timer_generation: int = 0
+    initial_local_command_source_id: int | None = None
     status_detail: str = ""
+    command_completion_channel: CommandCompletionChannel | None = field(default=None, repr=False, compare=False)
+    command_completion: tuple[int, int] | None = None
+    status_bar_visibility_before_completion: bool | None = None
     session_ref: ReferenceType[TerminalSession] | None = field(default=None, repr=False, compare=False)
+    ssh_endpoint: tuple[str, str, int] | None = field(default=None, repr=False)
 
     def release_exit_handler(self) -> None:
         if self.exit_handler_id is not None:
@@ -81,10 +87,23 @@ class TerminalPane:
 
     def retire(self) -> None:
         self.retired = True
+        self.cancel_initial_local_command()
         self.ui_signals.disconnect()
+        self.close_command_completion_channel()
         # A live child still needs its final accounting callback.
         if self.child_process is None:
             self.release_exit_handler()
+
+    def cancel_initial_local_command(self) -> None:
+        source_id = self.initial_local_command_source_id
+        self.initial_local_command_source_id = None
+        if source_id is not None:
+            GLib.source_remove(source_id)
+
+    def close_command_completion_channel(self) -> None:
+        if self.command_completion_channel is not None:
+            self.command_completion_channel.close()
+            self.command_completion_channel = None
 
 
 @dataclass

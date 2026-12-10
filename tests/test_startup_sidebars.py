@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import shutil
+import sys
 import tempfile
 import time
 import unittest
@@ -10,13 +12,14 @@ from uuid import uuid4
 from gi.repository import GLib
 
 from termia.app import TermiaApp, TermiaWindow
-from termia.i18n import translate_key
+from termia.models import Server
 from termia.stores import ConnectionStore
+from tests.notes_plugin_support import notes_source, notes_source_available
 
 
 class StartupSidebarTests(unittest.TestCase):
     @contextmanager
-    def window(self, startup_visible=True, theme="dark"):
+    def window(self, startup_visible=True, theme="dark", *, with_notes=False):
         app = TermiaApp()
         app.set_application_id(f"local.termia.SidebarTests.t{uuid4().hex}")
         self.assertTrue(app.register(None))
@@ -28,7 +31,13 @@ class StartupSidebarTests(unittest.TestCase):
             store.data.app.restore_sessions_on_startup = False
             store.data.app.show_sidebar_on_startup = startup_visible
             store.data.app.theme = theme
+            plugins = root / "plugins"
+            plugin_settings = root / "plugin-settings"
+            if with_notes:
+                shutil.copytree(notes_source, plugins / "notes")
             with (patch("termia.app.ConnectionStore", return_value=store),
+                  patch("termia.app.PLUGINS_DIR", plugins),
+                  patch("termia.app.PLUGIN_SETTINGS_DIR", plugin_settings),
                   patch("termia.app.RETRON_PROFILE_FILE", root / "retron.json"),
                   patch("termia.app.SESSION_SNAPSHOT_FILE", root / "session.json")):
                 window = TermiaWindow(app)
@@ -38,12 +47,14 @@ class StartupSidebarTests(unittest.TestCase):
                 window.shutdown_in_progress = True
                 window.prepare_terminal_sessions_for_shutdown()
                 window.snippet_dialogs.shutdown()
-                window.notes_dialogs.shutdown()
                 window.retron_runtime.close()
                 window.destroy()
                 store.close()
                 app._window_theme_scope.close()
                 app.quit()
+                for module in tuple(sys.modules):
+                    if module == "termia_plugin_notes" or module.startswith("termia_plugin_notes."):
+                        del sys.modules[module]
 
     def test_connections_start_hidden_before_mapping_and_can_be_revealed(self):
         for legacy_value in (False, True):
@@ -124,16 +135,22 @@ class StartupSidebarTests(unittest.TestCase):
                     wait_for(lambda: window.body.get_position()
                              == window.body.get_property("max-position"))
 
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
     def test_notes_tool_labels_availability_and_window_reuse_across_themes(self):
         for theme in ("system", "light", "dark", "dark_glow"):
-            with self.subTest(theme=theme), self.window(theme=theme) as window:
+            with self.subTest(theme=theme), self.window(theme=theme, with_notes=True) as window:
+                runtime = window.get_application().plugins
+                self.assertIsNone(window.main_menu_actions.manage_notes)
+                self.assertNotIn("external:notes", window.tool_launcher.buttons)
+                runtime.set_enabled("notes", True)
+                self.assertIsNotNone(window.main_menu_actions.manage_notes)
                 for language in ("en", "es", "ca"):
                     window.store.data.app.language = language
                     window.refresh_translated_chrome()
-                    button = window.tool_launcher.buttons["notes"]
-                    self.assertEqual(button.get_tooltip_text(), translate_key("notes_title", language))
-                notes = window.notes_dialogs
-                window.tool_registry.activate("notes")
+                    button = window.tool_launcher.buttons["external:notes"]
+                    self.assertEqual(button.get_tooltip_text(), runtime.plugins["notes"].name(language))
+                window.tool_registry.activate("external:notes")
+                notes = runtime.plugins["notes"].instance._editor
                 self.assertTrue(notes.notes_list_paned.get_shrink_start_child())
                 self.assertTrue(notes.notes_list_paned.get_shrink_end_child())
                 original_window = notes.window
@@ -142,7 +159,7 @@ class StartupSidebarTests(unittest.TestCase):
                 self.assertIsNone(notes.notes_list_paned.get_start_child())
                 notes.toggle_notes_list()
                 notes.notes_list_paned.set_position(340)
-                window.tool_registry.activate("notes")
+                window.tool_registry.activate("external:notes")
                 self.assertIs(notes.window, original_window)
                 self.assertEqual(tuple(notes.editor_tabs), original_tabs)
                 self.assertFalse(notes.notes_list_visible)
@@ -152,17 +169,51 @@ class StartupSidebarTests(unittest.TestCase):
                 self.assertTrue(notes.notes_list_visible)
                 window.store.encryption_locked = True
                 window.tool_launcher.refresh()
-                self.assertNotIn("notes", window.tool_launcher.buttons)
+                self.assertNotIn("external:notes", window.tool_launcher.buttons)
                 window.store.encryption_locked = False
-                window.shutdown_in_progress = True
-                window.tool_launcher.refresh()
-                self.assertNotIn("notes", window.tool_launcher.buttons)
+                runtime.set_enabled("notes", False)
+                self.assertIsNone(window.main_menu_actions.manage_notes)
+                self.assertNotIn("external:notes", window.tool_launcher.buttons)
 
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
+    def test_notes_routes_scopes_and_blocks_disable_until_the_draft_saves(self):
+        with self.window(with_notes=True) as window:
+            runtime = window.get_application().plugins
+            runtime.set_enabled("notes", True)
+            server = Server("test-server", "Fixture", "example.test", "tester")
+            window.store.data.servers.append(server)
+            window.main_menu_actions.manage_notes()
+            notes = runtime.plugins["notes"].instance._editor
+            self.assertEqual(notes.scope_mode, "personal")
+
+            window.show_server_notes(server.id)
+            self.assertEqual(notes.scope_mode, "server")
+            self.assertEqual(notes.server_filter_id, server.id)
+            notes.create_note()
+            notes.text_view.get_buffer().set_text("Synthetic saved draft")
+            with patch.object(window.store, "add_note", side_effect=OSError("test write error")):
+                with self.assertRaises(RuntimeError):
+                    runtime.set_enabled("notes", False)
+                window.begin_main_window_shutdown()
+                self.assertFalse(window.shutdown_in_progress)
+                self.assertTrue(runtime.plugins["notes"].requested_enabled)
+                self.assertEqual(notes.editor_content(), "Synthetic saved draft")
+
+            runtime.set_enabled("notes", False)
+            self.assertIsNone(runtime.plugins["notes"].instance)
+            self.assertEqual(
+                [(note.server_id, note.content) for note in window.store.data.notes],
+                [(server.id, "Synthetic saved draft")],
+            )
+
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
     def test_notes_hide_before_present_in_read_only_and_failed_save_paths(self):
-        with self.window() as window:
-            notes = window.notes_dialogs
-            notes.ensure_window()
+        with self.window(with_notes=True) as window:
+            runtime = window.get_application().plugins
+            runtime.set_enabled("notes", True)
             window.store.read_only = True
+            window.show_notes()
+            notes = runtime.plugins["notes"].instance._editor
             for allowed in (True, False):
                 with self.subTest(scope_change_allowed=allowed):
                     if not notes.notes_list_visible:

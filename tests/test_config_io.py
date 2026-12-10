@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import tempfile
 import unittest
 import zlib
@@ -47,6 +48,118 @@ class ConfigIOTests(unittest.TestCase):
             for data in (b"invalid", zlib.compress(b"small")[:-1], zlib.compress(b"small") + b"trailing"):
                 with self.subTest(data=data), self.assertRaises(ValueError):
                     config_io.bounded_decompress(data)
+
+    def test_failed_profile_save_preserves_previous_files_and_private_permissions(self) -> None:
+        from termia.stores import SettingsStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            connections = root / "connections.json"
+            settings = root / "settings.json"
+            connections.symlink_to(root / "connections-target.json")
+            settings.symlink_to(root / "settings-target.json")
+            write_connections_file(connections, self.groups, self.servers, self.terminals, "plain")
+            store = SettingsStore(settings)
+            store.save()
+            store.app.debug_enabled = not store.app.debug_enabled
+
+            def clear_connections():
+                write_connections_file(connections, [], [], [], "plain")
+
+            real_mkstemp = tempfile.mkstemp
+
+            def create_private_temp(**kwargs):
+                descriptor, name = real_mkstemp(**kwargs)
+                self.assertEqual(os.fstat(descriptor).st_mode & 0o077, 0)
+                return descriptor, name
+
+            for path, save in ((connections, clear_connections), (settings, store.save)):
+                with self.subTest(path=path.name):
+                    original = path.read_bytes()
+                    target = path.resolve()
+                    with (
+                        patch.object(config_io.tempfile, "mkstemp", side_effect=create_private_temp) as create,
+                        patch.object(config_io.os, "fsync", side_effect=OSError("synthetic write failure")) as sync,
+                        self.assertRaisesRegex(OSError, "synthetic write failure"),
+                    ):
+                        save()
+                    create.assert_called_once()
+                    sync.assert_called_once()
+                    self.assertTrue(path.is_symlink())
+                    self.assertEqual(path.read_bytes(), original)
+                    self.assertEqual(list(root.glob(f".{target.name}.*")), [])
+
+                    save()
+                    self.assertTrue(path.is_symlink())
+                    self.assertNotEqual(path.read_bytes(), original)
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_invalid_connection_records_keep_valid_entries_and_original_profile(self) -> None:
+        from termia.notes_io import write_notes_file
+        from termia.stores import ConnectionStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "connections.json"
+            notes_path = root / "notes.json"
+            notes = [Note("attached", "Synthetic", "Body", server_id="broken")]
+            write_notes_file(notes_path, notes, [], "plain")
+            original_notes = notes_path.read_bytes()
+            payload = {
+                "groups": [{"id": "g1", "name": "Valid"}, {"id": "bad", "name": []}],
+                "servers": [
+                    {"id": "valid", "name": "Saved", "host": "example.test", "user": "fixture"},
+                    {"id": "broken", "name": "Missing login", "host": "example.test"},
+                    {"id": "bad-port", "name": "Wrong type", "host": "example.test",
+                     "user": "fixture", "port": False},
+                ],
+                "local_terminals": [{"id": "shell", "name": "Valid shell"}, 2],
+            }
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            original = path.read_bytes()
+            store = ConnectionStore(path, root / "settings.json", root / "statistics.json",
+                                    root / "instance.lock", root / "history.jsonl", notes_path)
+            try:
+                self.assertTrue(store.invalid_connection_records)
+                self.assertTrue(store.read_only)
+                self.assertEqual([server.id for server in store.data.servers], ["valid"])
+                self.assertEqual([group.id for group in store.data.groups], ["g1"])
+                self.assertEqual([profile.id for profile in store.data.local_terminals], ["shell"])
+                self.assertEqual(store.data.notes[0].server_id, "broken")
+                store.save()
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(notes_path.read_bytes(), original_notes)
+                self.assertFalse((root / "settings.json").exists())
+                with self.assertRaisesRegex(ValueError, "invalid connection records"):
+                    load_store_data_from_json(path, StoreData())
+            finally:
+                store.close()
+
+    def test_unlocking_encrypted_profile_with_invalid_records_keeps_it_read_only(self) -> None:
+        from termia.stores import ConnectionStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "connections.json"
+            servers = [
+                Server("valid", "Example", "example.test", "fixture"),
+                Server("invalid", "Wrong host type", [], "fixture"),
+            ]
+            write_connections_file(path, [], servers, [], "encrypted", "synthetic-password")
+            original = path.read_bytes()
+            store = ConnectionStore(path, root / "settings.json", root / "statistics.json",
+                                    root / "instance.lock", root / "history.jsonl")
+            try:
+                self.assertTrue(store.encryption_locked)
+                self.assertFalse(store.unlock_connections("wrong synthetic password"))
+                self.assertTrue(store.unlock_connections("synthetic-password"))
+                self.assertTrue(store.invalid_connection_records)
+                self.assertTrue(store.read_only)
+                self.assertEqual(store.data.servers, servers[:1])
+                store.save()
+                self.assertEqual(path.read_bytes(), original)
+            finally:
+                store.close()
 
     def test_file_budget_preserves_existing_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

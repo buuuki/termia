@@ -1,7 +1,7 @@
 """GTK regression for reordering live split pane widgets."""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call, patch
 
 from termia.terminal_sessions import Gdk, Gtk, TerminalSessionsMixin
 from termia.ui_state import SignalConnections
@@ -14,7 +14,7 @@ class SplitReorderTests(unittest.TestCase):
         nested = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
         page.append(root)
         root.set_end_child(nested)
-        a, b, c = (self.make_pane() for _ in range(3))
+        a, b, c = (self.make_pane(pane_id) for pane_id in ("a", "b", "c"))
         root.set_start_child(a.container)
         nested.set_start_child(b.container)
         nested.set_end_child(c.container)
@@ -39,20 +39,31 @@ class SplitReorderTests(unittest.TestCase):
         provider = providers[0].emit("prepare", 1.0, 1.0)
         self.assertIsInstance(provider, Gdk.ContentProvider)
 
-        self.assertTrue(host.swap_split_panes(session, a.terminal, b.terminal))
+        with patch("termia.terminal_sessions.log_event") as log:
+            self.assertTrue(host.swap_split_panes(session, a.terminal, b.terminal, method="keyboard"))
+        fields = {
+            "session_id": "fixture",
+            "source_pane_id": "a",
+            "target_pane_id": "b",
+            "method": "keyboard",
+        }
+        self.assertEqual(log.call_args_list, [
+            call("split.swap_started", **fields),
+            call("split.swap_finished", **fields),
+        ])
         self.assertIs(root.get_start_child(), b.container)
         self.assertIs(nested.get_start_child(), a.container)
         self.assertIs(nested.get_end_child(), c.container)
         self.assertEqual((root.get_position(), nested.get_position()), (320, 210))
         a.terminal.grab_focus.assert_called_once_with()
         b.retired = True
-        self.assertFalse(host.swap_split_panes(session, a.terminal, b.terminal))
+        self.assertFalse(host.swap_split_panes(session, a.terminal, b.terminal, method="drag"))
         self.assertIs(nested.get_start_child(), a.container)
 
     @staticmethod
-    def make_pane():
+    def make_pane(pane_id):
         label = Gtk.Label(label="Synthetic")
         container = Gtk.Box()
         container.append(label)
-        return SimpleNamespace(terminal=Mock(), container=container, status_label=label,
+        return SimpleNamespace(id=pane_id, terminal=Mock(), container=container, status_label=label,
                                ui_signals=SignalConnections(), retired=False)

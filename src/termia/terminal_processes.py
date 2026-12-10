@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import gi
@@ -20,6 +20,11 @@ class SessionProcessIdentity:
     start_time: str
 
 
+@dataclass
+class TerminalExitObservation:
+    snapshot: TerminalProcess | None = None
+
+
 @dataclass(frozen=True)
 class TerminalProcess:
     """Identity captured for a VTE child and its isolated process group."""
@@ -30,6 +35,7 @@ class TerminalProcess:
     start_time: str | None
     session_members: tuple[SessionProcessIdentity, ...] = ()
     session_unverified: bool = False
+    exit_observation: TerminalExitObservation | None = field(default=None, compare=False, repr=False)
 
 
 def process_start_time(pid: int) -> str | None:
@@ -82,6 +88,8 @@ def process_session_members(session_id: int) -> tuple[SessionProcessIdentity, ..
 
 def snapshot_terminal_process(process: TerminalProcess) -> TerminalProcess:
     """Capture process identities that prove ownership of its isolated session."""
+    if process.exit_observation is not None and process.exit_observation.snapshot is not None:
+        return process.exit_observation.snapshot
     if process.session_id is None or process.session_members or process.session_unverified:
         return process
     if process.start_time is None or process_start_time(process.pid) != process.start_time:
@@ -183,20 +191,66 @@ def terminal_process_is_active(process: TerminalProcess) -> bool:
     return current_start_time is not None
 
 
+def _observe_terminal_exit(
+    terminal: Vte.Terminal, pty: Vte.Pty, process: TerminalProcess, observation: TerminalExitObservation,
+) -> None:
+    def capture_before_reap() -> bool:
+        # Keep the exited leader waitable until its identity anchors the snapshot.
+        try:
+            observation.snapshot = snapshot_terminal_process(process)
+        finally:
+            if terminal.get_pty() is None:
+                # VTE can detach the PTY on EOF before the exit source runs.
+                terminal.set_pty(pty)
+            terminal.watch_child(process.pid)
+        return GLib.SOURCE_REMOVE
+
+    def poll_exit() -> bool:
+        status = os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        if status is None:
+            return GLib.SOURCE_CONTINUE
+        return capture_before_reap()
+
+    try:
+        descriptor = os.pidfd_open(process.pid)
+    except (AttributeError, OSError):
+        GLib.timeout_add(50, poll_exit)
+        return
+
+    def on_ready(fd, _condition, _data):
+        try:
+            return capture_before_reap()
+        finally:
+            os.close(fd)
+
+    GLib.unix_fd_add_full(GLib.PRIORITY_DEFAULT, descriptor, GLib.IOCondition.IN, on_ready, None)
+
+
 def spawn_terminal_process(
     terminal: Vte.Terminal,
     working_directory: str | None,
     command: list[str],
     environment: list[str],
 ) -> TerminalProcess:
-    _ok, child_pid = terminal.spawn_sync(
-        Vte.PtyFlags.DEFAULT,
-        working_directory,
-        command,
-        environment,
-        GLib.SpawnFlags.DEFAULT,
-        None,
-        None,
-        None,
-    )
-    return capture_terminal_process(child_pid)
+    pty = terminal.pty_new_sync(Vte.PtyFlags.DEFAULT)
+    # Complete the VTE spawn synchronously without dispatching callbacks from
+    # the main UI loop while the caller is still building its terminal state.
+    context = GLib.MainContext.new()
+    results = []
+    context.push_thread_default()
+    try:
+        pty.spawn_async(
+            working_directory, command, environment, GLib.SpawnFlags.DEFAULT,
+            None, None, -1, None, lambda _pty, result, *_: results.append(result), None,
+        )
+        while not results:
+            context.iteration(True)
+        _ok, child_pid = pty.spawn_finish(results[0])
+    finally:
+        context.pop_thread_default()
+
+    process = capture_terminal_process(child_pid)
+    terminal.set_pty(pty)
+    observation = TerminalExitObservation()
+    _observe_terminal_exit(terminal, pty, process, observation)
+    return replace(process, exit_observation=observation)
