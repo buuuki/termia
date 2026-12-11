@@ -447,13 +447,13 @@ class NativeConnectionsTreeTests(unittest.TestCase):
         row = SidebarRow("server", "two", "Second")
         content = host.tree_widgets[(row.kind, row.item_id)]
         gesture = Mock()
-        host.on_sidebar_tree_context_pressed(gesture, 1, 5, 5, row, content)
+        host.on_sidebar_tree_context_released(gesture, 1, 5, 5, row, content)
         self.assertIsNone(host.active_context_popover)
         self.drain()
         self.assertEqual(host.selected.item_id, "two")
         self.assertEqual(host._server_context_menu_target, ("two",))
         host.close_active_context_menu()
-        host.on_sidebar_tree_context_pressed(gesture, 1, 5, 5, row, content)
+        host.on_sidebar_tree_context_released(gesture, 1, 5, 5, row, content)
         host.refresh_list()
         self.drain()
         self.assertIsNone(host.active_context_popover)
@@ -519,6 +519,56 @@ class NativeConnectionsTreeTests(unittest.TestCase):
         self.assertTrue(host.get_group_expander("parent").get_expanded())
         self.assertEqual((host.selected.kind, host.selected.item_id), ("group", "parent"))
         host.open_terminal_tab.assert_not_called()
+
+    def test_native_sidebar_context_menu_opens_on_release_for_clicked_row(self):
+        if not shutil.which("xdotool") or not Gdk.Display.get_default().get_name().startswith("127.0.0.1:"):
+            self.skipTest("GTK pointer test requires xdotool and the private display runner")
+        import gi
+        gi.require_version("GdkX11", "4.0")
+        from gi.repository import GdkX11
+
+        host = self.host
+        xid = str(GdkX11.X11Surface.get_xid(host.get_surface()))
+
+        def pointer(*args):
+            subprocess.run(["xdotool", *args], check=True, timeout=5)
+
+        for kind, identifier in (("server", "two"), ("local_terminal", "local")):
+            with self.subTest(kind=kind):
+                self.select("server", "one")
+                self.drain()
+                row = host.tree_widgets[(kind, identifier)]
+                center = Graphene.Point().init(row.get_width() / 2, row.get_height() / 2)
+                valid, position = row.compute_point(host, center)
+                self.assertTrue(valid)
+                valid, anchor = row.compute_point(host.get_child(), center)
+                self.assertTrue(valid)
+
+                pointer("windowfocus", xid, "mousemove", "--window", xid,
+                        str(int(position.x)), str(int(position.y)), "mousedown", "3")
+                try:
+                    self.drain()
+                    self.assertIsNone(host.active_context_popover)
+                finally:
+                    pointer("mouseup", "3")
+                self.drain()
+                menu = host.active_context_popover
+                self.assertIsInstance(menu, Gtk.PopoverMenu)
+                self.assertTrue(menu.get_mapped())
+                self.assertEqual((host.selected.kind, host.selected.item_id), (kind, identifier))
+                rect = menu.get_pointing_to().rect
+                self.assertAlmostEqual(rect.x, anchor.x, delta=2)
+                self.assertAlmostEqual(rect.y, anchor.y, delta=2)
+                if kind == "server":
+                    with patch.object(host, "dispatch_server_context_action") as dispatch:
+                        host._server_context_actions["edit"].activate(None)
+                        dispatch.assert_called_once_with("edit", identifier)
+                else:
+                    with patch.object(host, "dispatch_saved_context_action") as dispatch:
+                        host._saved_context_actions["edit"].activate(None)
+                        dispatch.assert_called_once_with("edit", kind, identifier)
+                host.close_active_context_menu()
+                self.drain()
 
     def test_selected_section_clears_previous_server_details(self):
         host = self.host

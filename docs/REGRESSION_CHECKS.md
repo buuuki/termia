@@ -760,6 +760,10 @@ Long measurements and release-platform checks remain separate validation work.
 ### Context Menus and Popovers
 
 - Right-click on servers, groups, terminals, and tabs must show context menus at the expected location.
+- Select a saved connection, then right-click a different connection or a local
+  terminal profile. Hold the button briefly. On release the sidebar menu must
+  open at the click position and act on the clicked item without a GTK
+  `Broken accounting of active state` warning.
 - The terminal-tab context menu must anchor to the right-click position within
   the tab, including after horizontal tab-strip scrolling. Check the left,
   middle, and right of tabs and near window/screen edges; GTK may adjust the
