@@ -131,7 +131,11 @@ separado. Abre **Complementos** y pulsa **Descargar e instalar**.
 Termia verifica la firma del catálogo y comprueba la suma del paquete con la
 del catálogo firmado. Activa el complemento y pulsa **Guardar** para usarlo de
 inmediato. Al reinstalar un complemento, el reemplazo se aplica al reiniciar y
-conserva su estado de activación.
+conserva su estado de activación. En las compilaciones de desarrollo, pulsa
+la papelera de un complemento instalado para programar su desinstalación.
+Puedes seguir usando Termia hasta que lo reinicies. Al reiniciar, Termia mueve
+el paquete instalado a la papelera del sistema y conserva los datos y las
+preferencias de activación del perfil.
 
 La versión anterior `0.6.5-beta` ofrecía Diagnósticos, Estadísticas, SCP y SFTP
 desde una lista integrada e incluía su propio editor de Notas. Para usar el editor

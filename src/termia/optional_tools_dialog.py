@@ -96,6 +96,7 @@ class OptionalToolsDialog:
         reinstall_sizes = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         external_rows = {}
         install_buttons = {}
+        remove_buttons = {}
         install_task = None
         closed = Event()
         catalog_entries: dict[str, CatalogEntry] = {}
@@ -116,6 +117,12 @@ class OptionalToolsDialog:
                 button.set_sensitive(
                     idle and not catalog_loading and writable and self.installer is not None
                     and not self.installer.replacement_pending(identifier)
+                    and not self.installer.removal_pending(identifier)
+                )
+            for identifier, button in remove_buttons.items():
+                button.set_sensitive(
+                    idle and writable and not self.installer.replacement_pending(identifier)
+                    and not self.installer.removal_pending(identifier)
                 )
             save.set_sensitive(idle and any(
                 switch.get_sensitive() for _, switch, _ in external_rows.values()
@@ -126,6 +133,7 @@ class OptionalToolsDialog:
             if previous is not None:
                 slot.remove(previous)
             install_buttons.pop(identifier, None)
+            remove_buttons.pop(identifier, None)
             entry = catalog_entries.get(identifier)
             official = entry is not None or (self.catalog is None and identifier in OFFICIAL_ADDONS)
             if entry is not None:
@@ -169,6 +177,15 @@ class OptionalToolsDialog:
                     button.update_property([Gtk.AccessibleProperty.LABEL], [label])
                 actions.append(button)
                 install_buttons[identifier] = button
+            installed = not missing and self.installer is not None and self.installer.has_destination(identifier)
+            if installed:
+                remove = Gtk.Button(icon_name="user-trash-symbolic")
+                label = self.translate("addon_remove_button")
+                remove.set_tooltip_text(label)
+                remove.update_property([Gtk.AccessibleProperty.LABEL], [label])
+                remove.connect("clicked", lambda *_: request_remove(identifier, title))
+                actions.append(remove)
+                remove_buttons[identifier] = remove
             status = self.add_addon_row(slot, title, description, actions, action, status_text)
             if official:
                 if self.installer is not None and self.installer.replacement_pending(identifier):
@@ -176,13 +193,55 @@ class OptionalToolsDialog:
                     status.set_visible(True)
                     button.set_sensitive(False)
                 button.connect("clicked", lambda *_: request_install(slot, identifier, title, status))
+            if installed and self.installer.removal_pending(identifier):
+                message = (
+                    "addon_remove_retry" if identifier in self.installer.removal_failures
+                    else "addon_remove_restart"
+                )
+                status.set_text(self.translate(message))
+                status.set_visible(True)
             if not missing:
                 external_rows[identifier] = (title, switch, status)
             return status
 
+        def request_remove(identifier, title):
+            if (self.installer is None or install_task is not None or closed.is_set()
+                    or self.store.read_only or self.store.encryption_locked):
+                return
+            confirm = Gtk.AlertDialog(
+                message=self.translate("addon_remove_title").format(name=title),
+                detail=self.translate("addon_remove_detail"),
+            )
+            confirm.set_buttons([self.translate("cancel"), self.translate("addon_remove_button")])
+            confirm.set_cancel_button(0)
+            confirm.set_default_button(0)
+
+            def confirmed(alert, result, *_args):
+                try:
+                    choice = alert.choose_finish(result)
+                except GLib.Error:
+                    return
+                if (choice != 1 or closed.is_set() or install_task is not None
+                        or self.store.read_only or self.store.encryption_locked):
+                    return
+                try:
+                    self.installer.schedule_removal(identifier)
+                except (OSError, PluginInstallError):
+                    logger.exception("Could not schedule add-on removal: %s", identifier)
+                    row = external_rows.get(identifier)
+                    if row is not None:
+                        status = row[2]
+                        status.set_text(self.translate("addon_remove_failed"))
+                        status.set_visible(True)
+                    return
+                render_rows()
+
+            confirm.choose(dialog, None, confirmed)
+
         def request_install(slot, identifier, title, status):
             if (self.installer is None or install_task is not None or closed.is_set()
-                    or catalog_loading or self.store.read_only or self.store.encryption_locked):
+                    or catalog_loading or self.store.read_only or self.store.encryption_locked
+                    or self.installer.removal_pending(identifier)):
                 return
             if not self.installer.has_destination(identifier):
                 start_install(slot, identifier, status, False)
@@ -209,7 +268,7 @@ class OptionalToolsDialog:
         def start_install(slot, identifier, status, replacement):
             nonlocal install_task
             entry = catalog_entries.get(identifier)
-            if self.catalog is not None and entry is None:
+            if self.installer.removal_pending(identifier) or (self.catalog is not None and entry is None):
                 return
             cancel = closed
             install_task = cancel
@@ -297,6 +356,9 @@ class OptionalToolsDialog:
             focused_button = next(
                 (identifier for identifier, button in install_buttons.items() if button is focus), None,
             )
+            focused_remove = next(
+                (identifier for identifier, button in remove_buttons.items() if button is focus), None,
+            )
             pending = {identifier: switch.get_active()
                        for identifier, _, switch, _ in external_changes()}
             installed = {option[0]: option for option in self.external_options()}
@@ -304,6 +366,7 @@ class OptionalToolsDialog:
                 rows.remove(child)
             external_rows.clear()
             install_buttons.clear()
+            remove_buttons.clear()
             available = OFFICIAL_ADDONS if self.catalog is None else catalog_entries
             for identifier in dict.fromkeys((*available, *installed)):
                 slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -317,6 +380,8 @@ class OptionalToolsDialog:
                 external_rows[focused_switch][1].grab_focus()
             elif focused_button in install_buttons:
                 install_buttons[focused_button].grab_focus()
+            elif focused_remove in remove_buttons and remove_buttons[focused_remove].get_sensitive():
+                remove_buttons[focused_remove].grab_focus()
 
         def catalog_updated(snapshot, loading):
             nonlocal catalog_loading, catalog_fitted
@@ -443,5 +508,11 @@ class OptionalToolsDialog:
         details.append(status)
         row.append(details)
         row.append(actions)
-        content.append(row)
+        row.set_margin_top(10)
+        row.set_margin_bottom(10)
+        row.set_margin_start(12)
+        row.set_margin_end(12)
+        frame = Gtk.Frame(child=row)
+        frame.add_css_class("card")
+        content.append(frame)
         return status

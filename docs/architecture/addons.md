@@ -16,8 +16,10 @@ See [ADR-0002](decisions/ADR-0002-trusted-external-plugins.md), which amends the
 built-in-only policy in ADR-0001.
 
 Disabling a component stops its optional behavior without deleting its data.
-External plugin removal also retains saved enablement choices. Modules remain
-loaded until process exit.
+Add-ons can schedule an uninstall for the next startup. The installer moves the
+package to the system Trash under the same exclusive directory lock used for
+replacements. The profile keeps its data and saved enablement choices. Modules
+remain loaded until process exit.
 Save applies external changes sequentially and can partially succeed.
 
 This is an application composition boundary, not a security boundary: all

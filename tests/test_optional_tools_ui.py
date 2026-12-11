@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 import gi
 
@@ -53,6 +53,7 @@ class OptionalToolsUITests(unittest.TestCase):
         store = SimpleNamespace(read_only=False, encryption_locked=False)
         installer = Mock()
         installer.replacement_pending.return_value = False
+        installer.removal_pending.return_value = False
         controller = OptionalToolsDialog(
             parent, store, lambda key: translate_key(key, "en"), Mock(), installer=installer,
         )
@@ -69,6 +70,46 @@ class OptionalToolsUITests(unittest.TestCase):
         self.assertIsInstance(button, Gtk.Button)
         self.assertEqual(button.get_label(), "Download and install")
         self.assertTrue(button.get_sensitive())
+
+    def test_only_installed_addons_offer_uninstall_and_confirm_restart(self):
+        parent = Gtk.Window()
+        self.addCleanup(parent.destroy)
+        store = SimpleNamespace(read_only=False, encryption_locked=False)
+        installer = Mock()
+        installer.has_destination.side_effect = lambda identifier: identifier == "diagnostics"
+        installer.replacement_pending.return_value = False
+        installer.removal_pending.side_effect = lambda identifier: (
+            installer.schedule_removal.call_count > 0 and identifier == "diagnostics"
+        )
+        installer.removal_failures = set()
+        controller = OptionalToolsDialog(
+            parent, store, lambda key: translate_key(key, "en"), Mock(), installer=installer,
+            external_options=lambda: [("diagnostics", "Diagnostics", "", True, True)],
+        )
+        controller.show()
+        dialog = controller.window
+        self.addCleanup(dialog.destroy)
+
+        def trash_buttons():
+            return [child for child in descendants(dialog.get_content_area())
+                    if isinstance(child, Gtk.Button) and child.get_icon_name() == "user-trash-symbolic"]
+
+        trash, = trash_buttons()
+        self.assertIsInstance(trash.get_ancestor(Gtk.Frame), Gtk.Frame)
+        with patch("termia.optional_tools_dialog.Gtk.AlertDialog") as alert:
+            prompt = alert.return_value
+            prompt.choose_finish.return_value = 1
+            trash.emit("clicked")
+            self.assertIn("continue using Termia", alert.call_args.kwargs["detail"])
+            prompt.choose.call_args.args[2](prompt, None)
+
+        installer.schedule_removal.assert_called_once_with("diagnostics")
+        self.assertFalse(trash_buttons()[0].get_sensitive())
+        self.assertTrue(any(
+            isinstance(child, Gtk.Label) and child.get_visible()
+            and "Pending uninstall" in child.get_text()
+            for child in descendants(dialog.get_content_area())
+        ))
 
     def wait_for(self, condition):
         context = GLib.MainContext.default()
@@ -105,6 +146,7 @@ class OptionalToolsUITests(unittest.TestCase):
         )
         installer = Mock()
         installer.replacement_pending.return_value = False
+        installer.removal_pending.return_value = False
         controller = OptionalToolsDialog(
             parent, store, lambda key: translate_key(key, "en"), Mock(),
             installer=installer, catalog=CatalogActions(2, lambda: None, refresh, Mock()),
@@ -167,6 +209,7 @@ class OptionalToolsUITests(unittest.TestCase):
         )
         installer = Mock()
         installer.replacement_pending.return_value = False
+        installer.removal_pending.return_value = False
         installer.has_destination.return_value = False
         controller = OptionalToolsDialog(
             parent, store, lambda key: translate_key(key, "en"), Mock(),
@@ -214,6 +257,7 @@ class OptionalToolsUITests(unittest.TestCase):
         )
         installer = Mock()
         installer.replacement_pending.return_value = False
+        installer.removal_pending.return_value = False
         controller = OptionalToolsDialog(
             parent, store, lambda key: translate_key(key, "en"), Mock(), installer=installer, catalog=catalog,
         )

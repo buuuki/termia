@@ -141,6 +141,32 @@ ADDON_MESSAGES.update({
         "es": "Instalado. Actívalo y pulsa Guardar.",
         "ca": "Instal·lat. Activa’l i prem Desa.",
     },
+    "addon_remove_button": {"en": "Uninstall", "es": "Desinstalar", "ca": "Desinstal·la"},
+    "addon_remove_title": {
+        "en": "Uninstall {name}?",
+        "es": "¿Desinstalar {name}?",
+        "ca": "Vols desinstal·lar {name}?",
+    },
+    "addon_remove_detail": {
+        "en": "Restart Termia to apply the change. You can continue using Termia until then. Your profile data and preferences are kept.",
+        "es": "Reinicia Termia para aplicar el cambio. Mientras tanto, puedes seguir usando Termia. Se conservan los datos y las preferencias de tu perfil.",
+        "ca": "Reinicia el Termia per aplicar el canvi. Mentrestant, pots continuar fent servir el Termia. Es conserven les dades i les preferències del perfil.",
+    },
+    "addon_remove_restart": {
+        "en": "Pending uninstall. Restart Termia to apply the change. You can continue using Termia until then.",
+        "es": "Desinstalación pendiente. Reinicia Termia para aplicar el cambio. Mientras tanto, puedes seguir usando Termia.",
+        "ca": "Desinstal·lació pendent. Reinicia el Termia per aplicar el canvi. Mentrestant, pots continuar fent servir el Termia.",
+    },
+    "addon_remove_retry": {
+        "en": "Could not move the add-on to the system Trash. You can still use Termia. Restart Termia to retry.",
+        "es": "No se pudo mover el complemento a la papelera del sistema. Puedes seguir usando Termia. Reinícialo para reintentar.",
+        "ca": "No s’ha pogut moure el complement a la paperera del sistema. Pots continuar fent servir el Termia. Reinicia’l per tornar-ho a provar.",
+    },
+    "addon_remove_failed": {
+        "en": "Could not schedule the uninstall.",
+        "es": "No se pudo programar la desinstalación.",
+        "ca": "No s’ha pogut programar la desinstal·lació.",
+    },
     "addon_reinstall_button": {"en": "Reinstall", "es": "Reinstalar", "ca": "Reinstal·la"},
     "addon_reinstall_title": {
         "en": "Reinstall {name}?",

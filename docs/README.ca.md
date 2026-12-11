@@ -130,7 +130,11 @@ per separat. Obre **Complements** i prem **Descarrega i
 instal·la**. Termia verifica la signatura del catàleg i comprova la suma del
 paquet amb la del catàleg signat. Activa el complement i prem **Desa** per
 utilitzar-lo de seguida. Quan reinstal·les un complement, el reemplaçament
-s'aplica en reiniciar i en conserva l'estat d'activació.
+s'aplica en reiniciar i en conserva l'estat d'activació. A les compilacions
+de desenvolupament, prem la paperera d'un complement instal·lat per programar-ne
+la desinstal·lació. Pots continuar fent servir el Termia fins que el reiniciïs.
+En reiniciar, el Termia mou el paquet instal·lat a la paperera del sistema i
+conserva les dades i les preferències d'activació del perfil.
 
 La versió anterior `0.6.5-beta` oferia Diagnòstics, Estadístiques, SCP i SFTP
 des d'una llista integrada i incloïa el seu propi editor de Notes. Per utilitzar

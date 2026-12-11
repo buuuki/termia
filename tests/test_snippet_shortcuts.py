@@ -244,7 +244,7 @@ class SnippetShortcutTests(unittest.TestCase):
         self.dialogs.on_preview_send(Mock(), state)
         self.terminal.feed_child.assert_called_once_with(b"true\n")
 
-    def test_variables_are_quoted_and_detached_split_is_the_owner(self):
+    def test_independent_picker_quotes_variables_and_targets_the_detached_split(self):
         self.store.add_snippet("Example", "printf %s {{value}}", shortcut="Ctrl+Alt+D")
         detached = Gtk.Window()
         self.addCleanup(detached.destroy)
@@ -252,7 +252,9 @@ class SnippetShortcutTests(unittest.TestCase):
         self.session.terminal = Mock()  # The focused terminal is a different split pane.
         self.assertTrue(self.press())
         state = self.dialogs.picker_state
-        self.assertIs(state.window.get_transient_for(), detached)
+        self.assertIsNone(state.window.get_transient_for())
+        self.assertFalse(state.window.get_modal())
+        self.assertIs(state.target.terminal, self.terminal)
         self.assertEqual(state.stack.get_visible_child_name(), "variables")
         state.variable_entries["value"].set_text("a b; echo example")
         self.dialogs.on_variables_preview(Mock(), state)

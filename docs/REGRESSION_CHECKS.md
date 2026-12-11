@@ -560,8 +560,12 @@ Long measurements and release-platform checks remain separate validation work.
   must leave the main window and terminal sessions usable. Closing it with the
   window controls or its Close button must hide the reusable window; reopening
   must restore the manager view without creating another surface. The execution
-  picker must remain modal to its owning terminal window, and application
-  shutdown must destroy both snippet windows.
+  picker must be independent and allow use of other windows. A preview must
+  remain bound to its original terminal process even after switching tabs.
+  Disconnect and reconnect the original pane while the preview is open and
+  verify Send refuses the replacement process. Shutdown destroys both snippet
+  windows. In category management the name field and buttons appear under
+  the category actions and above the category list.
 - SSH fingerprint prompts must remain visible and interactive in the terminal.
 - Known-host inspection must prefer the configured endpoint (`host` on port 22
   or `[host]:port` otherwise), then mirror OpenSSH's non-standard-port fallback
@@ -1445,6 +1449,16 @@ Long measurements and release-platform checks remain separate validation work.
 - With SFTP enabled, open it from both server and terminal context menus;
   closing the owner session must still cancel its transfer. Disabling it must
   not affect SCP or terminal operation.
+
+### Add-on uninstall
+
+Check that only installed add-ons show an uninstall action. Confirm an uninstall
+and keep using Termia before restarting. With more than one process using the
+same plugin directory, close them all. On the next start the installed files
+move to the system Trash and the profile keeps its data and activation choice.
+Verify the official package can be installed again. If moving to Trash fails,
+the installed add-on stays available and its row reports that the operation can
+be retried on restart.
 
 ## Manual Regression Checklist
 

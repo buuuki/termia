@@ -124,7 +124,10 @@ separately. Open **Add-ons** and choose **Download and install**.
 Termia verifies the catalog signature and checks the package against the signed
 checksum. Enable the add-on and click **Save** to use it immediately. Reinstalling
 an existing add-on stages its replacement until restart and preserves its
-activation preference.
+activation preference. In development builds, use the trash button to schedule
+an installed add-on for removal. You can continue using Termia until you restart.
+Termia then moves the installed package to the system Trash and keeps profile
+data and activation preferences.
 
 The previous `0.6.5-beta` offered Diagnostics, Statistics, SCP, and SFTP from a
 built-in list and included its own Notes editor. To use the external Notes

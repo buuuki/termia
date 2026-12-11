@@ -7,12 +7,18 @@ import tempfile
 import unittest
 from pathlib import Path
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from gi.repository import GLib
 
 from termia.addon_catalog import RELEASE_PATH, SIGNATURE_DOMAIN, verify_catalog
-from termia.plugin_installer import SIGNED_PENDING, VERSION, PluginInstallError
+from termia.plugin_installer import (
+    SIGNED_PENDING,
+    VERSION,
+    PluginInstaller,
+    PluginInstallError,
+)
 from termia.plugin_runtime import PluginRuntime
 
 
@@ -162,6 +168,52 @@ class SignedPluginInstallerTests(unittest.TestCase):
         plugin = self.runtime.read_manifest(self.root / "fixture" / "plugin.json")
         self.assertEqual(plugin.version, "1.1")
         self.assertTrue(self.runtime._enabled(plugin))
+
+    def test_uninstall_waits_for_other_instances_and_allows_reinstall(self):
+        self.install("1.0")
+        self.runtime.register_installed("fixture")
+        plugin = self.runtime.plugins["fixture"]
+        self.runtime._save(plugin, True)
+        profile_data = self.runtime.profile / "fixture-data"
+        profile_data.write_text("keep")
+        second = PluginInstaller(self.root, self.runtime.read_manifest)
+        self.addCleanup(second.close)
+        second.hold_runtime()
+        self.installer.schedule_removal("fixture")
+        self.runtime.close()
+        self.installer.hold_runtime(apply_pending=True)
+        self.assertTrue(self.installer.has_destination("fixture"))
+        self.assertTrue(self.installer.removal_pending("fixture"))
+        self.installer.close()
+        second.close()
+
+        archived = self.root.parent / "trashed-fixture"
+        with patch("termia.plugin_installer.Gio.File.new_for_path") as new_for_path:
+            new_for_path.side_effect = lambda name: Mock(trash=lambda _cancel: Path(name).rename(archived))
+            self.installer.hold_runtime(apply_pending=True)
+        self.assertFalse(self.installer.has_destination("fixture"))
+        self.assertFalse(self.installer.removal_pending("fixture"))
+        self.assertTrue((archived / "plugin.json").exists())
+        self.assertEqual(profile_data.read_text(), "keep")
+
+        self.install("1.0")
+        restored = self.runtime.read_manifest(self.root / "fixture" / "plugin.json")
+        self.assertTrue(self.runtime._enabled(restored))
+
+    def test_trash_failure_keeps_installed_package_and_request(self):
+        self.install("1.0")
+        self.runtime.register_installed("fixture")
+        self.installer.schedule_removal("fixture")
+        self.runtime.close()
+
+        with (patch("termia.plugin_installer.Gio.File.new_for_path") as new_for_path,
+              self.assertLogs("termia.plugin_installer", level="ERROR")):
+            new_for_path.return_value.trash.side_effect = GLib.Error("synthetic trash failure")
+            self.installer.hold_runtime(apply_pending=True)
+
+        self.assertTrue(self.installer.has_destination("fixture"))
+        self.assertTrue(self.installer.removal_pending("fixture"))
+        self.assertIn("fixture", self.installer.removal_failures)
 
     def test_archive_version_must_match_signed_entry(self):
         archive = package("fixture", version="1.0")

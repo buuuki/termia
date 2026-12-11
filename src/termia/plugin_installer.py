@@ -16,6 +16,8 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from urllib.parse import urlsplit
 
+from gi.repository import Gio, GLib
+
 from .addon_catalog import (
     CATALOG_LIMIT,
     OFFICIAL_CATALOG_URL,
@@ -24,6 +26,7 @@ from .addon_catalog import (
     CatalogError,
     verify_catalog,
 )
+from .config_io import atomic_write
 from .update_service import ReleaseClient, UpdateError, check_cancel
 
 logger = logging.getLogger(__name__)
@@ -42,6 +45,7 @@ EXTRACTED_LIMIT = 24 * 1024 * 1024
 FILE_LIMIT = 1024
 PENDING = ".pending-replacements"
 SIGNED_PENDING = ".pending-catalog-replacements"
+REMOVALS = ".pending-removals"
 
 
 class PluginInstallError(Exception):
@@ -76,6 +80,7 @@ class PluginInstaller:
         self.catalog_key = catalog_key
         self.catalog_client = ReleaseClient(trusted_url=allowed_catalog_download)
         self.release_lock = None
+        self.removal_failures: set[str] = set()
 
     def hold_runtime(self, *, apply_pending=False) -> None:
         if self.release_lock is not None or not self.root.is_dir():
@@ -83,12 +88,13 @@ class PluginInstaller:
         try:
             fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                if apply_pending and any((self.root / name).is_dir() for name in (PENDING, SIGNED_PENDING)):
+                if apply_pending and any((self.root / name).is_dir() for name in (PENDING, SIGNED_PENDING, REMOVALS)):
                     try:
                         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     except BlockingIOError:
                         pass
                     else:
+                        self.apply_removals()
                         self.apply_pending()
                         self.apply_signed_pending()
                 fcntl.flock(fd, fcntl.LOCK_SH)
@@ -111,6 +117,62 @@ class PluginInstaller:
 
     def replacement_pending(self, identifier: str) -> bool:
         return any((self.root / name / identifier).is_dir() for name in (PENDING, SIGNED_PENDING))
+
+    def removal_pending(self, identifier: str) -> bool:
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
+            return False
+        directory = self.root / REMOVALS
+        marker = directory / identifier
+        return not directory.is_symlink() and not marker.is_symlink() and marker.is_file()
+
+    def schedule_removal(self, identifier: str) -> None:
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier) or self.replacement_pending(identifier):
+            raise PluginInstallError("addon_remove_failed")
+        destination = self.root / identifier
+        if not destination.is_dir() and not destination.is_symlink():
+            raise PluginInstallError("addon_remove_failed")
+        directory = self.root / REMOVALS
+        directory.mkdir(mode=0o700, exist_ok=True)
+        if directory.is_symlink():
+            raise PluginInstallError("addon_remove_failed")
+        identity = destination.lstat()
+        atomic_write(directory / identifier, f"{identity.st_dev}:{identity.st_ino}\n".encode("ascii"))
+
+    def apply_removals(self) -> None:
+        directory = self.root / REMOVALS
+        if directory.is_symlink() or not directory.is_dir():
+            return
+        try:
+            markers = sorted(directory.iterdir())
+        except OSError:
+            logger.exception("Could not read pending add-on removals")
+            return
+        for marker in markers:
+            identifier = marker.name
+            if (not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier)
+                    or marker.is_symlink() or not marker.is_file()):
+                continue
+            try:
+                destination = self.root / identifier
+                if self.has_destination(identifier):
+                    identity = destination.lstat()
+                    with marker.open("rb") as stream:
+                        requested = stream.read(80)
+                    # A directory replaced manually after confirmation has a different identity.
+                    if requested == f"{identity.st_dev}:{identity.st_ino}\n".encode("ascii"):
+                        for name in (PENDING, SIGNED_PENDING):
+                            pending = self.root / name
+                            if pending.is_symlink():
+                                continue
+                            for staged in (pending / identifier, pending / f".backup-{identifier}"):
+                                if staged.exists() or staged.is_symlink():
+                                    Gio.File.new_for_path(str(staged)).trash(None)
+                        Gio.File.new_for_path(str(destination)).trash(None)
+                marker.unlink()
+                self.removal_failures.discard(identifier)
+            except (OSError, GLib.Error):
+                self.removal_failures.add(identifier)
+                logger.exception("Could not remove add-on: %s", identifier)
 
     def download_catalog(self, cancel) -> bytes:
         return self.catalog_client.read(OFFICIAL_CATALOG_URL, cancel, CATALOG_LIMIT)
@@ -236,6 +298,8 @@ class PluginInstaller:
         if pending.is_symlink():
             return
         for identifier in OFFICIAL_ADDONS:
+            if self.removal_pending(identifier):
+                continue
             staged = pending / identifier
             backup = pending / f".backup-{identifier}"
             destination = self.root / identifier
@@ -260,6 +324,8 @@ class PluginInstaller:
             if re.fullmatch(r"(?:\.backup-)?[a-z][a-z0-9_-]*", child.name)
         }
         for identifier in sorted(identifiers):
+            if self.removal_pending(identifier):
+                continue
             stage = pending / identifier
             backup = pending / f".backup-{identifier}"
             destination = self.root / identifier
