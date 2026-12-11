@@ -7,6 +7,8 @@
 - Ask for confirmation before deleting a saved SSH connection or local terminal
   profile (#619).
 
+- Document the experimental add-on API 2 with a runnable example (#625).
+
 ### Changed
 
 - Use connection terminology for editing and deleting saved SSH connections,

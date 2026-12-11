@@ -1,5 +1,8 @@
 # Optional add-ons and trusted external plugins
 
+See the [API 2 reference](plugin-api-v2.md) for the manifest, factory,
+capabilities, and a minimal add-on.
+
 ## Component types and lifecycle
 
 Diagnostics, Statistics, SCP, SFTP, DNS Lookup and Notes are trusted external plugins.
