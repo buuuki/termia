@@ -648,13 +648,20 @@ class SnippetDialogTests(unittest.TestCase):
             self.assertIsNone(state.window.get_transient_for())
             state.listing.select_row(state.listing.get_row_at_index(0))
             dialogs.on_picker_preview(Mock(), state)
+            self.assertFalse(state.preview_error.get_visible())
             if index == 0:
                 original_process = pane.child_process
                 pane.child_process = object()
                 dialogs.on_preview_send(Mock(), state)
                 terminal.feed_child.assert_not_called()
                 self.assertTrue(state.window.get_visible())
+                self.assertTrue(state.preview_error.get_visible())
+                self.assertEqual(state.preview_error.get_text(), translate_key("snippet_terminal_unavailable", "en"))
+                self.assertIs(state.preview_error.get_root(), state.window)
+                dialogs.show_error.assert_not_called()
                 pane.child_process = original_process
+                dialogs.on_picker_preview(Mock(), state)
+                self.assertFalse(state.preview_error.get_visible())
             self.assertEqual(state.stack.get_visible_child_name(), "preview")
             dialogs.on_preview_send(Mock(), state)
             self.assertFalse(state.window.get_visible())

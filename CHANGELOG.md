@@ -22,6 +22,7 @@
 
 ### Fixed
 
+- Keep conflicting add-on operations from being staged across instances and show rejected snippet sends in the preview (#627).
 - Open sidebar context menus on button release to avoid a GTK warning when changing selection (#621).
 
 ## 0.6.6-beta - 2026-12-09

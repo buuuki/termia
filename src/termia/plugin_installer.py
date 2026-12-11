@@ -11,6 +11,7 @@ import re
 import shutil
 import tarfile
 import weakref
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -46,6 +47,7 @@ FILE_LIMIT = 1024
 PENDING = ".pending-replacements"
 SIGNED_PENDING = ".pending-catalog-replacements"
 REMOVALS = ".pending-removals"
+PENDING_LOCK = ".pending-operations.lock"
 
 
 class PluginInstallError(Exception):
@@ -94,9 +96,13 @@ class PluginInstaller:
                     except BlockingIOError:
                         pass
                     else:
-                        self.apply_removals()
-                        self.apply_pending()
-                        self.apply_signed_pending()
+                        try:
+                            with self.pending_operations_lock():
+                                self.apply_removals()
+                                self.apply_pending()
+                                self.apply_signed_pending()
+                        except OSError:
+                            logger.exception("Could not apply pending add-on operations")
                 fcntl.flock(fd, fcntl.LOCK_SH)
             except BaseException:
                 os.close(fd)
@@ -125,18 +131,32 @@ class PluginInstaller:
         marker = directory / identifier
         return not directory.is_symlink() and not marker.is_symlink() and marker.is_file()
 
+    @contextmanager
+    def pending_operations_lock(self):
+        # Running instances share the runtime lock. Use a separate lock to
+        # serialize changes to pending operations without holding it during downloads.
+        fd = os.open(self.root / PENDING_LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
     def schedule_removal(self, identifier: str) -> None:
-        if not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier) or self.replacement_pending(identifier):
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
             raise PluginInstallError("addon_remove_failed")
-        destination = self.root / identifier
-        if not destination.is_dir() and not destination.is_symlink():
-            raise PluginInstallError("addon_remove_failed")
-        directory = self.root / REMOVALS
-        directory.mkdir(mode=0o700, exist_ok=True)
-        if directory.is_symlink():
-            raise PluginInstallError("addon_remove_failed")
-        identity = destination.lstat()
-        atomic_write(directory / identifier, f"{identity.st_dev}:{identity.st_ino}\n".encode("ascii"))
+        with self.pending_operations_lock():
+            if self.replacement_pending(identifier):
+                raise PluginInstallError("addon_remove_failed")
+            destination = self.root / identifier
+            if not destination.is_dir() and not destination.is_symlink():
+                raise PluginInstallError("addon_remove_failed")
+            directory = self.root / REMOVALS
+            directory.mkdir(mode=0o700, exist_ok=True)
+            if directory.is_symlink():
+                raise PluginInstallError("addon_remove_failed")
+            identity = destination.lstat()
+            atomic_write(directory / identifier, f"{identity.st_dev}:{identity.st_ino}\n".encode("ascii"))
 
     def apply_removals(self) -> None:
         directory = self.root / REMOVALS
@@ -200,16 +220,11 @@ class PluginInstaller:
                 work = Path(temporary)
                 self.extract_signed_package(data, work, approved, cancel)
                 if replacement:
-                    pending = self.root / SIGNED_PENDING
-                    pending.mkdir(mode=0o700, exist_ok=True)
-                    if pending.is_symlink():
-                        raise PluginInstallError("addon_install_failed")
                     stage = work / ".receipt"
                     stage.mkdir()
                     (stage / "archive.tar.gz").write_bytes(data)
                     (stage / "catalog.json").write_bytes(approved.signed_document)
-                    check_cancel(cancel)
-                    self.install_directory(stage, pending / approved.identifier)
+                    self.stage_replacement(stage, SIGNED_PENDING, approved.identifier, cancel)
                 else:
                     check_cancel(cancel)
                     self.install_directory(work / approved.identifier, self.root / approved.identifier)
@@ -242,6 +257,21 @@ class PluginInstaller:
             raise PluginInstallError("addon_install_destination_exists")
         source.rename(destination)
 
+    def stage_replacement(self, source: Path, pending_name: str, identifier: str, cancel: Event) -> None:
+        with self.pending_operations_lock():
+            check_cancel(cancel)
+            if self.removal_pending(identifier):
+                raise PluginInstallError("addon_remove_restart")
+            if not self.has_destination(identifier):
+                raise PluginInstallError("addon_install_failed")
+            if self.replacement_pending(identifier):
+                raise PluginInstallError("addon_install_destination_exists")
+            pending = self.root / pending_name
+            pending.mkdir(mode=0o700, exist_ok=True)
+            if pending.is_symlink():
+                raise PluginInstallError("addon_install_failed")
+            self.install_directory(source, pending / identifier)
+
     def install(self, identifier: str, cancel, *, replacement: bool = False) -> None:
         digest = OFFICIAL_ADDONS[identifier]
         name = f"termia-plugin-{identifier}-{VERSION}.tar.gz"
@@ -257,16 +287,11 @@ class PluginInstaller:
             with TemporaryDirectory(prefix=".install-", dir=self.root) as temporary:
                 work = Path(temporary)
                 self.extract_package(data, work, identifier, VERSION, cancel)
-                check_cancel(cancel)
                 if replacement:
-                    pending = self.root / PENDING
-                    pending.mkdir(mode=0o700, exist_ok=True)
-                    if pending.is_symlink():
-                        raise PluginInstallError("addon_install_failed")
-                    destination = pending / identifier
+                    self.stage_replacement(work / identifier, PENDING, identifier, cancel)
                 else:
-                    destination = self.root / identifier
-                self.install_directory(work / identifier, destination)
+                    check_cancel(cancel)
+                    self.install_directory(work / identifier, self.root / identifier)
         except UpdateError as error:
             if cancel.is_set():
                 raise PluginInstallError("update_cancelled") from None

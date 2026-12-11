@@ -563,7 +563,8 @@ Long measurements and release-platform checks remain separate validation work.
   picker must be independent and allow use of other windows. A preview must
   remain bound to its original terminal process even after switching tabs.
   Disconnect and reconnect the original pane while the preview is open and
-  verify Send refuses the replacement process. Shutdown destroys both snippet
+  verify Send refuses the replacement process and shows the error in the
+  preview even when the main window is hidden. Shutdown destroys both snippet
   windows. In category management the name field and buttons appear under
   the category actions and above the category list.
 - SSH fingerprint prompts must remain visible and interactive in the terminal.
@@ -1459,6 +1460,12 @@ move to the system Trash and the profile keeps its data and activation choice.
 Verify the official package can be installed again. If moving to Trash fails,
 the installed add-on stays available and its row reports that the operation can
 be retried on restart.
+
+With two writable instances sharing the plugin directory, start downloading a
+reinstall in one and confirm an uninstall for the same add-on in the other
+before the download finishes. The reinstall must report the pending uninstall
+and leave the installed package usable until restart. Repeat with the reinstall
+already staged and verify that the uninstall cannot be scheduled.
 
 ## Manual Regression Checklist
 

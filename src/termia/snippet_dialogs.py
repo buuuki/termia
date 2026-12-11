@@ -118,6 +118,7 @@ class PickerState:
     preview_button: Gtk.Button
     variable_fields: Gtk.Box
     preview_view: Gtk.TextView
+    preview_error: Gtk.Label
     visible_ids: list[str] = field(default_factory=list)
     selected_id: str | None = None
     selection_handler_id: int | None = None
@@ -1131,6 +1132,9 @@ class SnippetDialogs:
         preview_scroller.set_child(preview_view)
         preview_page.append(detail)
         preview_page.append(preview_scroller)
+        preview_error = Gtk.Label(xalign=0, wrap=True, visible=False)
+        preview_error.add_css_class("error")
+        preview_page.append(preview_error)
         send_buttons = self.button_row()
         preview_cancel = self.button(self.translate("cancel"))
         send = self.button(self.translate("send_snippet"), suggested=True)
@@ -1139,7 +1143,7 @@ class SnippetDialogs:
         preview_page.append(send_buttons)
         stack.add_named(preview_page, "preview")
 
-        state = PickerState(window, stack, search, listing, preview_button, variable_fields, preview_view)
+        state = PickerState(window, stack, search, listing, preview_button, variable_fields, preview_view, preview_error)
 
         def update_default_action(*_args) -> None:
             page = stack.get_visible_child_name()
@@ -1170,6 +1174,7 @@ class SnippetDialogs:
         state.context = None
         state.variable_entries.clear()
         state.rendered_command = ""
+        state.preview_error.set_visible(False)
         log_event("snippet.picker_hidden")
 
     def on_picker_cancel(self, _button: Gtk.Button, state: PickerState) -> None:
@@ -1246,6 +1251,7 @@ class SnippetDialogs:
             return
         state.rendered_command = render_snippet(state.context.snippet.content, values)
         state.preview_view.get_buffer().set_text(state.rendered_command)
+        state.preview_error.set_visible(False)
         state.window.set_title(self.translate("snippet_preview"))
         state.stack.set_visible_child_name("preview")
         log_event("snippet.preview_opened")
@@ -1262,7 +1268,8 @@ class SnippetDialogs:
                 or getattr(pane, "child_process", None) is not context.target.child_process
                 or self.store.encryption_locked
                 or not self.presenter.available(context.snippet.id, pane.server_id)):
-            self.show_error(self.translate("snippet_terminal_unavailable"))
+            state.preview_error.set_text(self.translate("snippet_terminal_unavailable"))
+            state.preview_error.set_visible(True)
             return
         self.hide_picker(state)
         log_event("snippet.send_requested")
