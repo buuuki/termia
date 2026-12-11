@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Ask for confirmation before deleting a saved SSH connection or local terminal
+  profile (#619).
+
+### Changed
+
+- Use connection terminology for editing and deleting saved SSH connections,
+  and remove the ellipsis from Create SSH tunnel.
+
 ## 0.6.6-beta - 2026-12-09
 
 Integrated beta since `0.6.5-beta`. This release adds the signed add-on catalog

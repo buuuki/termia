@@ -843,7 +843,21 @@ Long measurements and release-platform checks remain separate validation work.
   commands. Recheck the server, permissions, shutdown state and optional SFTP
   availability before dispatch. Escape/reopen and opening a dialog must leave
   the reusable menu and sidebar scroll position intact across row rebuilds.
-  Group, workspace and local-profile menus retain their existing behavior.
+  Group and workspace menus retain their existing behavior.
+  Open Delete connection from a regular connection, Favorites and Recent, with
+  a different connection selected. The native alert must name the clicked connection.
+  Cancel, Escape and Enter on the default Cancel button must keep it. Confirm
+  Delete connection and verify only the named connection disappears from all
+  sidebar views and the confirmation message names it. If access becomes
+  read-only or locked while the alert is open, Delete connection
+  must leave the saved connection intact. Check the dialog in EN/ES/CA.
+
+- In the local terminal profile menu, Delete local terminal must name the
+  clicked profile in the native alert. Cancel, Escape and Enter on the default
+  Cancel button must keep the profile. Confirm Delete local terminal and verify
+  only that profile disappears while any open terminal keeps running. If the
+  profile disappears or storage becomes read-only or locked while the alert is
+  open, confirmation must leave the other profiles intact. Check EN/ES/CA.
 
 - The icon-only sidebar actions for creating a group, server, or local terminal
   and for expanding or collapsing all groups must expose their translated
@@ -1272,7 +1286,7 @@ Long measurements and release-platform checks remain separate validation work.
   that explanation, remain compact in EN/ES/CA and both light/dark themes, and
   use a single 16-pixel gap above the action row. Retain empty-name validation,
   Save/Cancel and Enter/Escape behavior.
-  Sidebar Delete server, Delete local terminal, and Delete workspace
+  Sidebar Delete connection, Delete local terminal, and Delete workspace
   actions must use normal menu text while real validation errors retain their
   error styling.
 - Sidebar group/server selection colors must remain readable and must preserve the distinction between folders/groups and server entries.
@@ -1434,7 +1448,7 @@ Long measurements and release-platform checks remain separate validation work.
 
 - Open **Tools → SSH Tunnels** and filter several saved connections by name,
   user and host. Check that a unique match is selected, multiple matches
-  require a choice, and **Create SSH tunnel…** preselects the connection from
+  require a choice, and **Create SSH tunnel** preselects the connection from
   the sidebar. Replace a search with no results with one that matches several
   connections and verify that **Start tunnel** stays disabled until you choose
   a connection.

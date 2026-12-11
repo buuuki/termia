@@ -20,11 +20,13 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   command finishes out of focus, the tab, pane border, and status bar pulse.
   A green ✓ or red ! stays visible until you return to that terminal.
 - Connections organized in nested groups, favorites, and recent connections.
+  Deleting a saved connection requires confirmation.
   The connections sidebar starts hidden; use its header button to show it.
   Connections and Notes remember their sidebar widths between sessions.
   Their native separators can be dragged to either edge to collapse a pane,
   without fixed minimum widths or percentage caps.
 - Native private SSH key file picker when creating or editing a connection.
+- Deleting a saved local terminal profile requires confirmation.
 - Optional saved passwords for local terminal profiles. Enable the saved-password
   shortcut in preferences and press `Ctrl+P` (default) when `sudo` requests it;
   the active pane receives its own saved password, with optional Enter.
@@ -154,7 +156,7 @@ its saved preference and history when disabled or removed.
 ### SSH tunnels
 
 Open **Tools → SSH Tunnels**, or right-click a saved SSH connection and choose
-**Create SSH tunnel…** to preselect it. Search by connection name, user, or
+**Create SSH tunnel** to preselect it. Search by connection name, user, or
 host. Enter a free local port and the destination host and port, then select
 **Start tunnel**. If a web service is listening on port 80 on the SSH server
 itself, enter destination `127.0.0.1:80` in the two destination fields and
