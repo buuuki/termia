@@ -14,6 +14,10 @@
 
 - Update the roadmap for the published 0.6.6-beta and active 0.6.7-dev branch (#622).
 
+### Fixed
+
+- Open sidebar context menus on button release to avoid a GTK warning when changing selection (#621).
+
 ## 0.6.6-beta - 2026-12-09
 
 Integrated beta since `0.6.5-beta`. This release adds the signed add-on catalog

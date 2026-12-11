@@ -588,7 +588,7 @@ class SidebarMixin:
         if row.kind != "section":
             click = Gtk.GestureClick()
             click.set_button(3)
-            click.connect("pressed", self.on_sidebar_tree_context_pressed, row, content)
+            click.connect("released", self.on_sidebar_tree_context_released, row, content)
             content.add_controller(click)
         if row.kind == "server":
             source = Gtk.DragSource.new()
@@ -671,7 +671,7 @@ class SidebarMixin:
 
             GLib.idle_add(activate_local)
 
-    def on_sidebar_tree_context_pressed(self, gesture, _count, x, y, row, content) -> None:
+    def on_sidebar_tree_context_released(self, gesture, _count, x, y, row, content) -> None:
         root = self.get_child()
         valid, point = content.compute_point(root, Graphene.Point().init(x, y))
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
