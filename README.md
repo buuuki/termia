@@ -26,6 +26,7 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   Their native separators can be dragged to either edge to collapse a pane,
   without fixed minimum widths or percentage caps.
 - Native private SSH key file picker when creating or editing a connection.
+- Deleting a saved local terminal profile requires confirmation.
 - Optional saved passwords for local terminal profiles. Enable the saved-password
   shortcut in preferences and press `Ctrl+P` (default) when `sudo` requests it;
   the active pane receives its own saved password, with optional Enter.

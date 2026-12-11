@@ -1883,6 +1883,10 @@ msgstr "Edita el terminal local"
 msgid "Delete local terminal"
 msgstr "Elimina el terminal local"
 
+#: src/termia/i18n.py:delete_local_terminal_confirm_detail
+msgid "Do you want to delete the local terminal “{name}”?"
+msgstr "Vols eliminar el terminal local «{name}»?"
+
 #: src/termia/i18n.py:local_terminals
 msgid "Local terminals"
 msgstr "Terminals locals"

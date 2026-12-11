@@ -26,6 +26,7 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   Sus separadores nativos se pueden arrastrar hasta los bordes para ocultar
   un panel, sin mínimos fijos ni máximos porcentuales.
 - Selector nativo de claves SSH privadas al crear o editar una conexión.
+- Eliminar un perfil de terminal local guardado requiere confirmación.
 - Contraseña opcional en los perfiles de terminal local. Activa el atajo de envío
   en las preferencias y pulsa `Ctrl+P` (predeterminado) cuando `sudo` la solicite;
   el panel activo recibe su contraseña guardada, con Enter opcional.

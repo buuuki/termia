@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from termia.i18n import translate_key
 from termia.models import Group, LocalTerminalProfile, Server, Workspace
 from termia.sidebar import Gdk, GLib, Graphene, Gtk, SidebarMixin
 from termia.sidebar_projection import SidebarRow
@@ -337,6 +338,68 @@ class SavedContextMenuTests(unittest.TestCase):
         self.host.show_row_context_menu(SidebarRow(kind, "profile" if kind == "local_terminal" else "workspace", "Saved"),
                                         self.button, 12, 10)
         return self.host.active_context_popover
+
+    def prepare_local_terminal_delete_confirmation(self):
+        self.host.on_local_terminal_context_delete = (
+            SidebarMixin.on_local_terminal_context_delete.__get__(self.host)
+        )
+        self.host.ensure_writable = lambda: not (self.host.store.read_only or self.host.store.encryption_locked)
+        self.host.store.delete_local_terminal = Mock()
+        self.host.toast_label = Gtk.Label()
+        self.host.refresh_list = Mock()
+        self.host.render_detail = Mock()
+        self.host.t = lambda key: translate_key(key, "en")
+
+    def open_local_terminal_delete_confirmation(self):
+        menu = self.open_menu()
+        self.entry(menu, "Delete local terminal").emit("clicked")
+        self.drain(wait=True)
+        alerts = [window for window in Gtk.Window.list_toplevels()
+                  if window.get_visible() and window.get_transient_for() is self.host]
+        self.assertEqual(len(alerts), 1)
+        alert = alerts[0]
+        self.assertIsInstance(alert, Gtk.MessageDialog)
+        self.host.store.delete_local_terminal.assert_not_called()
+        return alert
+
+    def test_local_terminal_delete_confirmation_names_target_and_defaults_to_cancel(self):
+        self.prepare_local_terminal_delete_confirmation()
+        self.host.store.data.local_terminals.append(LocalTerminalProfile("other", "Other"))
+        selected = SidebarRow("local_terminal", "other", "Other")
+        self.host.selected = selected
+
+        alert = self.open_local_terminal_delete_confirmation()
+        self.assertIsNotNone(self.entry(alert, "Do you want to delete the local terminal “Profile”?"))
+        cancel = alert.get_widget_for_response(0)
+        self.assertIs(alert.get_default_widget(), cancel)
+        cancel.emit("clicked")
+        self.drain(wait=True)
+        self.host.store.delete_local_terminal.assert_not_called()
+        self.host.refresh_list.assert_not_called()
+
+        alert = self.open_local_terminal_delete_confirmation()
+        alert.get_widget_for_response(1).emit("clicked")
+        self.drain(wait=True)
+        self.host.store.delete_local_terminal.assert_called_once_with("profile")
+        self.host.refresh_list.assert_called_once_with()
+        self.assertIs(self.host.selected, selected)
+
+    def test_local_terminal_delete_confirmation_revalidates_target_and_write_access(self):
+        self.prepare_local_terminal_delete_confirmation()
+        for attribute in ("read_only", "encryption_locked"):
+            with self.subTest(attribute=attribute):
+                alert = self.open_local_terminal_delete_confirmation()
+                setattr(self.host.store, attribute, True)
+                alert.get_widget_for_response(1).emit("clicked")
+                self.drain(wait=True)
+                self.host.store.delete_local_terminal.assert_not_called()
+                setattr(self.host.store, attribute, False)
+
+        alert = self.open_local_terminal_delete_confirmation()
+        self.host.store.data.local_terminals.clear()
+        alert.get_widget_for_response(1).emit("clicked")
+        self.drain(wait=True)
+        self.host.store.delete_local_terminal.assert_not_called()
 
     def test_native_entries_dispatch_each_profile_and_workspace_command(self):
         entries = {

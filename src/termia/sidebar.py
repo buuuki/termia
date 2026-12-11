@@ -1495,6 +1495,29 @@ class SidebarMixin:
         profile = find_local_terminal_profile(self.store.data.local_terminals, profile_id)
         if profile is None:
             return
+        dialog = Gtk.AlertDialog(
+            message=self.t("delete_local_terminal"),
+            detail=self.t("delete_local_terminal_confirm_detail").format(name=profile.name),
+        )
+        dialog.set_buttons([self.t("cancel"), self.t("delete_local_terminal")])
+        dialog.set_cancel_button(0)
+        dialog.set_default_button(0)
+        dialog.choose(self, None, self.on_delete_local_terminal_confirmed, profile_id)
+
+    def on_delete_local_terminal_confirmed(
+        self, dialog: Gtk.AlertDialog, result: Gio.AsyncResult, profile_id: str,
+    ) -> None:
+        try:
+            response = dialog.choose_finish(result)
+        except GLib.Error:
+            return
+        if response != 1 or not self.get_visible() or getattr(self, "shutdown_in_progress", False):
+            return
+        if not self.ensure_writable():
+            return
+        profile = find_local_terminal_profile(self.store.data.local_terminals, profile_id)
+        if profile is None:
+            return
         self.store.delete_local_terminal(profile_id)
         if self.selected and self.selected.kind == "local_terminal" and self.selected.item_id == profile_id:
             self.selected = None

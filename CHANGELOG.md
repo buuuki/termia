@@ -4,7 +4,8 @@
 
 ### Added
 
-- Ask for confirmation before deleting a saved SSH connection (#619).
+- Ask for confirmation before deleting a saved SSH connection or local terminal
+  profile (#619).
 
 ### Changed
 

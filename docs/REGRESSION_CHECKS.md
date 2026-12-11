@@ -843,7 +843,7 @@ Long measurements and release-platform checks remain separate validation work.
   commands. Recheck the server, permissions, shutdown state and optional SFTP
   availability before dispatch. Escape/reopen and opening a dialog must leave
   the reusable menu and sidebar scroll position intact across row rebuilds.
-  Group, workspace and local-profile menus retain their existing behavior.
+  Group and workspace menus retain their existing behavior.
   Open Delete connection from a regular connection, Favorites and Recent, with
   a different connection selected. The native alert must name the clicked connection.
   Cancel, Escape and Enter on the default Cancel button must keep it. Confirm
@@ -851,6 +851,13 @@ Long measurements and release-platform checks remain separate validation work.
   sidebar views and the confirmation message names it. If access becomes
   read-only or locked while the alert is open, Delete connection
   must leave the saved connection intact. Check the dialog in EN/ES/CA.
+
+- In the local terminal profile menu, Delete local terminal must name the
+  clicked profile in the native alert. Cancel, Escape and Enter on the default
+  Cancel button must keep the profile. Confirm Delete local terminal and verify
+  only that profile disappears while any open terminal keeps running. If the
+  profile disappears or storage becomes read-only or locked while the alert is
+  open, confirmation must leave the other profiles intact. Check EN/ES/CA.
 
 - The icon-only sidebar actions for creating a group, server, or local terminal
   and for expanding or collapsing all groups must expose their translated

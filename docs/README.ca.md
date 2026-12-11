@@ -26,6 +26,7 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   Els separadors nadius es poden arrossegar fins als extrems per amagar
   un panell, sense mínims fixos ni màxims percentuals.
 - Selector nadiu de claus SSH privades en crear o editar una connexió.
+- Eliminar un perfil de terminal local desat requereix confirmació.
 - Contrasenya opcional als perfils de terminal local. Activa la drecera d'enviament
   a les preferències i prem `Ctrl+P` (per defecte) quan `sudo` la demani;
   el panell actiu rep la seva contrasenya desada, amb Retorn opcional.
