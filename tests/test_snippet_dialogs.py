@@ -221,6 +221,8 @@ class SnippetDialogTests(unittest.TestCase):
         self.assertIsInstance(work_content.get_first_child(), Gtk.Image)
         self.assertEqual(work_content.get_last_child().get_label(), "1")
         dialogs.on_category_manage_add(Mock(), state)
+        category_actions = state.category_manage_actions[0].get_parent()
+        self.assertIs(state.category_name_box.get_prev_sibling(), category_actions)
         state.category_name_entry.set_text("Empty")
         dialogs.on_category_name_save(Mock(), state)
         self.assertIn("Empty", store.data.snippet_categories)
@@ -625,7 +627,7 @@ class SnippetDialogTests(unittest.TestCase):
             servers=[],
         )
         terminal = Mock()
-        pane = SimpleNamespace(server_id=None, connected=True)
+        pane = SimpleNamespace(server_id=None, connected=True, child_process=object())
         session = SimpleNamespace(
             detached_window=None,
             active_terminal_ids={id(terminal)},
@@ -642,8 +644,24 @@ class SnippetDialogTests(unittest.TestCase):
             if runner_window is None:
                 runner_window = state.window
             self.assertIs(state.window, runner_window)
+            self.assertFalse(state.window.get_modal())
+            self.assertIsNone(state.window.get_transient_for())
             state.listing.select_row(state.listing.get_row_at_index(0))
             dialogs.on_picker_preview(Mock(), state)
+            self.assertFalse(state.preview_error.get_visible())
+            if index == 0:
+                original_process = pane.child_process
+                pane.child_process = object()
+                dialogs.on_preview_send(Mock(), state)
+                terminal.feed_child.assert_not_called()
+                self.assertTrue(state.window.get_visible())
+                self.assertTrue(state.preview_error.get_visible())
+                self.assertEqual(state.preview_error.get_text(), translate_key("snippet_terminal_unavailable", "en"))
+                self.assertIs(state.preview_error.get_root(), state.window)
+                dialogs.show_error.assert_not_called()
+                pane.child_process = original_process
+                dialogs.on_picker_preview(Mock(), state)
+                self.assertFalse(state.preview_error.get_visible())
             self.assertEqual(state.stack.get_visible_child_name(), "preview")
             dialogs.on_preview_send(Mock(), state)
             self.assertFalse(state.window.get_visible())

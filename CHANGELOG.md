@@ -9,7 +9,11 @@
 
 - Document the experimental add-on API 2 with a runnable example (#625).
 
+- Allow installed add-ons to be uninstalled on restart from the Add-ons window, preserving profile data and preferences (#627).
+
 ### Changed
+
+- Show add-ons in cards, open Run snippet in an independent window, and display the category form above the category list (#627).
 
 - Use connection terminology for editing and deleting saved SSH connections,
   and remove the ellipsis from Create SSH tunnel.
@@ -18,6 +22,7 @@
 
 ### Fixed
 
+- Keep conflicting add-on operations from being staged across instances and show rejected snippet sends in the preview (#627).
 - Open sidebar context menus on button release to avoid a GTK warning when changing selection (#621).
 
 ## 0.6.6-beta - 2026-12-09

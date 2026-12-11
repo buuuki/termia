@@ -42,6 +42,7 @@ from .snippets import (
     snippet_variables,
 )
 from .stores import ConnectionStore, ReadOnlyStoreError
+from .terminal_processes import TerminalProcess
 from .ui_state import TerminalSession
 
 
@@ -96,10 +97,10 @@ class ManagerState:
 
 @dataclass
 class RunTarget:
-    owner: Gtk.Window
     session: TerminalSession
     terminal: Vte.Terminal
     server_id: str | None
+    child_process: TerminalProcess | None
 
 
 @dataclass
@@ -117,6 +118,7 @@ class PickerState:
     preview_button: Gtk.Button
     variable_fields: Gtk.Box
     preview_view: Gtk.TextView
+    preview_error: Gtk.Label
     visible_ids: list[str] = field(default_factory=list)
     selected_id: str | None = None
     selection_handler_id: int | None = None
@@ -484,7 +486,7 @@ class SnippetDialogs:
         category_name_box.append(category_name_save)
         category_name_box.append(category_name_cancel)
         category_name_box.set_visible(False)
-        category_page.append(category_name_box)
+        category_page.insert_child_after(category_name_box, category_actions)
         category_buttons = self.button_row()
         category_cancel = self.button(self.translate("cancel"))
         category_buttons.append(category_cancel)
@@ -1034,10 +1036,8 @@ class SnippetDialogs:
             return None
         state = self.picker_state or self.build_picker()
         self.picker_state = state
-        owner = session.detached_window or self.parent
-        state.target = RunTarget(owner, session, terminal, pane.server_id)
+        state.target = RunTarget(session, terminal, pane.server_id, getattr(pane, "child_process", None))
         state.context = None
-        state.window.set_transient_for(owner)
         state.window.set_title(self.translate("run_snippet"))
         state.search.set_text("")
         state.stack.set_visible_child_name("picker")
@@ -1074,7 +1074,10 @@ class SnippetDialogs:
         return False
 
     def build_picker(self) -> PickerState:
-        window = Gtk.Window(title=self.translate("run_snippet"), transient_for=self.parent, modal=True)
+        window = Gtk.Window(
+            title=self.translate("run_snippet"),
+            application=self.parent.get_application(),
+        )
         window.set_default_size(620, 420)
         stack = Gtk.Stack()
         stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
@@ -1129,6 +1132,9 @@ class SnippetDialogs:
         preview_scroller.set_child(preview_view)
         preview_page.append(detail)
         preview_page.append(preview_scroller)
+        preview_error = Gtk.Label(xalign=0, wrap=True, visible=False)
+        preview_error.add_css_class("error")
+        preview_page.append(preview_error)
         send_buttons = self.button_row()
         preview_cancel = self.button(self.translate("cancel"))
         send = self.button(self.translate("send_snippet"), suggested=True)
@@ -1137,7 +1143,7 @@ class SnippetDialogs:
         preview_page.append(send_buttons)
         stack.add_named(preview_page, "preview")
 
-        state = PickerState(window, stack, search, listing, preview_button, variable_fields, preview_view)
+        state = PickerState(window, stack, search, listing, preview_button, variable_fields, preview_view, preview_error)
 
         def update_default_action(*_args) -> None:
             page = stack.get_visible_child_name()
@@ -1162,13 +1168,13 @@ class SnippetDialogs:
 
     def hide_picker(self, state: PickerState) -> None:
         state.window.set_visible(False)
-        state.window.set_transient_for(self.parent)
         state.stack.set_visible_child_name("picker")
         state.window.set_default_widget(None)
         state.target = None
         state.context = None
         state.variable_entries.clear()
         state.rendered_command = ""
+        state.preview_error.set_visible(False)
         log_event("snippet.picker_hidden")
 
     def on_picker_cancel(self, _button: Gtk.Button, state: PickerState) -> None:
@@ -1245,6 +1251,7 @@ class SnippetDialogs:
             return
         state.rendered_command = render_snippet(state.context.snippet.content, values)
         state.preview_view.get_buffer().set_text(state.rendered_command)
+        state.preview_error.set_visible(False)
         state.window.set_title(self.translate("snippet_preview"))
         state.stack.set_visible_child_name("preview")
         log_event("snippet.preview_opened")
@@ -1258,9 +1265,11 @@ class SnippetDialogs:
         if (pane is None or not pane.connected
                 or id(context.target.terminal) not in context.target.session.active_terminal_ids
                 or pane.server_id != context.target.server_id
+                or getattr(pane, "child_process", None) is not context.target.child_process
                 or self.store.encryption_locked
                 or not self.presenter.available(context.snippet.id, pane.server_id)):
-            self.show_error(self.translate("snippet_terminal_unavailable"))
+            state.preview_error.set_text(self.translate("snippet_terminal_unavailable"))
+            state.preview_error.set_visible(True)
             return
         self.hide_picker(state)
         log_event("snippet.send_requested")

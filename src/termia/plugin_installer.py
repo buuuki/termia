@@ -11,10 +11,13 @@ import re
 import shutil
 import tarfile
 import weakref
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from threading import Event
 from urllib.parse import urlsplit
+
+from gi.repository import Gio, GLib
 
 from .addon_catalog import (
     CATALOG_LIMIT,
@@ -24,6 +27,7 @@ from .addon_catalog import (
     CatalogError,
     verify_catalog,
 )
+from .config_io import atomic_write
 from .update_service import ReleaseClient, UpdateError, check_cancel
 
 logger = logging.getLogger(__name__)
@@ -42,6 +46,8 @@ EXTRACTED_LIMIT = 24 * 1024 * 1024
 FILE_LIMIT = 1024
 PENDING = ".pending-replacements"
 SIGNED_PENDING = ".pending-catalog-replacements"
+REMOVALS = ".pending-removals"
+PENDING_LOCK = ".pending-operations.lock"
 
 
 class PluginInstallError(Exception):
@@ -76,6 +82,7 @@ class PluginInstaller:
         self.catalog_key = catalog_key
         self.catalog_client = ReleaseClient(trusted_url=allowed_catalog_download)
         self.release_lock = None
+        self.removal_failures: set[str] = set()
 
     def hold_runtime(self, *, apply_pending=False) -> None:
         if self.release_lock is not None or not self.root.is_dir():
@@ -83,14 +90,19 @@ class PluginInstaller:
         try:
             fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                if apply_pending and any((self.root / name).is_dir() for name in (PENDING, SIGNED_PENDING)):
+                if apply_pending and any((self.root / name).is_dir() for name in (PENDING, SIGNED_PENDING, REMOVALS)):
                     try:
                         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     except BlockingIOError:
                         pass
                     else:
-                        self.apply_pending()
-                        self.apply_signed_pending()
+                        try:
+                            with self.pending_operations_lock():
+                                self.apply_removals()
+                                self.apply_pending()
+                                self.apply_signed_pending()
+                        except OSError:
+                            logger.exception("Could not apply pending add-on operations")
                 fcntl.flock(fd, fcntl.LOCK_SH)
             except BaseException:
                 os.close(fd)
@@ -111,6 +123,76 @@ class PluginInstaller:
 
     def replacement_pending(self, identifier: str) -> bool:
         return any((self.root / name / identifier).is_dir() for name in (PENDING, SIGNED_PENDING))
+
+    def removal_pending(self, identifier: str) -> bool:
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
+            return False
+        directory = self.root / REMOVALS
+        marker = directory / identifier
+        return not directory.is_symlink() and not marker.is_symlink() and marker.is_file()
+
+    @contextmanager
+    def pending_operations_lock(self):
+        # Running instances share the runtime lock. Use a separate lock to
+        # serialize changes to pending operations without holding it during downloads.
+        fd = os.open(self.root / PENDING_LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    def schedule_removal(self, identifier: str) -> None:
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
+            raise PluginInstallError("addon_remove_failed")
+        with self.pending_operations_lock():
+            if self.replacement_pending(identifier):
+                raise PluginInstallError("addon_remove_failed")
+            destination = self.root / identifier
+            if not destination.is_dir() and not destination.is_symlink():
+                raise PluginInstallError("addon_remove_failed")
+            directory = self.root / REMOVALS
+            directory.mkdir(mode=0o700, exist_ok=True)
+            if directory.is_symlink():
+                raise PluginInstallError("addon_remove_failed")
+            identity = destination.lstat()
+            atomic_write(directory / identifier, f"{identity.st_dev}:{identity.st_ino}\n".encode("ascii"))
+
+    def apply_removals(self) -> None:
+        directory = self.root / REMOVALS
+        if directory.is_symlink() or not directory.is_dir():
+            return
+        try:
+            markers = sorted(directory.iterdir())
+        except OSError:
+            logger.exception("Could not read pending add-on removals")
+            return
+        for marker in markers:
+            identifier = marker.name
+            if (not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier)
+                    or marker.is_symlink() or not marker.is_file()):
+                continue
+            try:
+                destination = self.root / identifier
+                if self.has_destination(identifier):
+                    identity = destination.lstat()
+                    with marker.open("rb") as stream:
+                        requested = stream.read(80)
+                    # A directory replaced manually after confirmation has a different identity.
+                    if requested == f"{identity.st_dev}:{identity.st_ino}\n".encode("ascii"):
+                        for name in (PENDING, SIGNED_PENDING):
+                            pending = self.root / name
+                            if pending.is_symlink():
+                                continue
+                            for staged in (pending / identifier, pending / f".backup-{identifier}"):
+                                if staged.exists() or staged.is_symlink():
+                                    Gio.File.new_for_path(str(staged)).trash(None)
+                        Gio.File.new_for_path(str(destination)).trash(None)
+                marker.unlink()
+                self.removal_failures.discard(identifier)
+            except (OSError, GLib.Error):
+                self.removal_failures.add(identifier)
+                logger.exception("Could not remove add-on: %s", identifier)
 
     def download_catalog(self, cancel) -> bytes:
         return self.catalog_client.read(OFFICIAL_CATALOG_URL, cancel, CATALOG_LIMIT)
@@ -138,16 +220,11 @@ class PluginInstaller:
                 work = Path(temporary)
                 self.extract_signed_package(data, work, approved, cancel)
                 if replacement:
-                    pending = self.root / SIGNED_PENDING
-                    pending.mkdir(mode=0o700, exist_ok=True)
-                    if pending.is_symlink():
-                        raise PluginInstallError("addon_install_failed")
                     stage = work / ".receipt"
                     stage.mkdir()
                     (stage / "archive.tar.gz").write_bytes(data)
                     (stage / "catalog.json").write_bytes(approved.signed_document)
-                    check_cancel(cancel)
-                    self.install_directory(stage, pending / approved.identifier)
+                    self.stage_replacement(stage, SIGNED_PENDING, approved.identifier, cancel)
                 else:
                     check_cancel(cancel)
                     self.install_directory(work / approved.identifier, self.root / approved.identifier)
@@ -180,6 +257,21 @@ class PluginInstaller:
             raise PluginInstallError("addon_install_destination_exists")
         source.rename(destination)
 
+    def stage_replacement(self, source: Path, pending_name: str, identifier: str, cancel: Event) -> None:
+        with self.pending_operations_lock():
+            check_cancel(cancel)
+            if self.removal_pending(identifier):
+                raise PluginInstallError("addon_remove_restart")
+            if not self.has_destination(identifier):
+                raise PluginInstallError("addon_install_failed")
+            if self.replacement_pending(identifier):
+                raise PluginInstallError("addon_install_destination_exists")
+            pending = self.root / pending_name
+            pending.mkdir(mode=0o700, exist_ok=True)
+            if pending.is_symlink():
+                raise PluginInstallError("addon_install_failed")
+            self.install_directory(source, pending / identifier)
+
     def install(self, identifier: str, cancel, *, replacement: bool = False) -> None:
         digest = OFFICIAL_ADDONS[identifier]
         name = f"termia-plugin-{identifier}-{VERSION}.tar.gz"
@@ -195,16 +287,11 @@ class PluginInstaller:
             with TemporaryDirectory(prefix=".install-", dir=self.root) as temporary:
                 work = Path(temporary)
                 self.extract_package(data, work, identifier, VERSION, cancel)
-                check_cancel(cancel)
                 if replacement:
-                    pending = self.root / PENDING
-                    pending.mkdir(mode=0o700, exist_ok=True)
-                    if pending.is_symlink():
-                        raise PluginInstallError("addon_install_failed")
-                    destination = pending / identifier
+                    self.stage_replacement(work / identifier, PENDING, identifier, cancel)
                 else:
-                    destination = self.root / identifier
-                self.install_directory(work / identifier, destination)
+                    check_cancel(cancel)
+                    self.install_directory(work / identifier, self.root / identifier)
         except UpdateError as error:
             if cancel.is_set():
                 raise PluginInstallError("update_cancelled") from None
@@ -236,6 +323,8 @@ class PluginInstaller:
         if pending.is_symlink():
             return
         for identifier in OFFICIAL_ADDONS:
+            if self.removal_pending(identifier):
+                continue
             staged = pending / identifier
             backup = pending / f".backup-{identifier}"
             destination = self.root / identifier
@@ -260,6 +349,8 @@ class PluginInstaller:
             if re.fullmatch(r"(?:\.backup-)?[a-z][a-z0-9_-]*", child.name)
         }
         for identifier in sorted(identifiers):
+            if self.removal_pending(identifier):
+                continue
             stage = pending / identifier
             backup = pending / f".backup-{identifier}"
             destination = self.root / identifier
