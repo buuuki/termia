@@ -9,21 +9,19 @@ and delivered in `0.6.0-beta.2`; its release details are in `CHANGELOG.md`.
 
 ## Published beta
 
-`0.6.5-beta` was published on 2026-12-03. It includes local SSH tunnels,
-live tab merging, split-pane swapping by keyboard or drag-and-drop (#316),
-checkout details in About, and separately distributed Diagnostics, Statistics,
-SCP and SFTP add-ons. Installation and upgrade from `0.6.4-beta` were validated
-on Ubuntu 24.04 and 26.04, and the public package checksum was verified.
-See the [release](https://github.com/buuuki/termia/releases/tag/v0.6.5-beta),
-[CHANGELOG.md](CHANGELOG.md) and [validation record](https://github.com/buuuki/termia/issues/582).
+`0.6.6-beta` adds a signed add-on catalog and distributes the Notes editor as
+an external add-on. It includes fixes for SSH connections, SCP transfers, and
+profile storage. See the [release](https://github.com/buuuki/termia/releases/tag/v0.6.6-beta),
+[CHANGELOG.md](CHANGELOG.md) and [validation record](https://github.com/buuuki/termia/issues/613).
 
 ## Active development
 
-`0.6.6-dev` is the active development branch. It was created from `main`
-after publishing `v0.6.5-beta`. [#613](https://github.com/buuuki/termia/issues/613)
-tracks preparation of `0.6.6-beta`, including the signed add-on catalog,
-external Notes, and audit fixes. The GTK/Wayland crash (#499) remains under
-observation. Future feature scope and stable promotion require separate approval.
+`0.6.7-dev` was created from `main` after publishing `v0.6.6-beta`.
+It includes confirmation before deleting saved connections or local terminal
+profiles ([#619](https://github.com/buuuki/termia/issues/619)).
+The GTK/Wayland crash ([#499](https://github.com/buuuki/termia/issues/499))
+remains under observation. Future feature scope and stable promotion require
+separate approval.
 
 Retain previous development branches as historical branches unless
 cleanup is approved. Creating a development branch does not change versions.
