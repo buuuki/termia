@@ -36,6 +36,10 @@
 
 ### Fixed
 
+- Preserve terminal appearance assignments in read-only exports and inherited
+  settings in profiles saved from a pane. Keep custom font shortcuts local to
+  the pane, list profiles and snippets in the clear confirmation, and report
+  migration and export size limits. Add regression tests for these cases (#630).
 - Keep conflicting add-on operations from being staged across instances and show rejected snippet sends in the preview (#627).
 - Open sidebar context menus on button release to avoid a GTK warning when changing selection (#621).
 

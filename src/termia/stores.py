@@ -642,7 +642,7 @@ class ConnectionStore:
         self.path = path
         self.instance_lock = InstanceWriteLock(lock_path)
         self._read_only = self.instance_lock.read_only
-        self._resource_limit_error = False
+        self.connection_limit_error = False
         self.invalid_connection_records = False
         notes_path = notes_path if notes_path is not None else path.with_name(NOTES_FILE.name)
         self.password_change = ProfileTransaction(
@@ -696,7 +696,7 @@ class ConnectionStore:
 
     @property
     def resource_limit_error(self) -> bool:
-        return self._resource_limit_error or getattr(getattr(self, "notes_file_store", None), "resource_limit_error", False)
+        return self.connection_limit_error or getattr(getattr(self, "notes_file_store", None), "resource_limit_error", False)
 
     @property
     def read_only(self) -> bool:
@@ -708,6 +708,12 @@ class ConnectionStore:
     @read_only.setter
     def read_only(self, value: bool) -> None:
         self._read_only = value
+
+    def _handle_connection_limit_error(self) -> None:
+        self.connection_limit_error = True
+        self.encryption_locked = False
+        for store in (self.notes_file_store, self.settings_store, self.statistics_store, self.history_store):
+            store.read_only = True
 
     def load(self) -> None:
         if self._profile_recovery_blocked or self.resource_limit_error or self.invalid_connection_records:
@@ -736,9 +742,7 @@ class ConnectionStore:
             payload = decoded_connections_payload(raw_payload, self.master_password)
             payload, connections_migrated = migrate_connections_payload(payload)
         except StorageLimitError:
-            self._resource_limit_error = True
-            self.notes_file_store.read_only = True
-            self.encryption_locked = False
+            self._handle_connection_limit_error()
             return
         except MissingMasterPasswordError:
             self.encryption_locked = True
@@ -867,7 +871,11 @@ class ConnectionStore:
             or settings_migrated
             or split_layouts_normalized
         ):
-            self.save_connections()
+            try:
+                self.save_connections()
+            except StorageLimitError:
+                # The migrated representation can exceed the budget even when the original fits.
+                self._handle_connection_limit_error()
 
     def close(self) -> None:
         self.instance_lock.close()

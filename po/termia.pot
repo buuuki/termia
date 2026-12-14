@@ -2441,7 +2441,7 @@ msgid "Could not delete the configuration."
 msgstr ""
 
 #: src/termia/i18n.py:clear_confirm
-msgid "Delete all groups, servers, local terminals, and workspaces? Notes are stored separately and will be kept."
+msgid "Delete all groups, servers, saved local terminals, workspaces, terminal appearance profiles, snippets and their categories? Notes are stored separately and will be kept."
 msgstr ""
 
 #: src/termia/i18n.py:rename_tab

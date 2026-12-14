@@ -33,10 +33,18 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   Right-click a terminal and choose **Appearance of this terminal…** to adjust
   its colors, font size or status bar for that terminal. The selector shows
   **Default**, the active profile, or **Custom** for edits in that terminal.
-  **Save as profile…** creates a reusable profile and selects it there.
+  **Save as profile…** selects the new profile in that pane. It keeps the
+  selected profile’s visual overrides and your edits. Other settings continue
+  to follow **Default**.
+  With a custom font size, `Ctrl++` and `Ctrl+-` resize only the focused pane
+  for the current session. With an inherited size, they change **Default**
+  and all panes that inherit its size.
   In **Terminal** preferences, the trash button removes the selected profile
   and returns its assignments to **Default** when you save. With **Default**
   selected, you can reset the font and the active theme's terminal colors.
+  Connection exports include appearance profiles and their assignments,
+  even from a read-only window. Clearing the configuration also removes
+  all appearance profiles, snippets and snippet categories. Notes are kept.
 - Deleting a saved local terminal profile requires confirmation.
 - Optional saved passwords for local terminal profiles. Enable the saved-password
   shortcut in preferences and press `Ctrl+P` (default) when `sudo` requests it;

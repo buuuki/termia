@@ -34,11 +34,19 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   Abre **Apariencia de este terminal…** desde el menú contextual para cambiar
   sus colores, el tamaño de letra o la barra de estado. El selector muestra
   **Por defecto**, el perfil activo o **Personalizada** si has retocado los
-  ajustes de ese terminal. **Guardar como perfil…** crea un perfil reutilizable
-  y lo selecciona en ese terminal.
+  ajustes de ese terminal. **Guardar como perfil…** selecciona el nuevo perfil
+  en ese panel. Conserva los ajustes visuales propios del perfil seleccionado
+  y tus cambios. Los demás ajustes siguen heredándose de **Por defecto**.
+  Si el tamaño de letra es personalizado, `Ctrl++` y `Ctrl+-` solo lo cambian
+  en el panel activo durante esa sesión. Si es heredado, cambian el tamaño
+  de **Por defecto** y el de todos los paneles que lo heredan.
   En las preferencias de **Terminal**, la papelera elimina el perfil seleccionado
   y devuelve sus asignaciones a **Por defecto** al guardar. Con **Por defecto**
   seleccionado, puedes restablecer la fuente y los colores de terminal del tema activo.
+  Al exportar las conexiones se incluyen los perfiles de apariencia y sus
+  asignaciones, incluso desde una ventana de solo lectura. Al borrar la
+  configuración también se eliminan todos los perfiles de apariencia, los
+  snippets y sus categorías. Las notas se conservan.
 - Eliminar un perfil de terminal local guardado requiere confirmación.
 - Contraseña opcional en los perfiles de terminal local. Activa el atajo de envío
   en las preferencias y pulsa `Ctrl+P` (predeterminado) cuando `sudo` la solicite;

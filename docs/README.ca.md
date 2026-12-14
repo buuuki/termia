@@ -34,11 +34,19 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   Obre **Aparença d’aquest terminal…** des del menú contextual per canviar
   els colors, la mida de lletra o la barra d’estat. El selector mostra
   **Per defecte**, el perfil actiu o **Personalitzada** si has retocat els
-  ajustos d’aquest terminal. **Desa com a perfil…** crea un perfil reutilitzable
-  i el selecciona en aquest terminal.
+  ajustos d’aquest terminal. **Desa com a perfil…** selecciona el perfil nou
+  en aquest panell. Conserva els ajustos visuals propis del perfil seleccionat
+  i els teus canvis. La resta d’ajustos s’hereten de **Per defecte**.
+  Si la mida de lletra és personalitzada, `Ctrl++` i `Ctrl+-` només la canvien
+  al panell actiu durant aquesta sessió. Si és heretada, canvien la mida
+  de **Per defecte** i la de tots els panells que l’hereten.
   A les preferències de **Terminal**, la paperera elimina el perfil seleccionat
   i retorna les assignacions a **Per defecte** quan deses. Amb **Per defecte**
   seleccionat, pots restablir el tipus de lletra i els colors del terminal del tema actiu.
+  En exportar les connexions s’inclouen els perfils d’aparença i les seves
+  assignacions, fins i tot des d’una finestra de només lectura. En esborrar
+  la configuració també s’eliminen tots els perfils d’aparença, els snippets
+  i les seves categories. Les notes es conserven.
 - Eliminar un perfil de terminal local desat requereix confirmació.
 - Contrasenya opcional als perfils de terminal local. Activa la drecera d'enviament
   a les preferències i prem `Ctrl+P` (per defecte) quan `sudo` la demani;

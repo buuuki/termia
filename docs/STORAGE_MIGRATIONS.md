@@ -180,7 +180,12 @@ credentials or private notes. Isolated test instances use their own profile.
   and the local Bash prompt. Missing assignments and omitted fields inherit
   the settings in `settings.json`. Split separator settings remain global.
   The appearances and assignments follow the connection protection mode and
-  are included in exports.
+  are included in exports from both writable and read-only instances.
+  If a schema 4 file fits the size limits but its schema 5 representation
+  exceeds them, startup preserves the original and opens the profile in
+  read-only mode. A second instance may first detect the limit during
+  export. Termia reports the limit and preserves any existing destination.
+  Follow [resource limits and recovery](#resource-limits-and-recovery).
   Before first launch with schema 5 support, close Termia and make an offline
   backup of connections.json. Writable startup migrates and saves older schemas;
   read-only loading does not rewrite them. The published `0.6.6-beta` reads

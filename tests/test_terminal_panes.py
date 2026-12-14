@@ -201,6 +201,45 @@ class TerminalPaneStateTests(unittest.TestCase):
             self.assertEqual(build_prompt.call_args.args[0].prompt_template, r"[\A] Updated \$ ")
             self.assertEqual(build_prompt.call_count, 2)
 
+    def test_font_shortcuts_follow_the_focused_panes_size_source(self):
+        shared = TerminalAppearance("shared", "Shared", font_size=20)
+        host = TerminalSessionsMixin()
+        host.store = SimpleNamespace(
+            data=StoreData(terminal=TerminalSettings(font_size=13), terminal_appearances=[shared]),
+            update_terminal_settings=Mock(),
+        )
+        host.resolved_terminal_font_family = lambda family: family
+        host.ensure_writable = Mock(return_value=True)
+        host.apply_terminal_settings_to_open_tabs = Mock()
+        host.toast_label = FakeControl()
+        host.t = lambda key: "Size {size}"
+        first = make_pane(Mock(), "first")
+        second = make_pane(Mock(), "second")
+        first.appearance_profile_id = second.appearance_profile_id = shared.id
+        session = make_session(first.terminal, first)
+        session.panes[id(second.terminal)] = second
+
+        def press(pane, key):
+            self.assertTrue(host.on_terminal_key_pressed(
+                None, key, 0, Gdk.ModifierType.CONTROL_MASK, session, pane.terminal,
+            ))
+
+        press(second, Gdk.KEY_plus)
+        self.assertEqual(second.appearance_override.font_size, 21)
+        self.assertEqual(host.toast_label.label, "Size 21")
+        press(second, Gdk.KEY_minus)
+        self.assertEqual(host.pane_visual_appearance(second).font_size, 20)
+        self.assertIs(host.pane_visual_appearance(first), shared)
+        first.terminal.set_font.assert_not_called()
+        host.store.update_terminal_settings.assert_not_called()
+        host.apply_terminal_settings_to_open_tabs.assert_not_called()
+
+        host.set_pane_appearance(first, {}, profile_id="")
+        press(first, Gdk.KEY_plus)
+        self.assertEqual(host.store.update_terminal_settings.call_args.kwargs["font_size"], 14)
+        host.apply_terminal_settings_to_open_tabs.assert_called_once_with()
+        self.assertEqual(host.toast_label.label, "Size 14")
+
     def test_temporary_appearance_updates_only_one_pane_using_a_shared_profile(self):
         shared = TerminalAppearance("shared", "Shared", foreground="#faeedd", font_size=13)
         alternate = TerminalAppearance("alternate", "Alternate", background="#221111", font_size=21)

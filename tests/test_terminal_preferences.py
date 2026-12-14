@@ -205,6 +205,12 @@ class TerminalPreferencesTests(unittest.TestCase):
                     self.assertEqual(existing, [staged, production])
                     self.assertEqual((saved.name, saved.font_size, saved.background), ("My terminal", 19, "#661122"))
                     self.assertIsNone(saved.prompt_template)
+                    self.assertIsNone(saved.font_family)
+                    self.assertIsNone(saved.show_session_status_bar)
+                    self.assertIsNone(saved.show_status_bar_button)
+                    self.assertIsNone(saved.foreground)
+                    host.store.data.terminal.foreground = "#abcdef"
+                    self.assertEqual(host.pane_editor_settings(saved).foreground, "#abcdef")
                     expected_choice = f"profile:{saved.id}"
                     host.set_pane_appearance.assert_called_once_with(pane, {}, profile_id=saved.id)
                 else:
@@ -236,6 +242,35 @@ class TerminalPreferencesTests(unittest.TestCase):
                     reopened.get_widget_for_response(Gtk.ResponseType.OK).emit("clicked")
                     self.assertIsNone(pane.appearance_override)
                     self.assertIs(host.pane_visual_appearance(pane), production)
+
+    def test_save_custom_pane_keeps_profile_and_pane_overrides_while_inheriting_defaults(self):
+        host = PreferencesHost()
+        self.addCleanup(host.destroy)
+        source = TerminalAppearance("prod", "Production", background="#661122", font_size=20)
+        host.store = SimpleNamespace(
+            data=StoreData(terminal_appearances=[source]), save_terminal_appearances=Mock(),
+        )
+        host.apply_pane_appearance = Mock()
+        pane = SimpleNamespace(
+            appearance_profile_id=source.id, appearance_override=TerminalAppearance("", "", font_size=21),
+            retired=False, status_bar=Gtk.Box(visible=True), status_bar_visibility_before_completion=None,
+        )
+        host.present()
+        host.on_terminal_settings(None, pane=pane)
+        editor = self.find_dialog(host)
+        grid = editor.get_content_area().get_first_child().get_first_child().get_child()
+        grid.get_child_at(2, 0).emit("clicked")
+        dialog = self.find_dialog(editor)
+        dialog.get_content_area().get_first_child().set_text("Custom size")
+        dialog.response(Gtk.ResponseType.OK)
+
+        original, saved = host.store.save_terminal_appearances.call_args.args[0]
+        self.assertEqual(original, source)
+        self.assertEqual(saved, TerminalAppearance(
+            saved.id, "Custom size", background=source.background, font_size=21, show_session_status_bar=True,
+        ))
+        self.assertEqual(pane.appearance_profile_id, saved.id)
+        self.assertIsNone(pane.appearance_override)
 
     def test_create_reserves_builtin_appearance_names_in_all_languages(self):
         for name in (" DEFAULT ", "POR  DEFECTO", "Per defecte", " Custom ", "Personalizada", "Personalitzada"):

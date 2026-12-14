@@ -126,6 +126,10 @@
 - Verify an over-budget synthetic file produces a storage-limit warning,
   disables editing, preserves original bytes, and creates no `.invalid-*`
   replacement. Repeated loading and password attempts must keep it protected.
+- Check a schema 4 profile that fits the budget before migration but exceeds
+  it in schema 5. The first instance must start read-only. Export from both
+  instances and verify the limit warning, original bytes and previous backup.
+  `tests.test_config_actions.ConnectionExportTests` uses a reduced budget.
 - Close the instance, restore a compatible synthetic backup and restart;
   verify editing becomes available. Do not run excessive KDF work: automated
   boundary tests substitute small budgets or mock derivation.
@@ -920,7 +924,10 @@ Long measurements and release-platform checks remain separate validation work.
 - Launching a second Termia process must open a separate window and leave the new instance in read-only mode instead of writing shared config files concurrently.
 - On writable startup, unfinished history records from an earlier Termia process must be finalized as interrupted; a read-only secondary instance must leave them unchanged.
 - A read-only instance must keep connect and export flows available while preventing edits, imports, clears, preference saves, and statistics writes.
-- Clearing configuration must require confirmation.
+- In English, Spanish and Catalan, verify that clearing configuration names
+  appearance profiles, snippets and their categories and defaults to Cancel.
+  Cancel must preserve the data. Confirming must remove even unassigned
+  appearance profiles and retain notes.
 - Passwords are currently stored in the JSON file by explicit project decision; warnings and documentation must remain accurate until storage changes.
 - Security preferences must clearly warn before enabling encryption that Termia will ask for the master password on every startup and that lost master passwords cannot be recovered.
 
@@ -1429,12 +1436,15 @@ Long measurements and release-platform checks remain separate validation work.
   **Profile**, enter a unique name
   and press Enter. Reopen the contextual editor and verify that the saved name
   is selected. The profile also becomes available in the connection editor.
+  Change a Default color that the new profile inherits and check the pane
+  follows it. Explicit profile colors and pane edits must survive reopening.
   Existing connections retain their assignments. Cancel discards the contextual draft.
 - Opening Terminal from the main menu selects Default. The contextual editor
   keeps the split separator and Bash prompt controls disabled.
 - Restart and reconnect to check that assignments persist. Export and import
   a profile and verify that appearances and assignments round-trip in plain,
-  obfuscated and encrypted storage. Schema 4 profiles start with Default.
+  obfuscated and encrypted storage. Repeat from a read-only second instance
+  and include an unassigned appearance. Schema 4 profiles start with Default.
 
 - Each application theme saves its own terminal text/background colors.
   Retron starts with Solarized text on the sidebar surface (`#839496` on
@@ -1461,7 +1471,11 @@ Long measurements and release-platform checks remain separate validation work.
   options and preview are inside the appearance frame, below the palettes.
 - Saving prompt settings must never inject commands into running local shells
   or SSH sessions; changes apply only to new and duplicated local Bash terminals.
-- Font size shortcuts must update existing open terminals.
+- Give two panes the same 20 pt profile and a third the 13 pt default.
+  Press `Ctrl++` in the second pane. Only that pane should change to 21 pt
+  and the notification should show 21. Press `Ctrl+-` to return to 20 pt.
+  Press `Ctrl++` in the third pane and check that Default and all panes
+  inheriting its size change to 14 pt. Reopen the saved profile at 20 pt.
 - LS color customization must continue to reduce overly bright directory/file colors.
 - Tab labels should show short and medium names without unnecessary truncation, and provide a tooltip with the full title.
 - The terminal tab strip must keep tabs at a readable width and use an overlay

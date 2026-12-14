@@ -214,7 +214,7 @@ class TerminalPreferencesMixin:
                     append_choice(appearance_choice, appearance.id, appearance.name)
                     select_choice(appearance_choice, appearance.id)
                 elif not pane.retired:
-                    appearance = replace(appearance, **read_pane_controls())
+                    appearance = replace(appearance, **pane_profile_values())
                     try:
                         self.store.save_terminal_appearances([*existing, appearance])
                     except ReadOnlyStoreError:
@@ -473,6 +473,20 @@ class TerminalPreferencesMixin:
 
         original_pane_controls = read_pane_controls()
         selected_pane_controls = original_pane_controls
+
+        def pane_profile_values() -> dict:
+            choice = choice_id(appearance_choice) or ""
+            if choice == initial_appearance_choice:
+                source = self.pane_visual_appearance(pane)
+            else:
+                source = draft.appearances.get(choice.removeprefix("profile:"))
+            overrides = terminal_appearance_overrides(source)
+            values = read_pane_controls()
+            return {
+                field: value for field, value in values.items()
+                if field in overrides or value != selected_pane_controls[field]
+                or (field == "show_session_status_bar" and value != self.store.data.app.show_session_status_bar)
+            }
 
         def on_pane_response(current, response):
             if response == Gtk.ResponseType.OK and pane is not None and not pane.retired:

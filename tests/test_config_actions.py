@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from types import MethodType, SimpleNamespace
 from unittest.mock import Mock, patch
@@ -15,7 +16,13 @@ from termia.config_io import (
 from termia.dialog_actions import add_dialog_action_button
 from termia.dialog_window import DialogWindow
 from termia.i18n import translate_key
-from termia.models import NoteCategory, Server
+from termia.models import (
+    LocalTerminalProfile,
+    NoteCategory,
+    Server,
+    StoreData,
+    TerminalAppearance,
+)
 from termia.stores import ConnectionStore
 
 
@@ -69,6 +76,99 @@ class DataLocationsTests(unittest.TestCase):
                         if dialog is not None:
                             dialog.destroy()
                         host.destroy()
+
+
+class ConnectionExportTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.source = root / "connections.json"
+        self.destination = root / "export.json"
+        self.chooser = SimpleNamespace(save_finish=lambda _: Gio.File.new_for_path(str(self.destination)))
+
+    def open_store(self):
+        root = self.source.parent
+        store = ConnectionStore(self.source, root / "settings.json", root / "statistics.json",
+                                root / "lock", root / "history")
+        self.addCleanup(store.close)
+        return store
+
+    def export(self, store):
+        host = SimpleNamespace(store=store, t=lambda key: key, toast_label=Mock())
+        ConfigActionsMixin.on_export_config_selected(host, self.chooser, None)
+        return host.toast_label
+
+    def test_second_instance_exports_appearances_and_assignments(self):
+        appearances = [TerminalAppearance("prod", "Production", font_size=20), TerminalAppearance("lab", "Lab")]
+        server = Server("ssh", "Remote", "example.invalid", "demo", terminal_appearance_id="prod")
+        local = LocalTerminalProfile("local", "Shell", terminal_appearance_id="prod")
+        write_connections_file(self.source, [], [server], [local], "plain", terminal_appearances=appearances)
+        self.open_store()
+        reader = self.open_store()
+        self.assertTrue(reader.read_only)
+        original = self.source.read_bytes()
+
+        toast = self.export(reader)
+
+        toast.set_label.assert_called_once_with("export_config_success")
+        toast.set_error.assert_not_called()
+        restored = config_io.load_store_data_from_json(self.destination, StoreData())
+        self.assertEqual(restored.terminal_appearances, appearances)
+        self.assertEqual(restored.servers, [server])
+        self.assertEqual(restored.local_terminals, [local])
+        self.assertEqual(self.source.read_bytes(), original)
+
+    def test_migration_growth_preserves_source_and_previous_export_in_both_instances(self):
+        server = asdict(Server("ssh", "Remote", "example.invalid", "demo"))
+        del server["terminal_appearance_id"]
+        legacy = {
+            "schema_version": 4,
+            "groups": [],
+            "servers": [server],
+            "local_terminals": [],
+            "workspaces": [],
+            "snippets": [],
+            "snippet_categories": [],
+        }
+        original = config_io.decoded_json_bytes(legacy)
+        self.source.write_bytes(original)
+        self.destination.write_bytes(b"previous export")
+
+        # Schema 4 fits exactly. Adding the appearances collection exceeds the budget.
+        with patch.object(config_io, "MAX_DECODED_BYTES", len(original)):
+            primary = self.open_store()
+            secondary = self.open_store()
+            self.assertTrue(primary.connection_limit_error)
+            self.assertFalse(secondary.connection_limit_error)
+            for store in (primary, secondary):
+                with self.subTest(migration_attempted=store is primary):
+                    self.assertTrue(store.read_only)
+                    self.assertEqual(store.data.servers[0].id, "ssh")
+                    toast = self.export(store)
+                    toast.set_error.assert_called_once_with("storage_limit_rejected")
+                    toast.set_label.assert_not_called()
+                    self.assertEqual(self.source.read_bytes(), original)
+                    self.assertEqual(self.destination.read_bytes(), b"previous export")
+
+
+class ClearConfigTests(unittest.TestCase):
+    def test_confirmation_lists_appearance_profiles_and_snippet_categories(self):
+        for language, profiles, categories in (
+            ("en", "terminal appearance profiles", "categories"),
+            ("es", "perfiles de apariencia de terminal", "categorías"),
+            ("ca", "perfils d’aparença de terminal", "categories"),
+        ):
+            with self.subTest(language=language), patch("termia.config_actions.Gtk.AlertDialog") as alert:
+                host = SimpleNamespace(t=lambda key, lang=language: translate_key(key, lang),
+                                       on_clear_config_confirmed=Mock())
+                ConfigActionsMixin.on_request_clear_config(host)
+                detail = alert.call_args.kwargs["detail"]
+                self.assertIn(profiles, detail)
+                self.assertIn("snippets", detail)
+                self.assertIn(categories, detail)
+                alert.return_value.set_default_button.assert_called_once_with(0)
+                alert.return_value.set_cancel_button.assert_called_once_with(0)
 
 
 class ConnectionImportTests(unittest.TestCase):

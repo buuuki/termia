@@ -1367,10 +1367,10 @@ class TerminalSessionsMixin:
                     session, terminal, target, method="keyboard",
                 )
         if keybinding_matches(keybindings.get("font_increase", ""), keyval, state):
-            self.change_terminal_font_size(1)
+            self.change_terminal_font_size(pane, 1)
             return True
         if keybinding_matches(keybindings.get("font_decrease", ""), keyval, state):
-            self.change_terminal_font_size(-1)
+            self.change_terminal_font_size(pane, -1)
             return True
         if self.store.data.app.send_password_shortcut and keybinding_matches(
             keybindings.get("send_password", ""), keyval, state
@@ -1704,21 +1704,29 @@ class TerminalSessionsMixin:
             if container is not None and container.has_css_class("termia-status-reveal-container"):
                 container.set_visible(show_button)
 
-    def change_terminal_font_size(self, delta: int) -> None:
-        if not self.ensure_writable():
+    def change_terminal_font_size(self, pane: TerminalPane, delta: int) -> None:
+        if pane.retired:
             return
+        appearance = self.pane_visual_appearance(pane)
         settings = self.store.data.terminal
-        new_size = max(6, min(settings.font_size + delta, 72))
-        if new_size == settings.font_size:
+        pane_size = appearance.font_size if appearance is not None else None
+        current_size = settings.font_size if pane_size is None else pane_size
+        new_size = max(6, min(current_size + delta, 72))
+        if new_size == current_size:
             return
-        self.store.update_terminal_settings(
-            font_family=settings.font_family,
-            font_size=new_size,
-            foreground=settings.foreground,
-            background=settings.background,
-            ls_colors=settings.ls_colors,
-        )
-        self.apply_terminal_settings_to_open_tabs()
+        if pane_size is not None:
+            self.set_pane_appearance(pane, {"font_size": new_size})
+        else:
+            if not self.ensure_writable():
+                return
+            self.store.update_terminal_settings(
+                font_family=settings.font_family,
+                font_size=new_size,
+                foreground=settings.foreground,
+                background=settings.background,
+                ls_colors=settings.ls_colors,
+            )
+            self.apply_terminal_settings_to_open_tabs()
         self.toast_label.set_label(self.t("terminal_font_size_changed").format(size=new_size))
 
     @staticmethod
