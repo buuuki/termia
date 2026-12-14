@@ -335,7 +335,14 @@ Consulta
 La configuració i les notes es desen a `~/.config/termia/`; l'historial i les
 estadístiques, a `~/.local/state/termia/`. Fes una còpia abans d'actualitzar.
 Les credencials i exportacions poden contenir contrasenyes llegibles si no es
-xifren. L'ofuscació no és xifratge i una contrasenya mestra perduda no es recupera.
+xifren. A **Seguretat** pots triar entre text pla i xifratge.
+Recomanem xifrar les connexions i les notes. Desa la contrasenya mestra en
+un lloc segur perquè Termia no la pot recuperar.
+
+L’opció d’ofuscació heretada només apareix als perfils que ja la fan servir.
+Les dades ofuscades es poden llegir sense contrasenya. Si deses un altre mode,
+no podràs tornar a triar l’ofuscació. Pots continuar important connexions
+des de fitxers ofuscats antics sense canviar la protecció del perfil de destinació.
 
 Tracta les ordres d’inici desades i les plantilles del prompt de Bash de les
 configuracions importades com a configuració executable. Termia no registra les ordres del

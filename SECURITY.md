@@ -8,10 +8,9 @@ Termia stores configured SSH and local-terminal profile passwords in:
 ~/.config/termia/connections.json
 ```
 
-The connection file can be kept as plain text, obfuscated, or encrypted from
-`Security` preferences. Obfuscation only reduces accidental readability of the
-file; encrypted storage uses a master password and asks for it each time Termia
-starts. If the master password is lost, Termia cannot recover the encrypted
+In `Security` preferences, choose plain text or encryption. We recommend
+encryption for connections and notes. With encryption enabled, Termia asks for
+the master password at startup. If it is lost, Termia cannot recover the encrypted
 connection data. The file is written with permissions `0600`, but you should
 still not publish, commit, or share it. Prefer SSH keys where possible. A
 per-server startup command is also stored with connection settings and runs
@@ -19,8 +18,11 @@ automatically on each session start. Treat it as executable configuration; do
 not put secrets in it. Exported connection files can contain these commands as
 well as passwords, so handle them as sensitive files.
 
-Exported configuration files can also contain passwords. Treat them as sensitive
-files, even when the local connection file uses obfuscated storage.
+Only profiles already using obfuscation offer it as a legacy option. Anyone
+with access to an obfuscated file can decode it without a password. Once you
+save another mode, you cannot select obfuscation again. Importing an older
+obfuscated connection file preserves the destination mode and master password.
+
 Notes are stored separately in `~/.config/termia/notes.json` and follow the
 connection storage protection mode selected in Security preferences. Notes may
 contain sensitive information; file permissions are restricted to the current

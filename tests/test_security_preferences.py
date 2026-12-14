@@ -8,7 +8,13 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
-from termia.config_io import CONNECTION_STORAGE_ENCRYPTED, InvalidMasterPasswordError
+from termia.choice_widgets import choice_id, choice_text, clear_choices, select_choice
+from termia.config_io import (
+    CONNECTION_STORAGE_ENCRYPTED,
+    CONNECTION_STORAGE_OBFUSCATED,
+    CONNECTION_STORAGE_PLAIN,
+    InvalidMasterPasswordError,
+)
 from termia.dialog_actions import add_dialog_action_button
 from termia.dialog_window import DialogWindow
 from termia.i18n import translate_key
@@ -102,9 +108,10 @@ class SecurityPreferencesUITests(unittest.TestCase):
             self.store = SimpleNamespace(
                 read_only=False,
                 encryption_locked=False,
+                update_connection_storage_mode=Mock(),
                 data=SimpleNamespace(app=SimpleNamespace(connection_storage_mode=storage_mode)),
             )
-            self.toast_label = Gtk.Label()
+            self.toast_label = Mock()
 
         def t(self, key):
             return translate_key(key, "en")
@@ -127,10 +134,66 @@ class SecurityPreferencesUITests(unittest.TestCase):
         host.on_security_settings(None)
         dialog = next(
             window for window in Gtk.Window.list_toplevels()
-            if isinstance(window, DialogWindow) and window.get_title() == host.t("security")
+            if isinstance(window, DialogWindow) and window.get_transient_for() == host
+            and window.get_title() == host.t("security")
         )
         self.addCleanup(dialog.destroy)
         return dialog
+
+    def storage_dialog(self, mode):
+        host = self.Host(mode)
+        self.addCleanup(host.destroy)
+        dialog = self.security_dialog(host)
+        selector = next(widget for widget in self.widgets(dialog) if isinstance(widget, Gtk.DropDown))
+        return host, dialog, selector
+
+    def test_obfuscation_is_only_offered_for_existing_obfuscated_profiles(self):
+        modes = (CONNECTION_STORAGE_PLAIN, CONNECTION_STORAGE_ENCRYPTED)
+        for current in (*modes, CONNECTION_STORAGE_OBFUSCATED):
+            with self.subTest(current=current):
+                host, dialog, selector = self.storage_dialog(current)
+                self.assertEqual(choice_id(selector), current)
+                expected = list(modes)
+                if current == CONNECTION_STORAGE_OBFUSCATED:
+                    expected.append(current)
+                    self.assertEqual(choice_text(selector), "Obfuscated (legacy)")
+                self.assertEqual(selector.get_model().get_n_items(), len(expected))
+                for mode in expected:
+                    self.assertTrue(select_choice(selector, mode))
+                    self.assertEqual(choice_id(selector), mode)
+                dialog.response(Gtk.ResponseType.CANCEL)
+                host.store.update_connection_storage_mode.assert_not_called()
+
+    def test_cancelling_migration_keeps_obfuscation(self):
+        host, dialog, selector = self.storage_dialog(CONNECTION_STORAGE_OBFUSCATED)
+        self.assertTrue(select_choice(selector, CONNECTION_STORAGE_PLAIN))
+
+        dialog.response(Gtk.ResponseType.CANCEL)
+
+        host.store.update_connection_storage_mode.assert_not_called()
+        host.toast_label.set_label.assert_not_called()
+        host.toast_label.set_error.assert_not_called()
+
+    def test_missing_selection_does_not_downgrade_encrypted_storage(self):
+        host, dialog, selector = self.storage_dialog(CONNECTION_STORAGE_ENCRYPTED)
+        clear_choices(selector)
+        self.assertIsNone(choice_id(selector))
+
+        dialog.response(Gtk.ResponseType.OK)
+
+        host.store.update_connection_storage_mode.assert_not_called()
+        host.toast_label.set_label.assert_not_called()
+
+    def test_storage_write_failure_does_not_report_success(self):
+        host, dialog, selector = self.storage_dialog(CONNECTION_STORAGE_OBFUSCATED)
+        self.assertTrue(select_choice(selector, CONNECTION_STORAGE_PLAIN))
+        host.store.update_connection_storage_mode.side_effect = OSError()
+
+        host.on_security_settings_response(dialog, Gtk.ResponseType.OK, selector)
+
+        host.store.update_connection_storage_mode.assert_called_once_with(CONNECTION_STORAGE_PLAIN, None)
+        host.toast_label.set_error.assert_called_once_with(host.t("security_settings_failed"))
+        host.toast_label.set_label.assert_not_called()
 
     def test_encrypted_storage_offers_change_password_flow(self):
         host = self.Host(CONNECTION_STORAGE_ENCRYPTED)

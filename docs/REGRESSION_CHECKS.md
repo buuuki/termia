@@ -106,9 +106,9 @@
   fills the editable entry; cancellation leaves the previous path unchanged.
 - Save and reopen the connection to confirm the path persists. Cancel the form
   and confirm no connection changes are saved. No SSH connection is needed.
-- Check EN/ES/CA, keyboard access, light/dark themes and the wrapped password
-  warning: plain text, obfuscation and master-password encryption are listed,
-  and obfuscation is explicitly distinguished from encryption.
+- Check EN/ES/CA, keyboard access and light/dark themes. The wrapped SSH and
+  local password warnings and Security help should recommend encryption and
+  avoid presenting obfuscation as a new choice.
 
 ## Storage resource rejection
 
@@ -907,7 +907,18 @@ Long measurements and release-platform checks remain separate validation work.
 
 - Existing combined `connections.json` files must remain loadable and migrate app/terminal settings into `settings.json` without losing groups, servers, or preferences.
 - New plain `connections.json` writes must contain only groups and servers; app and terminal preferences must be written to `settings.json`.
-- Obfuscated connection storage must decode back to the same groups, servers, passwords, and private key paths, and switching modes must rewrite the file immediately.
+- Open Security on plain and encrypted profiles. Only plain text and encryption
+  should appear, with encryption recommended and the current mode selected.
+- Reopen a synthetic obfuscated profile. Verify the legacy option is selected,
+  cancellation keeps it active, and groups, servers, passwords, private key
+  paths and notes survive. From separate copies, save each other mode, restart
+  and verify that obfuscation is no longer offered.
+- Import an obfuscated connection file into each mode. Reopen and verify the
+  destination mode and any existing master password still apply.
+- Interrupt a storage mode change before each file replacement and before
+  confirmation. A read-only instance must leave recovery pending. On writable
+  restart, verify the original connections, notes and settings are restored.
+  Files that were absent before the change must remain absent.
 - Encrypted connection storage must require a master password on startup, preserve groups, servers, passwords, and private key paths after unlock, allow canceling activation before setting a password, and never silently recover data if the master password is lost.
 - Changing an encrypted profile's master password must verify the current
   password and re-encrypt both connections and notes. The new password must

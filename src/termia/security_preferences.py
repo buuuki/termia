@@ -21,6 +21,7 @@ from .config_io import (
 )
 from .dialog_actions import add_dialog_action_button
 from .dialog_window import DialogWindow
+from .profile_transaction import ProfileRecoveryError
 from .stores import (
     MasterPasswordRollbackError,
     ReadOnlyStoreError,
@@ -43,23 +44,25 @@ class SecurityPreferencesMixin:
         content.set_margin_end(16)
         content.set_spacing(12)
         grid = Gtk.Grid(column_spacing=12, row_spacing=12)
+        current = self.store.data.app.connection_storage_mode
         storage_combo = text_choice()
         append_choice(storage_combo, CONNECTION_STORAGE_PLAIN, self.t("connection_storage_plain"))
-        append_choice(storage_combo, CONNECTION_STORAGE_OBFUSCATED, self.t("connection_storage_obfuscated"))
+        if current == CONNECTION_STORAGE_OBFUSCATED:
+            append_choice(storage_combo, CONNECTION_STORAGE_OBFUSCATED, self.t("connection_storage_obfuscated"))
         append_choice(storage_combo, CONNECTION_STORAGE_ENCRYPTED, self.t("connection_storage_encrypted"))
-        select_choice(storage_combo, self.store.data.app.connection_storage_mode)
+        if not select_choice(storage_combo, current):
+            storage_combo.set_selected(Gtk.INVALID_LIST_POSITION)
         storage_combo.set_hexpand(True)
         label = Gtk.Label(label=self.t("connection_storage_mode"))
         label.set_xalign(0)
         grid.attach(label, 0, 0, 1, 1)
         grid.attach(storage_combo, 1, 0, 1, 1)
         content.append(grid)
-        warning = Gtk.Label(label=self.t("connection_storage_obfuscated_warning"))
-        warning.set_xalign(0)
-        warning.set_wrap(True)
-        warning.add_css_class("dim-label")
-        content.append(warning)
-        if self.store.data.app.connection_storage_mode == CONNECTION_STORAGE_ENCRYPTED:
+        if current == CONNECTION_STORAGE_OBFUSCATED:
+            warning = Gtk.Label(label=self.t("connection_storage_obfuscated_warning"), xalign=0, wrap=True)
+            warning.add_css_class("dim-label")
+            content.append(warning)
+        if current == CONNECTION_STORAGE_ENCRYPTED:
             change_password = Gtk.Button(label=self.t("change_master_credential"))
             change_password.set_halign(Gtk.Align.START)
             change_password.connect(
@@ -194,18 +197,16 @@ class SecurityPreferencesMixin:
     def on_security_settings_response(self, dialog: DialogWindow, response: Gtk.ResponseType,
                                       storage_combo: Gtk.DropDown) -> None:
         if response == Gtk.ResponseType.OK:
-            target_mode = choice_id(storage_combo) or CONNECTION_STORAGE_PLAIN
+            target_mode = choice_id(storage_combo)
+            if target_mode is None:
+                self.toast_label.set_error(self.t("security_settings_failed"))
+                dialog.destroy()
+                return
             if target_mode == CONNECTION_STORAGE_ENCRYPTED and self.store.data.app.connection_storage_mode != CONNECTION_STORAGE_ENCRYPTED:
                 dialog.destroy()
                 self.confirm_enable_connection_encryption()
                 return
-            try:
-                self.store.update_connection_storage_mode(target_mode)
-            except (ReadOnlyStoreError, ValueError):
-                self.toast_label.set_label(self.t("read_only_mode_enabled"))
-                dialog.destroy()
-                return
-            self.toast_label.set_label(self.t("security_settings_saved"))
+            self._save_storage_mode(target_mode)
         dialog.destroy()
 
     def confirm_enable_connection_encryption(self) -> None:
@@ -283,11 +284,17 @@ class SecurityPreferencesMixin:
             confirm_entry.set_text("")
             confirm_entry.grab_focus()
             return
+        self._save_storage_mode(CONNECTION_STORAGE_ENCRYPTED, password)
+        dialog.destroy()
+
+    def _save_storage_mode(self, mode: str, password: str | None = None) -> None:
         try:
-            self.store.update_connection_storage_mode(CONNECTION_STORAGE_ENCRYPTED, password)
+            self.store.update_connection_storage_mode(mode, password)
         except ReadOnlyStoreError:
             self.toast_label.set_label(self.t("read_only_mode_enabled"))
-            dialog.destroy()
-            return
-        dialog.destroy()
-        self.toast_label.set_label(self.t("security_settings_saved"))
+        except ProfileRecoveryError:
+            self.toast_label.set_error(self.t("security_recovery_required"))
+        except (OSError, ValueError):
+            self.toast_label.set_error(self.t("security_settings_failed"))
+        else:
+            self.toast_label.set_label(self.t("security_settings_saved"))

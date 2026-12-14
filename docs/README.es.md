@@ -335,7 +335,14 @@ Consulta
 La configuración y las notas se guardan en `~/.config/termia/`; el historial y
 las estadísticas, en `~/.local/state/termia/`. Haz una copia antes de actualizar.
 Las credenciales y exportaciones pueden contener contraseñas legibles si no se
-cifran. La ofuscación no es cifrado y una contraseña maestra perdida no se recupera.
+cifran. En **Seguridad** puedes elegir entre texto plano y cifrado.
+Recomendamos cifrar las conexiones y las notas. Guarda bien la contraseña
+maestra porque Termia no puede recuperarla.
+
+La opción de ofuscación heredada solo aparece en los perfiles que ya la usan.
+Los datos ofuscados se pueden leer sin contraseña. Si guardas otro modo, no
+podrás volver a elegir la ofuscación. Puedes seguir importando conexiones
+desde archivos ofuscados antiguos sin cambiar la protección del perfil de destino.
 
 Trata los comandos de inicio guardados y las plantillas del prompt de Bash de
 las configuraciones importadas como configuración ejecutable. Termia no registra los comandos del
