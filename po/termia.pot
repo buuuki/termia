@@ -1978,6 +1978,10 @@ msgstr ""
 msgid "Export configuration"
 msgstr ""
 
+#: src/termia/i18n.py:export_config_incomplete
+msgid "Export blocked because the connection data is incomplete. No files were written."
+msgstr ""
+
 #: src/termia/i18n.py:import_config
 msgid "Import configuration"
 msgstr ""

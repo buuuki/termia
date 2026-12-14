@@ -36,6 +36,8 @@
 
 ### Fixed
 
+- Prevent incomplete connection exports from overwriting backups after a failed
+  load or pending profile recovery. Healthy read-only instances can still export (#634).
 - Keep SSH and SCP passwords out of process environments and arguments (#632).
 - Reject unrelated connection imports and preserve existing backups on failed
   exports. Keep live panes protected after SSH failure, ignore stale split

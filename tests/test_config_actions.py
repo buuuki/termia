@@ -100,6 +100,82 @@ class ConnectionExportTests(unittest.TestCase):
         ConfigActionsMixin.on_export_config_selected(host, self.chooser, None)
         return host.toast_label
 
+    def assert_export_blocked(self, store):
+        original = self.source.read_bytes()
+        self.destination.write_bytes(b"previous backup")
+        host = SimpleNamespace(store=store, t=lambda key: key, toast_label=Mock())
+        with patch.object(Gtk, "FileDialog") as dialog:
+            ConfigActionsMixin.on_export_config(host)
+            dialog.assert_not_called()
+        host.toast_label.set_error.assert_called_once_with("export_config_incomplete")
+        toast = self.export(store)
+        toast.set_error.assert_called_once_with("export_config_incomplete")
+        toast.set_label.assert_not_called()
+        self.assertEqual(self.destination.read_bytes(), b"previous backup")
+        self.assertEqual(self.source.read_bytes(), original)
+
+    def test_failed_recovery_blocks_export(self):
+        server = Server("ssh", "Remote", "example.invalid", "demo")
+        write_connections_file(self.source, [], [server], [], "plain")
+        journal = self.source.with_name(".connections.json.configuration-change")
+        journal.write_bytes(b"truncated")
+        store = self.open_store()
+        self.assertTrue(store.read_only)
+        self.assertEqual(store.data.servers, [])
+        self.assert_export_blocked(store)
+        self.assertEqual(journal.read_bytes(), b"truncated")
+
+    def test_pending_recovery_blocks_secondary_export(self):
+        server = Server("ssh", "Remote", "example.invalid", "demo")
+        write_connections_file(self.source, [], [server], [], "obfuscated")
+        owner = self.open_store()
+        owner.password_change.path.write_bytes(b"pending")
+        reader = self.open_store()
+        self.assertTrue(reader.read_only)
+        self.assert_export_blocked(reader)
+
+    def test_partial_connection_list_cannot_replace_backup(self):
+        server = Server("ssh", "Remote", "example.invalid", "demo")
+        self.source.write_text(json.dumps({"groups": [], "servers": [asdict(server), {}]}))
+        store = self.open_store()
+        self.assertEqual(store.data.servers, [server])
+        self.assert_export_blocked(store)
+
+    def test_failed_load_blocks_export_until_valid_replacement(self):
+        self.source.write_bytes(b"{")
+        with patch("termia.stores.backup_invalid_file", return_value=None):
+            store = self.open_store()
+        self.assert_export_blocked(store)
+        server = Server("ssh", "Remote", "example.invalid", "demo")
+        store.replace_configuration(StoreData(servers=[server]))
+        self.export(store).set_label.assert_called_once_with("export_config_success")
+        restored = config_io.load_store_data_from_json(self.destination, StoreData())
+        self.assertEqual(restored.servers, [server])
+
+    def test_unreadable_secondary_profile_cannot_replace_backup(self):
+        self.open_store()
+        self.source.write_bytes(b"{")
+        self.assert_export_blocked(self.open_store())
+
+    def test_export_rechecks_recovery_after_destination_selection(self):
+        store = self.open_store()
+        host = SimpleNamespace(store=store, toast_label=Mock(), t=lambda key: key)
+        host.on_export_config_selected = MethodType(ConfigActionsMixin.on_export_config_selected, host)
+        with patch.object(Gtk, "FileDialog") as dialog:
+            ConfigActionsMixin.on_export_config(host)
+            callback = dialog.return_value.save.call_args.args[-1]
+        self.destination.write_bytes(b"previous backup")
+        with patch.object(store, "_profile_recovery_blocked", True):
+            callback(self.chooser, None)
+        host.toast_label.set_error.assert_called_once_with("export_config_incomplete")
+        host.toast_label.set_label.assert_not_called()
+        self.assertEqual(self.destination.read_bytes(), b"previous backup")
+        self.assertFalse(self.source.exists())
+
+    def test_new_empty_profile_can_export(self):
+        self.export(self.open_store()).set_label.assert_called_once_with("export_config_success")
+        self.assertEqual(read_connections_payload(self.destination)["servers"], [])
+
     def test_failed_export_preserves_previous_backup_and_reports_error(self):
         write_connections_file(self.source, [], [], [], "plain")
         store = self.open_store()

@@ -644,6 +644,7 @@ class ConnectionStore:
         self._read_only = self.instance_lock.read_only
         self.connection_limit_error = False
         self.invalid_connection_records = False
+        self._connection_load_failed = False
         notes_path = notes_path if notes_path is not None else path.with_name(NOTES_FILE.name)
         self.password_change = ProfileTransaction(
             path.with_name(f".{path.name}.password-change"), path, notes_path,
@@ -693,6 +694,11 @@ class ConnectionStore:
         self.load()
         self.history_store.finalize_unfinished_entries()
         log_store_state(self)
+
+    @property
+    def connection_data_incomplete(self) -> bool:
+        # A healthy secondary instance can export even when it cannot write.
+        return self._profile_recovery_blocked or self._connection_load_failed or self.invalid_connection_records
 
     @property
     def resource_limit_error(self) -> bool:
@@ -773,6 +779,7 @@ class ConnectionStore:
             self.data.app.connection_storage_mode = CONNECTION_STORAGE_ENCRYPTED
             return
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            self._connection_load_failed = True
             backup = backup_invalid_file(self.path, self.read_only)
             self.recovery_messages.append(str(backup or self.path))
             self.notes_file_store.load(
@@ -796,6 +803,7 @@ class ConnectionStore:
             return
         self.encryption_locked = False
         self.encryption_error = ""
+        self._connection_load_failed = False
         groups, servers, profiles, appearances, invalid_records = connection_records(payload)
         if invalid_records:
             # Keep the original file and associations intact while allowing
@@ -990,6 +998,7 @@ class ConnectionStore:
             raise
 
         self.data = candidate
+        self._connection_load_failed = False
         if notes_changed:
             self.notes_file_store.adopt_replacement(notes, categories)
         if settings_changed:
