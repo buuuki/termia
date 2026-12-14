@@ -787,7 +787,7 @@ msgid "New host: answer the fingerprint prompt in this terminal. Then enter the 
 msgstr ""
 
 #: src/termia/i18n.py:credential_warning
-msgid "If you enter a password, it will be saved with the connection in connections.json. Configure storage in Security: plain text, obfuscation or encryption with a master password. Obfuscation is not encryption."
+msgid "Termia saves this password in connections.json. We recommend enabling encryption with a master password in Security. Legacy obfuscation does not protect passwords."
 msgstr ""
 
 #: src/termia/i18n.py:server_required_fields
@@ -1766,6 +1766,14 @@ msgstr ""
 msgid "Security preferences saved"
 msgstr ""
 
+#: src/termia/i18n.py:security_settings_failed
+msgid "Could not save the storage protection settings. Check the profile and try again."
+msgstr ""
+
+#: src/termia/i18n.py:security_recovery_required
+msgid "Could not confirm the storage change. Restart Termia to check profile recovery before making further changes."
+msgstr ""
+
 #: src/termia/i18n.py:local_terminal_cloned
 msgid "Local terminal cloned"
 msgstr ""
@@ -1803,15 +1811,15 @@ msgid "Plain text"
 msgstr ""
 
 #: src/termia/i18n.py:connection_storage_obfuscated
-msgid "Obfuscated"
+msgid "Obfuscated (legacy)"
 msgstr ""
 
 #: src/termia/i18n.py:connection_storage_encrypted
-msgid "Encrypted"
+msgid "Encrypted (recommended)"
 msgstr ""
 
 #: src/termia/i18n.py:connection_storage_obfuscated_warning
-msgid "Obfuscation prevents accidental file reads, but it does not encrypt data or protect against an attacker with access to the code."
+msgid "Anyone with the file can read obfuscated data without a password. We recommend encryption. Once you save a different mode, you cannot select obfuscation again."
 msgstr ""
 
 #: src/termia/i18n.py:enable_connection_encryption_title
@@ -2525,7 +2533,7 @@ msgid "Install, enable or disable add-ons in Add-ons. Save applies activation ch
 msgstr ""
 
 #: src/termia/i18n.py:help_security_body
-msgid "Use Security preferences to configure local storage protection. Obfuscation is not encryption. Encrypted storage requires a master password, which cannot be recovered if lost. Connection exports may contain credentials: keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
+msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Connection exports may contain credentials. Keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
 msgstr ""
 
 #: src/termia/i18n.py:help_updates_body

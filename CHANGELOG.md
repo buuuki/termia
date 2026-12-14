@@ -25,6 +25,10 @@
 
 ### Changed
 
+- Recommend encryption in Security and show legacy obfuscation only while
+  active. Preserve support for obfuscated imports and recover interrupted
+  storage mode changes across connections, notes and settings (#636).
+
 - Normalize omitted SSH passwords when saving connection records.
 
 - Show add-ons in cards, open Run snippet in an independent window, and display the category form above the category list (#627).

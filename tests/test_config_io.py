@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import secrets
 import tempfile
 import unittest
 import zlib
@@ -29,6 +30,117 @@ from termia.models import (
     TerminalAppearance,
     Workspace,
 )
+
+
+class LegacyObfuscationTests(unittest.TestCase):
+    def open_store(self, root):
+        from termia.stores import ConnectionStore
+
+        store = ConnectionStore(root / "connections.json", root / "settings.json",
+                                root / "statistics.json", root / "instance.lock", root / "history.jsonl")
+        self.addCleanup(store.close)
+        return store
+
+    def legacy_profile(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        server = Server("ssh", "Remote", "example.invalid", "demo", password=secrets.token_hex(12))
+        write_connections_file(root / "connections.json", [], [server], [], CONNECTION_STORAGE_OBFUSCATED)
+        store = self.open_store(root)
+        self.assertEqual(store.data.app.connection_storage_mode, CONNECTION_STORAGE_OBFUSCATED)
+        store.add_note("Runbook", "Restart", "Ops", server.id)
+        return store
+
+    def test_saving_unchanged_legacy_mode_does_not_rewrite_files(self):
+        store = self.legacy_profile()
+        with patch("termia.config_io.os.replace") as replace:
+            store.update_connection_storage_mode(CONNECTION_STORAGE_OBFUSCATED)
+            replace.assert_not_called()
+
+    def test_read_only_instance_cannot_change_legacy_protection(self):
+        from termia.stores import ReadOnlyStoreError
+
+        owner = self.legacy_profile()
+        reader = self.open_store(owner.path.parent)
+        paths = (owner.path, owner.notes_file_store.path, owner.settings_store.path)
+        original = [path.read_bytes() for path in paths]
+        with self.assertRaises(ReadOnlyStoreError):
+            reader.update_connection_storage_mode("plain")
+        self.assertEqual([path.read_bytes() for path in paths], original)
+        self.assertFalse(owner.configuration_change.path.exists())
+
+    def test_migration_and_legacy_import_preserve_destination_protection(self):
+        from termia.notes_io import NOTES_ENCRYPTED_FORMAT
+
+        for mode, password in (("plain", None), (CONNECTION_STORAGE_ENCRYPTED, "synthetic-password")):
+            with self.subTest(mode=mode):
+                store = self.legacy_profile()
+                root = store.path.parent
+                notes = list(store.data.notes)
+                categories = list(store.data.note_categories)
+                incoming = root / "legacy.json"
+                server = Server("ssh", "Imported", "example.invalid", "demo", password=secrets.token_hex(12))
+                write_connections_file(incoming, [], [server], [], CONNECTION_STORAGE_OBFUSCATED)
+                store.update_connection_storage_mode(mode, password)
+                self.assertEqual(json.loads(store.notes_file_store.path.read_bytes()).get("format"),
+                                 NOTES_ENCRYPTED_FORMAT if password else None)
+                for rejected in (CONNECTION_STORAGE_OBFUSCATED, "unknown"):
+                    with self.assertRaises(ValueError):
+                        store.update_connection_storage_mode(rejected)
+                self.assertEqual(store.master_password, password)
+                self.assertEqual(config_io.connection_storage_mode_from_payload(
+                    config_io.read_raw_connections_payload(store.path)), mode)
+                store.replace_configuration(load_store_data_from_json(incoming, store.data))
+                store.close()
+                reopened = self.open_store(root)
+                self.assertEqual(reopened.encryption_locked, bool(password))
+                if password:
+                    self.assertTrue(reopened.unlock_connections(password))
+                self.assertEqual(reopened.data.app.connection_storage_mode, mode)
+                self.assertEqual(reopened.data.servers, [server])
+                self.assertEqual(reopened.data.notes, notes)
+                self.assertEqual(reopened.data.note_categories, categories)
+
+    def test_storage_change_rolls_back_after_write_failure_or_interruption(self):
+        class Interrupted(BaseException):
+            pass
+
+        for error, component in ((OSError, "notes.json"), (Interrupted, "connections.json"),
+                                 (Interrupted, "notes.json"), (Interrupted, "settings.json")):
+            with self.subTest(error=error, component=component):
+                store = self.legacy_profile()
+                paths = (store.path, store.notes_file_store.path, store.settings_store.path)
+                original = [path.read_bytes() for path in paths]
+                journal = store.configuration_change.path
+                failed = False
+
+                def write(path, *chunks, target=store.path.parent / component, failure=error):
+                    nonlocal failed
+                    config_io.atomic_write(path, *chunks)
+                    if path == target and not failed:
+                        failed = True
+                        raise failure("synthetic write failure")
+
+                with (patch("termia.profile_transaction.atomic_write", side_effect=write),
+                      self.assertRaises(error)):
+                    store.update_connection_storage_mode(CONNECTION_STORAGE_ENCRYPTED, "synthetic-password")
+                self.assertEqual(journal.exists(), error is Interrupted)
+                self.assertEqual(store.data.app.connection_storage_mode, CONNECTION_STORAGE_OBFUSCATED)
+                self.assertIsNone(store.master_password)
+                if error is OSError:
+                    self.assertEqual([path.read_bytes() for path in paths], original)
+                else:
+                    reader = self.open_store(store.path.parent)
+                    self.assertTrue(reader.read_only)
+                    self.assertTrue(journal.exists())
+                    reader.close()
+                store.close()
+                reopened = self.open_store(store.path.parent)
+                self.assertFalse(journal.exists())
+                self.assertEqual([path.read_bytes() for path in paths], original)
+                self.assertEqual(reopened.data.notes, store.data.notes)
+                self.assertEqual(reopened.data.servers, store.data.servers)
 
 
 class ConfigIOTests(unittest.TestCase):

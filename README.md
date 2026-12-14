@@ -318,7 +318,14 @@ Read
 Configuration and notes are stored under `~/.config/termia/`; history and
 statistics are under `~/.local/state/termia/`. Back them up before upgrading.
 Saved credentials and exports may contain readable passwords unless encrypted.
-Obfuscation is not encryption, and a lost master password cannot be recovered.
+In **Security**, choose plain text or encryption. We recommend encryption
+for connections and notes. Keep your master password safe because Termia
+cannot recover it.
+
+Only profiles already using obfuscation show that legacy option. Obfuscated
+data remains readable without a password. Once you save a different mode,
+you cannot reselect obfuscation. You can still import older obfuscated
+connection files without changing the destination profile’s protection.
 
 Treat saved startup commands and Bash prompt templates in imported
 configurations as executable configuration. Termia does not keep a history of terminal commands,

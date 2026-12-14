@@ -402,8 +402,8 @@ msgstr "Guarda fragmentos de comandos reutilizables, organízalos en categorías
 msgid "Install, enable or disable add-ons in Add-ons. Save applies activation changes. Reinstalling an add-on requires restarting Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled."
 msgstr "Instala, activa o desactiva complementos desde Complementos. Guardar aplica los cambios de activación. Reinstalar un complemento requiere reiniciar Termia. Desactivar un complemento no elimina sus datos. Estadísticas registra cantidades y duraciones de conexiones, no comandos de terminal. SFTP permite explorar y transferir archivos cuando está activado."
 
-msgid "Use Security preferences to configure local storage protection. Obfuscation is not encryption. Encrypted storage requires a master password, which cannot be recovered if lost. Connection exports may contain credentials: keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
-msgstr "Las preferencias de seguridad permiten proteger el almacenamiento local. La ofuscación no es cifrado. El almacenamiento cifrado requiere una contraseña maestra que no se puede recuperar si se pierde. Las exportaciones de conexiones pueden contener credenciales: mantenlas privadas. Las notas se pueden exportar con una contraseña independiente. Al importar notas se sustituyen las existentes tras validarlas y crear una copia de seguridad."
+msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Connection exports may contain credentials. Keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
+msgstr "En Seguridad puedes elegir texto plano o cifrado para las conexiones y las notas. Recomendamos el cifrado. Guarda bien la contraseña maestra porque Termia no puede recuperarla. Solo los perfiles que ya usan ofuscación pueden conservarla. Las exportaciones de conexiones pueden contener credenciales. Mantenlas privadas. Las notas se pueden exportar con una contraseña independiente. Al importar notas se sustituyen las existentes tras validarlas y crear una copia de seguridad."
 
 msgid "Open About and choose Check for updates to consult official releases. Automatic installation depends on the installation type and compatible release assets; development checkouts or local changes may require a manual update. Installation can request administrator authorization. Restart Termia after a successful update."
 msgstr "Abre Acerca de y elige Buscar actualizaciones para consultar las versiones oficiales. La instalación automática depende del tipo de instalación y de los archivos compatibles publicados; las ramas de desarrollo o los cambios locales pueden requerir una actualización manual. La instalación puede solicitar autorización de administrador. Reinicia Termia después de actualizar correctamente."
@@ -787,8 +787,8 @@ msgid "New host: answer the fingerprint prompt in this terminal. Then enter the 
 msgstr "Host nuevo: responde al fingerprint en esta terminal. Después introduce la contraseña manualmente o con Ctrl+P."
 
 #: src/termia/i18n.py:credential_warning
-msgid "If you enter a password, it will be saved with the connection in connections.json. Configure storage in Security: plain text, obfuscation or encryption with a master password. Obfuscation is not encryption."
-msgstr "Si introduces una contraseña, se guardará con la conexión en connections.json. Configura el almacenamiento en Seguridad: texto plano, ofuscación o cifrado con contraseña maestra. La ofuscación no es cifrado."
+msgid "Termia saves this password in connections.json. We recommend enabling encryption with a master password in Security. Legacy obfuscation does not protect passwords."
+msgstr "Termia guarda esta contraseña en connections.json. Recomendamos activar el cifrado con contraseña maestra en Seguridad. La ofuscación heredada no protege las contraseñas."
 
 #: src/termia/i18n.py:server_required_fields
 msgid "Name, host, and SSH user are required."
@@ -1292,6 +1292,14 @@ msgstr "Fecha y hora"
 msgid "Terminal preferences saved"
 msgstr "Preferencias de terminal guardadas"
 
+#: src/termia/i18n.py:security_settings_failed
+msgid "Could not save the storage protection settings. Check the profile and try again."
+msgstr "No se pudo guardar la protección de los datos. Revisa el perfil y vuelve a intentarlo."
+
+#: src/termia/i18n.py:security_recovery_required
+msgid "Could not confirm the storage change. Restart Termia to check profile recovery before making further changes."
+msgstr "No se pudo confirmar el cambio de protección. Reinicia Termia para comprobar la recuperación del perfil antes de hacer más cambios."
+
 #: src/termia/i18n.py:security_settings_saved
 msgid "Security preferences saved"
 msgstr "Preferencias de seguridad guardadas"
@@ -1329,16 +1337,16 @@ msgid "Plain text"
 msgstr "Texto plano"
 
 #: src/termia/i18n.py:connection_storage_obfuscated
-msgid "Obfuscated"
-msgstr "Ofuscado"
+msgid "Obfuscated (legacy)"
+msgstr "Ofuscado (heredado)"
 
 #: src/termia/i18n.py:connection_storage_encrypted
-msgid "Encrypted"
-msgstr "Cifrado"
+msgid "Encrypted (recommended)"
+msgstr "Cifrado (recomendado)"
 
 #: src/termia/i18n.py:connection_storage_obfuscated_warning
-msgid "Obfuscation prevents accidental file reads, but it does not encrypt data or protect against an attacker with access to the code."
-msgstr "La ofuscación evita lecturas accidentales del fichero, pero no cifra ni protege frente a un atacante con acceso al código."
+msgid "Anyone with the file can read obfuscated data without a password. We recommend encryption. Once you save a different mode, you cannot select obfuscation again."
+msgstr "Cualquier persona con el archivo puede leer los datos ofuscados sin contraseña. Recomendamos el cifrado. Si guardas otro modo, no podrás volver a elegir la ofuscación."
 
 #: src/termia/i18n.py:enable_connection_encryption_title
 msgid "Enable connection file encryption"

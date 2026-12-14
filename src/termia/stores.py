@@ -971,24 +971,31 @@ class ConnectionStore:
             candidate, notes=notes, note_categories=categories,
             snippet_categories=normalized_categories(candidate.snippet_categories, candidate.snippets),
         )
+        self._commit_configuration(
+            candidate, self.master_password, write_notes=notes_changed, write_settings=save_terminal_preferences,
+        )
+
+    def _commit_configuration(
+        self, candidate: StoreData, password: str | None, *, write_notes: bool, write_settings: bool,
+    ) -> None:
         storage_mode = candidate.app.connection_storage_mode
         updates = {
             self.path: storage_json_bytes(connections_payload(
                 candidate.groups, candidate.servers, candidate.local_terminals,
-                storage_mode, self.master_password, candidate.workspaces,
+                storage_mode, password, candidate.workspaces,
                 candidate.snippets, candidate.snippet_categories,
                 candidate.terminal_appearances,
             )),
         }
-        if notes_changed:
+        if write_notes:
             updates[self.notes_file_store.path] = self.notes_file_store.prepare_replacement(
-                notes, categories, storage_mode, self.master_password,
+                candidate.notes, candidate.note_categories, storage_mode, password,
             )
         keybindings = self.connection_keybindings(candidate)
-        settings_changed = save_terminal_preferences or keybindings != candidate.app.keybindings
         if keybindings != candidate.app.keybindings:
             candidate.app = replace(candidate.app, keybindings=keybindings)
-        if settings_changed:
+            write_settings = True
+        if write_settings:
             updates[self.settings_store.path] = self.settings_store.serialize(candidate.app, candidate.terminal)
 
         try:
@@ -998,10 +1005,11 @@ class ConnectionStore:
             raise
 
         self.data = candidate
+        self.master_password = password
         self._connection_load_failed = False
-        if notes_changed:
-            self.notes_file_store.adopt_replacement(notes, categories)
-        if settings_changed:
+        if write_notes:
+            self.notes_file_store.adopt_replacement(candidate.notes, candidate.note_categories)
+        if write_settings:
             self.settings_store.app = candidate.app
             self.settings_store.terminal = candidate.terminal
 
@@ -1333,40 +1341,20 @@ class ConnectionStore:
 
     def update_connection_storage_mode(self, storage_mode: str, master_password: str | None = None) -> None:
         self.ensure_writable()
-        requested = storage_mode if storage_mode in CONNECTION_STORAGE_MODES else CONNECTION_STORAGE_PLAIN
-        previous_mode = self.data.app.connection_storage_mode
-        previous_password = self.master_password
-        if requested == CONNECTION_STORAGE_ENCRYPTED:
-            if master_password:
-                self.master_password = master_password
-            if not self.master_password:
-                raise MissingMasterPasswordError("Encrypted connections require a master password.")
-        else:
-            self.master_password = None
-        from .notes_io import atomic_write
+        current = self.data.app.connection_storage_mode
+        if storage_mode == current and current in CONNECTION_STORAGE_MODES:
+            return
+        if storage_mode not in (CONNECTION_STORAGE_PLAIN, CONNECTION_STORAGE_ENCRYPTED):
+            raise ValueError("Unsupported storage mode.")
+        if self.connection_data_incomplete or self.notes_file_store.recovery_messages:
+            raise ValueError("Cannot change protection for an incomplete profile.")
+        password = master_password if storage_mode == CONNECTION_STORAGE_ENCRYPTED else None
+        if storage_mode == CONNECTION_STORAGE_ENCRYPTED and not password:
+            raise MissingMasterPasswordError("Encrypted connections require a master password.")
 
-        snapshots = {
-            path: path.read_bytes() if path.exists() else None
-            for path in (self.path, self.notes_file_store.path, self.settings_store.path)
-        }
-        self.data.app.connection_storage_mode = requested
-        try:
-            self.save_connections()
-            self.save_notes()
-            self.save_settings()
-        except Exception:
-            self.data.app.connection_storage_mode = previous_mode
-            self.master_password = previous_password
-            for path, contents in snapshots.items():
-                if contents is None:
-                    try:
-                        path.unlink()
-                    except FileNotFoundError:
-                        pass
-                else:
-                    atomic_write(path, contents)
-            self.settings_store.app = self.data.app
-            raise
+        # Stage all three files before publishing the new mode or password in memory.
+        candidate = replace(self.data, app=replace(self.data.app, connection_storage_mode=storage_mode))
+        self._commit_configuration(candidate, password, write_notes=True, write_settings=True)
 
     def change_master_password(
         self, current_password: str, new_password: str,

@@ -119,9 +119,17 @@ resolve the I/O error, and reopen the same profile to retry.
 
 ### Configuration replacement recovery
 
-JSON connection imports and clearing the configuration use a private recovery
-file for the profile files they update. The new data becomes active after all
-writes succeed. If the operation is interrupted, the next writable startup
+Security offers plain text and recommended master-password encryption.
+Existing obfuscated profiles retain their mode until another mode is saved.
+Obfuscation then disappears from the selector. Older obfuscated connection
+imports remain supported and retain the destination profile's protection.
+This change requires no new file format or schema migration.
+
+Storage mode changes use the existing private configuration recovery file
+for connections, notes and settings. JSON connection imports and clearing
+the configuration use the same mechanism for the files they update.
+The new data becomes active after all writes succeed. If the operation is
+interrupted, the next writable startup
 restores the previous files. The recovery file inherits the protection of each
 saved file. Keep the profile directory private.
 
