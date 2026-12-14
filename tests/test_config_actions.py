@@ -23,6 +23,7 @@ from termia.models import (
     StoreData,
     TerminalAppearance,
 )
+from termia.notes_io import encode_notes_export
 from termia.stores import ConnectionStore
 
 
@@ -98,6 +99,36 @@ class ConnectionExportTests(unittest.TestCase):
         host = SimpleNamespace(store=store, t=lambda key: key, toast_label=Mock())
         ConfigActionsMixin.on_export_config_selected(host, self.chooser, None)
         return host.toast_label
+
+    def test_failed_export_preserves_previous_backup_and_reports_error(self):
+        write_connections_file(self.source, [], [], [], "plain")
+        store = self.open_store()
+        self.destination.write_bytes(b"previous backup")
+        replace = config_io.os.replace
+
+        def fail_destination(source, target):
+            if Path(target) == self.destination.resolve():
+                raise OSError("synthetic export failure")
+            return replace(source, target)
+
+        with patch.object(config_io.os, "replace", side_effect=fail_destination):
+            toast = self.export(store)
+        toast.set_error.assert_called_once()
+        toast.set_label.assert_not_called()
+        self.assertEqual(self.destination.read_bytes(), b"previous backup")
+        self.assertFalse(list(self.destination.parent.glob(".export.json.*")))
+        self.export(store).set_label.assert_called_once_with("export_config_success")
+        self.assertEqual(self.destination.read_bytes(), self.source.read_bytes())
+        self.assertEqual(self.destination.stat().st_mode & 0o777, 0o600)
+
+    def test_export_rejects_a_symlink_loop(self):
+        write_connections_file(self.source, [], [], [], "plain")
+        self.destination.symlink_to(self.destination)
+        for store in (self.open_store(), self.open_store()):
+            toast = self.export(store)
+            toast.set_error.assert_called_once()
+            toast.set_label.assert_not_called()
+            self.assertTrue(self.destination.is_symlink())
 
     def test_second_instance_exports_appearances_and_assignments(self):
         appearances = [TerminalAppearance("prod", "Production", font_size=20), TerminalAppearance("lab", "Lab")]
@@ -227,6 +258,28 @@ class ConnectionImportTests(unittest.TestCase):
                       if isinstance(window, DialogWindow) and window.get_transient_for() == self.host)
         entry = dialog.get_content_area().get_first_child().get_next_sibling()
         return dialog, entry, entry.get_next_sibling()
+
+    def test_unrelated_json_cannot_replace_connections(self):
+        for payload in (
+            {}, {"app": {}, "terminal": {}}, {"servers": []},
+            {"format": "other", "servers": [], "groups": []},
+            encode_notes_export([self.note], []),
+            encode_notes_export([self.note], [], "synthetic-password"),
+        ):
+            with self.subTest(keys=tuple(payload)):
+                self.host.toast_label.set_error.reset_mock()
+                self.incoming.write_text(json.dumps(payload))
+                self.select()
+                self.host.toast_label.set_error.assert_called_once()
+                self.host.toast_label.set_label.assert_not_called()
+                self.assertEqual(self.store.data.servers[0].name, "Existing")
+                self.assertEqual(self.store.path.read_bytes(), self.original)
+
+    def test_legacy_connection_import_without_local_terminals(self):
+        self.incoming.write_text(json.dumps({"groups": [], "servers": []}))
+        self.select()
+        self.host.toast_label.set_label.assert_called_once_with("import_config_success")
+        self.assertEqual(self.store.data.servers, [])
 
     def test_wrong_password_can_retry_without_changing_data(self):
         dialog, entry, error = self.prompt()

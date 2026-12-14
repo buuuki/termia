@@ -301,12 +301,21 @@ def write_connections_file(
         groups, servers, local_terminals, mode, master_password,
         workspaces, snippets, snippet_categories, terminal_appearances,
     )
-    atomic_write(path.resolve(), storage_json_bytes(payload))
+    atomic_write(_connection_write_path(path), storage_json_bytes(payload))
+
+
+def _connection_write_path(path: Path) -> Path:
+    # Detect symlink loops before replacing an existing destination.
+    try:
+        return path.resolve(strict=True)
+    except FileNotFoundError:
+        return path.resolve()
+    except RuntimeError as exc:  # Python < 3.13
+        raise OSError(str(exc)) from exc
 
 
 def export_connections_file(source: Path, destination: Path) -> None:
-    destination.write_bytes(read_storage_bytes(source))
-    destination.chmod(0o600)
+    atomic_write(_connection_write_path(destination), read_storage_bytes(source))
 
 
 ConnectionRecord = TypeVar("ConnectionRecord", Group, Server, LocalTerminalProfile, TerminalAppearance)
@@ -359,7 +368,15 @@ def connection_records(
 
 
 def load_store_data_from_json(path: Path, current: StoreData, master_password: str | None = None) -> StoreData:
-    payload, _ = migrate_connections_payload(read_connections_payload(path, master_password))
+    payload = read_connections_payload(path, master_password)
+    # Legacy exports predate local terminals. Some newer files omit groups.
+    if (
+        "format" in payload
+        or "servers" not in payload
+        or {"groups", "local_terminals"}.isdisjoint(payload)
+    ):
+        raise ValueError("Expected a Termia connections file.")
+    payload, _ = migrate_connections_payload(payload)
     groups, servers, profiles, appearances, invalid = connection_records(payload)
     if invalid:
         raise ValueError("The imported profile contains invalid connection records.")

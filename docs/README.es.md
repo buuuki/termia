@@ -94,6 +94,8 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   con los selectores de la barra; arrastrar un color sobre la nota no lo inserta.
 - Datos de conexión locales con cifrado opcional mediante contraseña maestra.
 - Importación/exportación de Termia e importación de conexiones desde Ásbrú YAML.
+  La importación de conexiones rechaza las exportaciones de Notas y los archivos
+  de preferencias. Si falla la escritura al exportar, se conserva la copia anterior.
 - Historial de conexiones y complementos opcionales de Estadísticas y SFTP.
 - Apariencia y atajos configurables; interfaz en castellano, catalán e inglés.
   Atajos se abre en una ventana independiente para seguir usando los terminales;

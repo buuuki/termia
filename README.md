@@ -92,6 +92,8 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   choosers to change colors; dragging a color onto note text does not insert it.
 - Local connection storage with optional master-password encryption.
 - Termia configuration import/export and connection import from Ásbrú YAML.
+  Connection import rejects Notes exports and preferences files. If an export
+  cannot be written, the previous backup stays intact.
 - Connection history and optional Statistics and SFTP add-ons.
 - Configurable appearance, keybindings, and English, Spanish, and Catalan UI.
   Keyboard Shortcuts opens independently so terminals remain usable; changes

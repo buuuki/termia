@@ -221,6 +221,7 @@ class SidebarMixin:
             server.password,
             server.public_key,
             command_on_start=server.command_on_start,
+            split_layout=server.split_layout,
             terminal_appearance_id=server.terminal_appearance_id,
         )
         self.selected = RowObject("server", clone.id, clone.name)
