@@ -1475,7 +1475,7 @@ class ConnectionStore:
         port: int,
         group_id: str | None,
         favorite: bool = False,
-        password: str = "",
+        password: str | None = None,
         public_key: str = "",
         split_layout: str = "none",
         command_on_start: str = "",
@@ -1491,7 +1491,7 @@ class ConnectionStore:
             port=port,
             group_id=group_id,
             favorite=favorite,
-            password=password,
+            password=password or "",
             public_key=public_key,
             split_layout=normalize_split_layout(split_layout),
             command_on_start=command_on_start.strip(),
@@ -1510,7 +1510,7 @@ class ConnectionStore:
         port: int,
         group_id: str | None,
         favorite: bool,
-        password: str = "",
+        password: str | None = None,
         public_key: str = "",
         split_layout: str = "none",
         command_on_start: str = "",
@@ -1526,7 +1526,7 @@ class ConnectionStore:
                 server.port = port
                 server.group_id = group_id
                 server.favorite = favorite
-                server.password = password
+                server.password = password or ""
                 server.public_key = public_key
                 server.split_layout = normalize_split_layout(split_layout)
                 server.command_on_start = command_on_start.strip()

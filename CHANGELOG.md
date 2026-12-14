@@ -25,6 +25,8 @@
 
 ### Changed
 
+- Normalize omitted SSH passwords when saving connection records.
+
 - Show add-ons in cards, open Run snippet in an independent window, and display the category form above the category list (#627).
 
 - Use connection terminology for editing and deleting saved SSH connections,
