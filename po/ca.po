@@ -1507,6 +1507,10 @@ msgstr "Importar/Exportar"
 msgid "Export configuration"
 msgstr "Exportar configuració"
 
+#: src/termia/i18n.py:export_config_incomplete
+msgid "Export blocked because the connection data is incomplete. No files were written."
+msgstr "S’ha bloquejat l’exportació perquè les dades de les connexions són incompletes. No s’ha escrit cap fitxer."
+
 #: src/termia/i18n.py:import_config
 msgid "Import configuration"
 msgstr "Importar configuració"

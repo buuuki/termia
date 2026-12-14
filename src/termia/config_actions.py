@@ -126,6 +126,9 @@ class ConfigActionsMixin:
         self.toast_label.set_label(self.t("clear_config"))
 
     def on_export_config(self) -> None:
+        if self.store.connection_data_incomplete:
+            self.toast_label.set_error(self.t("export_config_incomplete"))
+            return
         dialog = Gtk.FileDialog(title=self.t("export_config"))
         dialog.set_initial_name("termia.json")
         dialog.save(self, None, self.on_export_config_selected)
@@ -142,6 +145,10 @@ class ConfigActionsMixin:
             return
         if self.store.connection_limit_error:
             self.toast_label.set_error(self.t("storage_limit_rejected"))
+            return
+        # Recovery can become blocked while the file chooser is open.
+        if self.store.connection_data_incomplete:
+            self.toast_label.set_error(self.t("export_config_incomplete"))
             return
         destination = Path(file.get_path())
         try:
