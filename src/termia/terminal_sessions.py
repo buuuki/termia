@@ -870,7 +870,7 @@ class TerminalSessionsMixin:
             return
         terminal = session.terminal
         use_sshpass = bool(server.password and known_host)
-        envv = build_terminal_environment(self.store.data.terminal.ls_colors, server.password if use_sshpass else "")
+        envv = build_terminal_environment(self.store.data.terminal.ls_colors)
         if server.password and not known_host:
             message = self.t("ssh_fingerprint_manual")
             terminal.feed(f"{message}\r\n\r\n".encode())
@@ -898,7 +898,9 @@ class TerminalSessionsMixin:
         )
         terminal.grab_focus()
         try:
-            child_process = spawn_terminal_process(terminal, None, command, envv)
+            child_process = spawn_terminal_process(
+                terminal, None, command, envv, ssh_password=server.password if use_sshpass else "",
+            )
         except GLib.Error as exc:
             message = self.t("ssh_start_failed").format(error=exc.message)
             terminal.feed(f"{message}\r\n".encode())
@@ -2330,7 +2332,7 @@ class TerminalSessionsMixin:
         ):
             return
         use_sshpass = bool(server.password and known_host)
-        envv = build_terminal_environment(self.store.data.terminal.ls_colors, server.password if use_sshpass else "")
+        envv = build_terminal_environment(self.store.data.terminal.ls_colors)
         if server.password and not known_host:
             message = self.t("ssh_fingerprint_manual")
             terminal.feed(f"{message}\r\n\r\n".encode())
@@ -2358,7 +2360,9 @@ class TerminalSessionsMixin:
             f"{self.t('ssh_connecting_command').format(command=' '.join(display_command))}\r\n\r\n".encode()
         )
         try:
-            child_process = spawn_terminal_process(terminal, None, command, envv)
+            child_process = spawn_terminal_process(
+                terminal, None, command, envv, ssh_password=server.password if use_sshpass else "",
+            )
         except GLib.Error as exc:
             message = self.t("ssh_start_failed").format(error=exc.message)
             terminal.feed(f"{message}\r\n".encode())

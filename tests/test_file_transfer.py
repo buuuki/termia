@@ -155,8 +155,8 @@ class FileTransferTests(unittest.TestCase):
             sshpass_path="/usr/bin/sshpass",
         )
 
-        self.assertEqual(ssh_command[:2], ["/usr/bin/sshpass", "-e"])
-        self.assertEqual(scp_command[:2], ["/usr/bin/sshpass", "-e"])
+        self.assertEqual(ssh_command[:3], ["/usr/bin/sshpass", "-d", "3"])
+        self.assertEqual(scp_command[:3], ["/usr/bin/sshpass", "-d", "3"])
         self.assertIn(str(Path("file;touch compromised").absolute()), scp_command)
 
     def test_defers_upload_until_known_host_check_finishes(self) -> None:
@@ -258,7 +258,7 @@ class FileTransferTests(unittest.TestCase):
         dialog.destroy.assert_called_once_with()
         controller.run_command.assert_called_once()
         command, secret = controller.run_command.call_args.args[:2]
-        self.assertEqual(command, ["/usr/bin/sshpass", "-e", "/usr/bin/ssh", "host", "test -d /tmp"])
+        self.assertEqual(command, ["/usr/bin/sshpass", "-d", "3", "/usr/bin/ssh", "host", "test -d /tmp"])
         self.assertEqual(secret, "temporary-secret")
         self.assertNotIn("temporary-secret", command)
 
@@ -367,12 +367,17 @@ class FileTransferTests(unittest.TestCase):
             patch("termia.file_transfer.Gio.SubprocessLauncher.new", return_value=launcher),
             patch("termia.file_transfer.capture_terminal_process", return_value=identity),
         ):
-            controller.run_command(["/usr/bin/scp", "source", "target"], "secret", state, Mock())
+            command = ["sshpass", "-d", "3", "/usr/bin/scp", "source", "target"]
+            controller.run_command(command, "synthetic", state, Mock())
 
-        launcher.setenv.assert_called_once_with("SSHPASS", "secret", True)
-        launcher.spawnv.assert_called_once_with(
-            ["/usr/bin/setsid", "--wait", "/usr/bin/scp", "source", "target"]
-        )
+        reader, target = launcher.take_fd.call_args.args
+        with os.fdopen(reader, "rb") as stream:
+            self.assertEqual(stream.read(), b"synthetic\n")
+        self.assertEqual(target, 3)
+        launcher.unsetenv.assert_any_call("SSHPASS")
+        launcher.setenv.assert_not_called()
+        launcher.spawnv.assert_called_once_with(["/usr/bin/setsid", "--wait", *command])
+        launcher.close.assert_called_once()
         self.assertIs(state["process"], process)
         self.assertEqual(state["process_identity"], identity)
         process.get_stderr_pipe.return_value.read_bytes_async.assert_called_once()
@@ -404,6 +409,8 @@ class FileTransferTests(unittest.TestCase):
         launcher.set_stdin_file_path.assert_called_once_with(os.devnull)
         launcher.unsetenv.assert_any_call("SSH_ASKPASS")
         launcher.unsetenv.assert_any_call("DISPLAY")
+        launcher.unsetenv.assert_any_call("SSHPASS")
+        launcher.take_fd.assert_not_called()
 
     def test_cancel_requests_bounded_process_tree_termination_once(self) -> None:
         controller, _parent, toast = self.build_controller()

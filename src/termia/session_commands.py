@@ -9,6 +9,12 @@ from pathlib import Path
 
 from .models import Server
 
+SSHPASS_FD = 3
+
+
+def with_sshpass(path: str, command: list[str]) -> list[str]:
+    return [path, "-d", str(SSHPASS_FD), *command]
+
 
 class InvalidSshEndpoint(ValueError):
     """The saved host, login or port cannot be used as an OpenSSH destination."""
@@ -56,7 +62,7 @@ def build_ssh_command(
     if startup_command:
         command.append(build_ssh_startup_command(startup_command))
     if sshpass_path is not None:
-        command = [sshpass_path, "-e", *command]
+        command = with_sshpass(sshpass_path, command)
     return command
 
 

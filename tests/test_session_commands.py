@@ -57,7 +57,7 @@ class SessionCommandTests(unittest.TestCase):
     def test_wraps_ssh_command_with_sshpass_as_argv(self) -> None:
         command = build_ssh_command(self.server, "/usr/bin/ssh", sshpass_path="/usr/bin/sshpass")
 
-        self.assertEqual(command[:2], ["/usr/bin/sshpass", "-e"])
+        self.assertEqual(command[:3], ["/usr/bin/sshpass", "-d", "3"])
         self.assertEqual(command[-1], "admin@example.test")
 
     def test_runs_saved_startup_command_after_auth_and_keeps_interactive_shell(self) -> None:

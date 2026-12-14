@@ -36,6 +36,7 @@
 
 ### Fixed
 
+- Keep SSH and SCP passwords out of process environments and arguments (#632).
 - Reject unrelated connection imports and preserve existing backups on failed
   exports. Keep live panes protected after SSH failure, ignore stale split
   dialogs and allow failed local panes to close independently. Keep saved

@@ -792,8 +792,8 @@ class TerminalPaneStateTests(unittest.TestCase):
                             host.finish_start_ssh_session(server, session, "none", "ssh", known)
                     command, environment = spawn.call_args.args[2:]
                     self.assertEqual(command[0], "sshpass" if known else "ssh")
-                    passwords = [v for v in environment if v.startswith("SSHPASS=")]
-                    self.assertEqual(passwords, [f"SSHPASS={server.password}"] if known else [])
+                    self.assertNotIn(server.password, repr((command, environment)))
+                    self.assertEqual(spawn.call_args.kwargs["ssh_password"], server.password if known else "")
 
     def test_failed_local_root_can_close_without_stopping_sibling(self):
         terminal, sibling = FakeTerminal(), FakeTerminal()
