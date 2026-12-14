@@ -45,7 +45,7 @@ class TerminalMenuActions:
     copy: Callable[[MenuPopover, TerminalWidget], None]
     paste: Callable[[MenuPopover, TerminalWidget], None]
     send_files: Callable[[MenuPopover, TerminalSession, Server], None] | None
-    configure: Callable[[MenuPopover, TerminalSession], None]
+    configure: Callable[[MenuPopover, TerminalSession, TerminalWidget], None]
     session_statistics: Callable[[MenuPopover, TerminalSession, TerminalWidget], None] | None
     split: Callable[[MenuPopover, TerminalSession, TerminalWidget, str], None]
     split_connection: Callable[[MenuPopover, TerminalSession, TerminalWidget], None]

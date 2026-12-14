@@ -37,10 +37,116 @@ def get_translation(language: str | None) -> gettext.NullTranslations:
 
 
 def translate_key(key: str, language: str | None) -> str:
+    if key in TERMINAL_APPEARANCE_MESSAGES:
+        return TERMINAL_APPEARANCE_MESSAGES[key][normalize_language(language)]
     if key in ADDON_MESSAGES:
         return ADDON_MESSAGES[key][normalize_language(language)]
     message = MESSAGES.get(key, key)
     return get_translation(language).gettext(message)
+
+
+TERMINAL_APPEARANCE_MESSAGES = {
+    "configure_terminal": {
+        "en": "Appearance of this terminal…",
+        "es": "Apariencia de este terminal…",
+        "ca": "Aparença d’aquest terminal…",
+    },
+    "terminal_appearance_scope": {
+        "en": "Appearance for this terminal",
+        "es": "Apariencia de este terminal",
+        "ca": "Aparença d’aquest terminal",
+    },
+    "terminal_appearance_apply": {"en": "Apply", "es": "Aplicar", "ca": "Aplica"},
+    "terminal_appearance_current": {
+        "en": "Custom",
+        "es": "Personalizada",
+        "ca": "Personalitzada",
+    },
+    "terminal_appearance_profile_short": {"en": "Profile", "es": "Perfil", "ca": "Perfil"},
+    "terminal_appearance_save_as": {
+        "en": "Save as profile…",
+        "es": "Guardar como perfil…",
+        "ca": "Desa com a perfil…",
+    },
+    "terminal_appearance_profile": {
+        "en": "Appearance profile",
+        "es": "Perfil de apariencia",
+        "ca": "Perfil d’aparença",
+    },
+    "terminal_appearance_selector": {
+        "en": "Terminal appearance",
+        "es": "Apariencia de terminal",
+        "ca": "Aparença de terminal",
+    },
+    "terminal_appearance_default": {"en": "Default", "es": "Por defecto", "ca": "Per defecte"},
+    "terminal_appearance_split_separator_note": {
+        "en": (
+            "Set the split separator color and thickness in the Default appearance profile. "
+            "These settings apply to all profiles."
+        ),
+        "es": (
+            "El color y el grosor del separador entre paneles se ajustan en el perfil de apariencia «Por defecto». "
+            "Estos ajustes se aplican a todos los perfiles."
+        ),
+        "ca": (
+            "El color i el gruix del separador entre plafons s’ajusten al perfil d’aparença «Per defecte». "
+            "Aquests ajustos s’apliquen a tots els perfils."
+        ),
+    },
+    "terminal_appearance_font": {"en": "Font", "es": "Fuente", "ca": "Tipus de lletra"},
+    "terminal_appearance_size": {"en": "Size", "es": "Tamaño", "ca": "Mida"},
+    "terminal_appearance_new": {"en": "New appearance", "es": "Nueva apariencia", "ca": "Aparença nova"},
+    "terminal_appearance_delete": {
+        "en": "Delete profile",
+        "es": "Eliminar perfil",
+        "ca": "Elimina el perfil",
+    },
+    "terminal_appearance_delete_detail": {
+        "en": (
+            "When you select Save, “{name}” will be deleted and the following assignments will use Default.\n\n"
+            "SSH connections: {servers}\nSaved local terminals: {terminals}"
+        ),
+        "es": (
+            "Al pulsar Guardar, se eliminará «{name}» y estas asignaciones pasarán a Por defecto.\n\n"
+            "Conexiones SSH: {servers}\nTerminales locales guardados: {terminals}"
+        ),
+        "ca": (
+            "Quan premis Desa, s’eliminarà «{name}» i aquestes assignacions passaran a Per defecte.\n\n"
+            "Connexions SSH: {servers}\nTerminals locals desats: {terminals}"
+        ),
+    },
+    "terminal_appearance_reset": {
+        "en": "Reset terminal settings",
+        "es": "Restablecer ajustes de terminal",
+        "ca": "Restableix els ajustos del terminal",
+    },
+    "terminal_appearance_reset_detail": {
+        "en": "Restore the default font, size, and text and background colors for the active theme. Select Save to apply.",
+        "es": "Recupera la fuente, el tamaño y los colores de texto y fondo del tema activo. Pulsa Guardar para aplicar.",
+        "ca": "Recupera el tipus i la mida de lletra i els colors de text i fons del tema actiu. Prem Desa per aplicar-ho.",
+    },
+    "terminal_appearance_create": {"en": "Create", "es": "Crear", "ca": "Crea"},
+    "terminal_appearance_invalid_name": {
+        "en": "Enter a unique name for the appearance.",
+        "es": "Introduce un nombre único para la apariencia.",
+        "ca": "Introdueix un nom únic per a l’aparença.",
+    },
+    "terminal_appearance_reserved_name": {
+        "en": "This name is reserved for a built-in option. Choose another name.",
+        "es": "Este nombre está reservado para una opción integrada. Elige otro.",
+        "ca": "Aquest nom està reservat per a una opció integrada. Tria’n un altre.",
+    },
+    "terminal_appearance_saved_name": {
+        "en": "{name} (saved profile)",
+        "es": "{name} (perfil guardado)",
+        "ca": "{name} (perfil desat)",
+    },
+    "terminal_appearance_save_failed": {
+        "en": "Could not save terminal settings.",
+        "es": "No se pudieron guardar los ajustes de Terminal.",
+        "ca": "No s’han pogut desar els ajustos del terminal.",
+    },
+}
 
 
 ADDON_MESSAGES = {'addon_diagnostics_external': {'en': 'Diagnostics · External', 'es': 'Diagnósticos · Externo', 'ca': 'Diagnòstics · Extern'}, 'addon_active': {'en': 'Available · active', 'es': 'Disponible · activo', 'ca': 'Disponible · actiu'}, 'addon_disabled': {'en': 'Available · disabled', 'es': 'Disponible · desactivado', 'ca': 'Disponible · desactivat'}, 'addon_missing': {'en': 'External add-on not found', 'es': 'No se encuentra el add-on externo', 'ca': 'No es troba el complement extern'}, 'addon_launch_disabled': {'en': 'Disabled by launcher (--without-addon)', 'es': 'Desactivado por el lanzador (--without-addon)', 'ca': 'Desactivat pel llançador (--without-addon)'}, 'addon_failed': {'en': 'Loading failed or incompatible API', 'es': 'Fallo de carga o API incompatible', 'ca': 'Error de càrrega o API incompatible'}, 'addon_change_failed': {'en': 'Could not apply the change. Check the launcher output.', 'es': 'No se pudo aplicar el cambio. Revisa la salida del lanzador.', 'ca': 'No s’ha pogut aplicar el canvi. Revisa la sortida del llançador.'}, 'addon_immediate': {'en': 'Diagnostics changes apply and save immediately. Cancel does not undo them.', 'es': 'Los cambios de Diagnósticos se aplican y guardan al instante. Cancelar no los deshace.', 'ca': 'Els canvis de Diagnòstics s’apliquen i es desen immediatament. Cancel·lar no els desfà.'}, 'addon_builtin_restart': {'en': 'Statistics and SFTP: Save and restart Termia to apply changes.', 'es': 'Estadísticas y SFTP: guarda y reinicia Termia para aplicar los cambios.', 'ca': 'Estadístiques i SFTP: desa i reinicia Termia per aplicar els canvis.'}}

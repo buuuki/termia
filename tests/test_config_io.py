@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 import zlib
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -25,11 +26,99 @@ from termia.models import (
     Note,
     Server,
     StoreData,
+    TerminalAppearance,
     Workspace,
 )
 
 
 class ConfigIOTests(unittest.TestCase):
+    def test_terminal_appearances_round_trip_with_both_kinds_of_assignment(self):
+        appearance = TerminalAppearance(
+            "prod", "Production", background="#660011", font_size=11,
+            show_session_status_bar=False, prompt_datetime="time", prompt_enabled=False,
+        )
+        connection = Server("ssh", "Remote", "example.invalid", "synthetic", terminal_appearance_id=appearance.id)
+        local = LocalTerminalProfile("local", "Shell", terminal_appearance_id=appearance.id)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "connections.json"
+            for mode in ("plain", CONNECTION_STORAGE_OBFUSCATED, CONNECTION_STORAGE_ENCRYPTED):
+                with self.subTest(mode=mode):
+                    password = "synthetic-test-password"
+                    write_connections_file(path, [], [connection], [local], mode, password,
+                                           terminal_appearances=[appearance])
+                    record, = read_connections_payload(path, password)["terminal_appearances"]
+                    self.assertNotIn("font_family", record)
+                    self.assertNotIn("foreground", record)
+                    self.assertIs(record["show_session_status_bar"], False)
+                    data = load_store_data_from_json(path, StoreData(), password)
+                    self.assertEqual(data.terminal_appearances, [appearance])
+                    self.assertEqual(data.servers, [connection])
+                    self.assertEqual(data.local_terminals, [local])
+
+    def test_terminal_preferences_commit_appearances_and_global_settings_together(self):
+        from termia.stores import ConnectionStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "connections.json"
+            store = ConnectionStore(path, root / "settings.json", root / "statistics.json",
+                                    root / "instance.lock", root / "history.jsonl")
+            try:
+                production = TerminalAppearance("prod", "Production", "#ffffff", "#660011")
+                with (patch.object(store.configuration_change, "apply", side_effect=OSError("synthetic")),
+                      self.assertRaises(OSError)):
+                    store.update_terminal_settings("Monospace", 15, "#ffffff", "#121212",
+                                                   terminal_appearances=[production])
+                self.assertEqual(store.data.terminal_appearances, [])
+                store.update_terminal_settings("Monospace", 15, "#ffffff", "#121212",
+                                               terminal_appearances=[production])
+                self.assertEqual(load_store_data_from_json(path, StoreData()).terminal_appearances, [production])
+                self.assertEqual(json.loads((root / "settings.json").read_text())["terminal"]["font_size"], 15)
+            finally:
+                store.close()
+
+    def test_removing_an_appearance_clears_its_assignments_when_the_save_succeeds(self):
+        from termia.stores import ConnectionStore
+
+        removed = TerminalAppearance("prod", "Production")
+        kept = TerminalAppearance("staging", "Staging")
+        server = Server("ssh", "Remote", "example.invalid", "synthetic", terminal_appearance_id=removed.id)
+        local = LocalTerminalProfile("local", "Shell", terminal_appearance_id=removed.id)
+        other = LocalTerminalProfile("other", "Other shell", terminal_appearance_id=kept.id)
+        for save_defaults in (False, True):
+            with self.subTest(save_defaults=save_defaults), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / "connections.json"
+                store = ConnectionStore(path, root / "settings.json", root / "statistics.json",
+                                        root / "instance.lock", root / "history.jsonl")
+                self.addCleanup(store.close)
+                store.data.servers = [server]
+                store.data.local_terminals = [local, other]
+                store.save_terminal_appearances([removed, kept])
+
+                if save_defaults:
+                    save = partial(
+                        store.update_terminal_settings,
+                        "Monospace", 15, "#ffffff", "#121212",
+                        terminal_appearances=[kept],
+                    )
+                else:
+                    save = partial(store.save_terminal_appearances, [kept])
+
+                original = path.read_bytes()
+                with (patch.object(store.configuration_change, "apply", side_effect=OSError("synthetic")),
+                      self.assertRaises(OSError)):
+                    save()
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(store.data.servers[0].terminal_appearance_id, removed.id)
+
+                save()
+                data = load_store_data_from_json(path, StoreData())
+                self.assertEqual(data.terminal_appearances, [kept])
+                self.assertIsNone(data.servers[0].terminal_appearance_id)
+                self.assertIsNone(data.local_terminals[0].terminal_appearance_id)
+                self.assertEqual(data.local_terminals[1].terminal_appearance_id, kept.id)
+
     def test_kdf_budget_is_checked_before_derivation(self) -> None:
         with patch.object(config_io, "PBKDF2HMAC") as kdf:
             with self.assertRaises(config_io.StorageLimitError):

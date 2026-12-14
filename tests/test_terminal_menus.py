@@ -253,7 +253,7 @@ class NativeTerminalMenuTests(unittest.TestCase):
             ("status", "toggle_status_bar", (self.session, self.terminal)),
             ("disconnect", "disconnect", (self.session, self.terminal)),
             ("paste", "paste", (self.terminal,)),
-            ("configure", "configure", (self.session,)),
+            ("configure", "configure", (self.session, self.terminal)),
             ("statistics", "session_statistics", (self.session, self.terminal)),
             ("snippet", "run_snippet", (self.session, self.terminal)),
             ("sftp", "browse_files", (self.session, self.server)),

@@ -95,6 +95,7 @@ class ConnectionImportTests(unittest.TestCase):
         self.host.ensure_writable = lambda: not (self.store.read_only or self.store.encryption_locked)
         self.host.apply_app_theme = Mock()
         self.host.refresh_list = Mock()
+        self.host.refresh_pane_appearances = Mock()
         for name in (
             "on_import_config_selected", "import_connection_file",
             "present_connection_import_password", "on_connection_import_password_response",
@@ -140,6 +141,7 @@ class ConnectionImportTests(unittest.TestCase):
         self.assertEqual(self.store.data.servers[0].id, "incoming")
         self.assertEqual(self.store.data.notes, [self.note])
         self.assertIsNone(self.store.master_password)
+        self.host.refresh_pane_appearances.assert_called_once_with()
         self.host.toast_label.set_label.assert_called_with("import_config_success")
 
     def test_import_retains_current_profile_encryption_password(self):

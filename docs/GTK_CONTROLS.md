@@ -14,6 +14,15 @@ Issue [#360](https://github.com/buuuki/termia/issues/360) tracks that comparison
 
 ## Classification
 
+Terminal preferences uses a `Gtk.DropDown` and native icon buttons to select,
+create, or delete a named appearance. The same color controls, palette buttons,
+and preview edit the selected appearance. The name is entered in a standard
+`DialogWindow`. Delete and Reset terminal settings use `Gtk.AlertDialog` to
+confirm changes to the draft. The terminal context menu reuses the same editor. Its
+`Gtk.DropDown` loads a starting profile into the draft, and Apply and Save as
+profile act on the targeted terminal. The SSH and local terminal editors use
+a native `Gtk.DropDown` to assign an appearance.
+
 The Retron appearance editor (#486) reuses the non-modal `DialogWindow` shell
 and a native titlebar `Gtk.Button`, visible only while Retron is selected.
 The titlebar and General preferences share the same editor instance,

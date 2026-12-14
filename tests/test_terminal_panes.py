@@ -13,7 +13,13 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk
 
 from termia.keybindings import DEFAULT_KEYBINDINGS
-from termia.models import Server
+from termia.models import (
+    LocalTerminalProfile,
+    Server,
+    StoreData,
+    TerminalAppearance,
+    TerminalSettings,
+)
 from termia.terminal_processes import TerminalProcess
 from termia.terminal_sessions import MAX_TERMINAL_PANES, TerminalSessionsMixin
 from termia.ui_state import TerminalPane, TerminalSession
@@ -135,6 +141,99 @@ class TerminalPaneStateTests(unittest.TestCase):
         renderer = patch.object(TerminalSessionsMixin, "update_pane_status", autospec=True)
         self.status_updates = renderer.start()
         self.addCleanup(renderer.stop)
+
+    def test_mixed_panes_share_named_colors_and_preserve_retron_opacity(self):
+        production = TerminalAppearance("prod", "Production", "#eeeeee", "#660011", font_size=10)
+        host = TerminalSessionsMixin()
+        host.resolved_terminal_font_family = lambda family: family
+        host.store = SimpleNamespace(data=SimpleNamespace(
+            terminal=TerminalSettings(),
+            terminal_appearances=[production],
+            servers=[Server("ssh", "Remote", "example.invalid", "user", terminal_appearance_id="prod")],
+            local_terminals=[LocalTerminalProfile("local", "Shell", terminal_appearance_id="prod")],
+        ))
+        host.retron_runtime = SimpleNamespace(terminal_background=lambda: {
+            "background_color": "#182231", "background_opacity": 0.4,
+        })
+        ssh = make_pane(Mock(), "remote", server_id="ssh")
+        local = make_pane(Mock(), "shell")
+        local.local_profile_id = "local"
+        default = make_pane(Mock(), "default")
+        session = make_session(ssh.terminal, ssh)
+        session.panes.update({id(pane.terminal): pane for pane in (local, default)})
+        host.session_registry = SimpleNamespace(sessions=lambda: [session])
+
+        host.refresh_pane_appearances()
+        for pane, expected in ((ssh, "#660011"), (local, "#660011"), (default, "#182231")):
+            color = Gdk.RGBA()
+            color.parse(expected)
+            applied = pane.terminal.set_color_background.call_args.args[0]
+            self.assertAlmostEqual(applied.red, color.red)
+            self.assertAlmostEqual(applied.green, color.green)
+            self.assertAlmostEqual(applied.blue, color.blue)
+            self.assertAlmostEqual(applied.alpha, 0.4)
+            pane.terminal.set_colors.assert_not_called()
+        self.assertIn("10", ssh.terminal.set_font.call_args.args[0].to_string())
+        self.assertIn("10", local.terminal.set_font.call_args.args[0].to_string())
+        default.terminal.set_font.assert_not_called()
+        host.store.data.local_terminals[0].terminal_appearance_id = None
+        ssh.terminal.set_color_background.reset_mock()
+        host.refresh_pane_appearances(local_profile_id="local")
+        ssh.terminal.set_color_background.assert_not_called()
+        applied = local.terminal.set_color_background.call_args.args[0]
+        self.assertAlmostEqual(applied.red, 0x18 / 255)
+        self.assertIn("13", local.terminal.set_font.call_args.args[0].to_string())
+
+    def test_local_bash_prompt_merges_each_setting_with_the_current_default(self):
+        appearance = TerminalAppearance("prod", "Production", prompt_datetime="time", prompt_color="#123456")
+        host = TerminalSessionsMixin()
+        settings = TerminalSettings(prompt_template=r"Default \$ ")
+        host.store = SimpleNamespace(data=StoreData(terminal=settings, terminal_appearances=[appearance]))
+        local = LocalTerminalProfile("local", "Shell", shell="/bin/bash", terminal_appearance_id=appearance.id)
+        with patch("termia.terminal_sessions.build_local_prompt_shell_command") as build_prompt:
+            host.build_local_terminal_command(local)
+            resolved = build_prompt.call_args.args[0]
+            self.assertEqual(resolved.prompt_template, r"[\A] Default \$ ")
+            self.assertEqual(resolved.prompt_color, "#123456")
+            self.assertEqual(settings.prompt_template, r"Default \$ ")
+            settings.prompt_template = r"Updated \$ "
+            host.build_local_terminal_command(local)
+            self.assertEqual(build_prompt.call_args.args[0].prompt_template, r"[\A] Updated \$ ")
+            self.assertEqual(build_prompt.call_count, 2)
+
+    def test_temporary_appearance_updates_only_one_pane_using_a_shared_profile(self):
+        shared = TerminalAppearance("shared", "Shared", foreground="#faeedd", font_size=13)
+        alternate = TerminalAppearance("alternate", "Alternate", background="#221111", font_size=21)
+        profile = LocalTerminalProfile("local", "Local", terminal_appearance_id=shared.id)
+        host = TerminalSessionsMixin()
+        host.resolved_terminal_font_family = lambda family: family
+        host.store = SimpleNamespace(data=StoreData(
+            terminal_appearances=[shared, alternate], local_terminals=[profile],
+        ))
+        first = make_pane(Mock(), "first")
+        second = make_pane(Mock(), "second")
+        first.local_profile_id = second.local_profile_id = profile.id
+
+        host.set_pane_appearance(first, {"font_size": 19})
+
+        self.assertIn("19", first.terminal.set_font.call_args.args[0].to_string())
+        second.terminal.set_font.assert_not_called()
+        self.assertIs(host.terminal_appearance_for_pane(first), shared)
+        self.assertEqual(host.pane_visual_appearance(first).foreground, shared.foreground)
+        self.assertEqual(host.pane_visual_appearance(second).font_size, 13)
+        host.set_pane_appearance(first, {}, profile_id=alternate.id)
+        self.assertIs(host.pane_visual_appearance(first), alternate)
+        self.assertIsNone(first.appearance_override)
+        self.assertIs(host.pane_visual_appearance(second), shared)
+        self.assertEqual(profile.terminal_appearance_id, shared.id)
+
+        host.set_pane_appearance(first, {}, profile_id="")
+        self.assertIsNone(host.pane_visual_appearance(first))
+        self.assertFalse(first.has_appearance_font)
+        self.assertEqual(host.store.data.terminal_appearances, [shared, alternate])
+        first.retire()
+        self.assertIsNone(first.appearance_profile_id)
+        self.assertIsNone(first.appearance_override)
 
     def test_startup_command_checks_process_identity_and_is_cancelled_on_retirement(self):
         terminal = FakeTerminal()
@@ -784,28 +883,44 @@ class TerminalPaneStateTests(unittest.TestCase):
         host.session_observer.pane_finished.assert_not_called()
         host.store.record_history_end.assert_not_called()
 
-    def test_terminal_preferences_from_menu_use_session_window(self) -> None:
+    def test_terminal_preferences_from_menu_use_the_clicked_pane_and_session_window(self) -> None:
         owner = object()
-        session = SimpleNamespace()
+        root_terminal, split_terminal = Mock(), Mock()
+        root = make_pane(root_terminal, "root", server_id="ssh")
+        split = make_pane(split_terminal, "local")
+        split.local_profile_id = "local"
+        session = make_session(root_terminal, root)
+        session.panes[id(split_terminal)] = split
         popover = Mock()
 
         class Host(TerminalSessionsMixin):
             def __init__(self) -> None:
-                self.opened = None
+                self.opened = []
 
             def window_for_session(self, current_session):
                 self.assert_session = current_session
                 return owner
 
-            def on_terminal_settings(self, button, parent=None):
-                self.opened = (button, parent)
+            def on_terminal_settings(self, button, parent=None, *, pane=None):
+                self.opened.append((button, parent, pane))
 
         host = Host()
-        host.configure_terminal_from_menu(popover, session)
+        host.store = SimpleNamespace(data=StoreData(
+            servers=[Server("ssh", "Remote", "example.invalid", "synthetic", terminal_appearance_id="prod")],
+            local_terminals=[LocalTerminalProfile("local", "Shell", terminal_appearance_id="testing")],
+            terminal_appearances=[
+                TerminalAppearance("prod", "Production", "#ffffff", "#660011"),
+                TerminalAppearance("testing", "Testing", "#ffffff", "#112266"),
+            ],
+        ))
+        host.configure_terminal_from_menu(popover, session, split_terminal)
+        host.configure_terminal_from_menu(popover, session, root_terminal)
+        split.retired = True
+        host.configure_terminal_from_menu(popover, session, split_terminal)
 
-        popover.popdown.assert_called_once_with()
+        self.assertEqual(popover.popdown.call_count, 3)
         self.assertIs(host.assert_session, session)
-        self.assertEqual(host.opened, (None, owner))
+        self.assertEqual(host.opened, [(None, owner, split), (None, owner, root)])
 
     def test_scp_controller_uses_the_originating_window_and_owner(self):
         from termia.app import TermiaWindow

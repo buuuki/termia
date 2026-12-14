@@ -221,6 +221,7 @@ class SidebarMixin:
             server.password,
             server.public_key,
             command_on_start=server.command_on_start,
+            terminal_appearance_id=server.terminal_appearance_id,
         )
         self.selected = RowObject("server", clone.id, clone.name)
         self.toast_label.set_label(f"Conexión clonada: {clone.name}")
@@ -1482,6 +1483,7 @@ class SidebarMixin:
             profile.tab_title,
             profile.split_layout,
             password=profile.password,
+            terminal_appearance_id=profile.terminal_appearance_id,
         )
         self.selected = RowObject("local_terminal", clone.id, clone.name)
         self.toast_label.set_label(f"{self.t('local_terminal_cloned')}: {clone.name}")

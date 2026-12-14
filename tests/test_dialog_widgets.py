@@ -20,7 +20,7 @@ from termia.choice_widgets import (
 )
 from termia.connection_dialogs import ConnectionDialogsMixin
 from termia.dialog_window import DialogWindow
-from termia.models import Server
+from termia.models import LocalTerminalProfile, Server, TerminalAppearance
 
 
 class DialogWidgetTests(unittest.TestCase):
@@ -58,8 +58,10 @@ class DialogWidgetTests(unittest.TestCase):
                 super().__init__()
                 self.store = Mock()
                 self.store.data.groups = []
+                self.store.data.terminal_appearances = [TerminalAppearance("production", "Production", "#ffffff", "#660011")]
                 self.toast_label = Mock()
                 self.refresh_list = Mock()
+                self.refresh_pane_appearances = Mock()
                 self.select_private_ssh_key = Mock()
 
             def t(self, key):
@@ -113,13 +115,50 @@ class DialogWidgetTests(unittest.TestCase):
                 host.toast_label.set_warning.assert_not_called()
                 self.assertEqual(entry.get_text(), "/synthetic/manual-key")
                 grid.get_child_at(1, 1).set_text("example.invalid")
+                appearance = grid.get_child_at(1, 9)
+                self.assertEqual(choice_id(appearance), "")
+                self.assertTrue(select_choice(appearance, "production"))
 
                 dialog.response(Gtk.ResponseType.OK)
                 self.assertFalse(dialog.get_visible())
                 if existing:
                     self.assertEqual(host.store.update_server.call_args.args[8], "/synthetic/manual-key")
+                    self.assertEqual(host.store.update_server.call_args.kwargs["terminal_appearance_id"], "production")
+                    host.refresh_pane_appearances.assert_called_with(server_id=existing.id)
                 else:
                     self.assertEqual(host.store.add_server.call_args.args[7], "/synthetic/manual-key")
+                    self.assertEqual(host.store.add_server.call_args.kwargs["terminal_appearance_id"], "production")
+
+    def test_saved_local_terminal_uses_the_same_appearance_choices(self):
+        class Host(ConnectionDialogsMixin, Gtk.Window):
+            t = staticmethod(lambda key: key)
+            ensure_writable = staticmethod(lambda: True)
+            default_local_terminal_shell = staticmethod(lambda: "/bin/sh")
+
+            def add_dialog_action_buttons(self, dialog, label):
+                dialog.add_button(label, Gtk.ResponseType.OK)
+
+        host = Host()
+        host.store = Mock()
+        host.store.data.terminal_appearances = [
+            TerminalAppearance("production", "Production", "#ffffff", "#660011"),
+        ]
+        host.toast_label = Mock()
+        host.refresh_list = Mock()
+        host.refresh_pane_appearances = Mock()
+        self.addCleanup(host.destroy)
+        profile = LocalTerminalProfile("local", "Shell", shell="/bin/sh", terminal_appearance_id="production")
+        dialog = DialogWindow(transient_for=host)
+        self.addCleanup(dialog.destroy)
+        with patch("termia.connection_dialogs.DialogWindow", return_value=dialog):
+            host.show_local_terminal_dialog(profile)
+        grid = dialog.get_content_area().get_first_child()
+        choice = grid.get_child_at(1, 8)
+        self.assertEqual(choice_id(choice), "production")
+        select_choice(choice, "")
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertIsNone(host.store.update_local_terminal.call_args.kwargs["terminal_appearance_id"])
+        host.refresh_pane_appearances.assert_called_once_with(local_profile_id="local")
 
     def test_application_keeps_label_focus_without_automatic_selection(self):
         settings = Gtk.Settings.get_default()

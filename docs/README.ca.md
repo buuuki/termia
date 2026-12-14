@@ -26,6 +26,19 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   Els separadors nadius es poden arrossegar fins als extrems per amagar
   un panell, sense mínims fixos ni màxims percentuals.
 - Selector nadiu de claus SSH privades en crear o editar una connexió.
+- A la branca de desenvolupament 0.6.7, crea perfils reutilitzables amb **+** a
+  les preferències de **Terminal**. Pots personalitzar els colors, el tipus de lletra, la barra
+  d’estat i el prompt local de Bash. Cada valor que deixis intacte hereta el
+  de **Per defecte**. Assigna el perfil en editar una connexió SSH o un
+  terminal local desat.
+  Obre **Aparença d’aquest terminal…** des del menú contextual per canviar
+  els colors, la mida de lletra o la barra d’estat. El selector mostra
+  **Per defecte**, el perfil actiu o **Personalitzada** si has retocat els
+  ajustos d’aquest terminal. **Desa com a perfil…** crea un perfil reutilitzable
+  i el selecciona en aquest terminal.
+  A les preferències de **Terminal**, la paperera elimina el perfil seleccionat
+  i retorna les assignacions a **Per defecte** quan deses. Amb **Per defecte**
+  seleccionat, pots restablir el tipus de lletra i els colors del terminal del tema actiu.
 - Eliminar un perfil de terminal local desat requereix confirmació.
 - Contrasenya opcional als perfils de terminal local. Activa la drecera d'enviament
   a les preferències i prem `Ctrl+P` (per defecte) quan `sudo` la demani;
@@ -314,8 +327,8 @@ estadístiques, a `~/.local/state/termia/`. Fes una còpia abans d'actualitzar.
 Les credencials i exportacions poden contenir contrasenyes llegibles si no es
 xifren. L'ofuscació no és xifratge i una contrasenya mestra perduda no es recupera.
 
-Les ordres d'inici SSH s'executen cada vegada que s'inicia la connexió;
-tracta-les com a configuració executable. Termia no registra les ordres del
+Tracta les ordres d’inici desades i les plantilles del prompt de Bash de les
+configuracions importades com a configuració executable. Termia no registra les ordres del
 terminal, la sortida ni les pulsacions. Consulta [SECURITY.md](../SECURITY.md)
 per a l'emmagatzematge, les exportacions i les actualitzacions.
 

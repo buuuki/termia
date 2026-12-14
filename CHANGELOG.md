@@ -4,6 +4,18 @@
 
 ### Added
 
+- Add reusable terminal profiles with inherited colors, font, status bar and
+  local prompt settings for saved SSH connections and local terminals.
+  The preview explains that split separator settings apply to all profiles.
+  Each pane's status bar uses its appearance profile's text and background colors.
+  The terminal context menu shows Default, the active profile, or Custom for
+  the selected terminal. Saving a new profile selects it in that terminal (#630).
+  Terminal preferences can remove a profile and return its assignments to Default,
+  or restore the active theme's default terminal colors and the default font.
+  Reserve built-in appearance names and distinguish existing saved profiles
+  that share a name with a built-in option.
+  Keyboard regression coverage exercises the native Enter action in the new profile form.
+
 - Ask for confirmation before deleting a saved SSH connection or local terminal
   profile (#619).
 

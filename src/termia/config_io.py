@@ -8,7 +8,7 @@ import os
 import tempfile
 import zlib
 from contextlib import suppress
-from dataclasses import MISSING, asdict, fields
+from dataclasses import MISSING, asdict, fields, replace
 from pathlib import Path
 from typing import TypeVar, get_type_hints
 
@@ -24,6 +24,7 @@ from .models import (
     LocalTerminalProfile,
     Server,
     StoreData,
+    TerminalAppearance,
     Workspace,
 )
 from .snippets import (
@@ -31,6 +32,10 @@ from .snippets import (
     normalize_snippet,
     normalized_categories,
     snippet_target_exists,
+)
+from .terminal_appearances import (
+    terminal_appearance_overrides,
+    valid_terminal_appearance,
 )
 from .workspace_layout import normalized_workspace_tabs
 
@@ -137,6 +142,7 @@ def connections_payload(
     workspaces: list[Workspace] | None = None,
     snippets: list[CommandSnippet] | None = None,
     snippet_categories: list[str] | None = None,
+    terminal_appearances: list[TerminalAppearance] | None = None,
 ) -> dict[str, object]:
     payload = {
         "schema_version": CURRENT_CONNECTIONS_SCHEMA_VERSION,
@@ -146,6 +152,10 @@ def connections_payload(
         "workspaces": [asdict(workspace) for workspace in workspaces or []],
         "snippets": [asdict(snippet) for snippet in snippets or []],
         "snippet_categories": normalized_categories(snippet_categories, snippets or []),
+        "terminal_appearances": [
+            {"id": item.id, "name": item.name, **terminal_appearance_overrides(item)}
+            for item in terminal_appearances or []
+        ],
     }
     raw = decoded_json_bytes(payload)
     if storage_mode == CONNECTION_STORAGE_OBFUSCATED:
@@ -284,11 +294,12 @@ def write_connections_file(
     workspaces: list[Workspace] | None = None,
     snippets: list[CommandSnippet] | None = None,
     snippet_categories: list[str] | None = None,
+    terminal_appearances: list[TerminalAppearance] | None = None,
 ) -> None:
     mode = storage_mode if storage_mode in CONNECTION_STORAGE_MODES else CONNECTION_STORAGE_PLAIN
     payload = connections_payload(
         groups, servers, local_terminals, mode, master_password,
-        workspaces, snippets, snippet_categories,
+        workspaces, snippets, snippet_categories, terminal_appearances,
     )
     atomic_write(path.resolve(), storage_json_bytes(payload))
 
@@ -298,7 +309,7 @@ def export_connections_file(source: Path, destination: Path) -> None:
     destination.chmod(0o600)
 
 
-ConnectionRecord = TypeVar("ConnectionRecord", Group, Server, LocalTerminalProfile)
+ConnectionRecord = TypeVar("ConnectionRecord", Group, Server, LocalTerminalProfile, TerminalAppearance)
 
 
 def _connection_records(items: object, model: type[ConnectionRecord]) -> tuple[list[ConnectionRecord], bool]:
@@ -321,16 +332,35 @@ def _connection_records(items: object, model: type[ConnectionRecord]) -> tuple[l
 
 def connection_records(
     payload: dict[str, object],
-) -> tuple[list[Group], list[Server], list[LocalTerminalProfile], bool]:
+) -> tuple[list[Group], list[Server], list[LocalTerminalProfile], list[TerminalAppearance], bool]:
     groups, invalid_groups = _connection_records(payload.get("groups", []), Group)
     servers, invalid_servers = _connection_records(payload.get("servers", []), Server)
     profiles, invalid_profiles = _connection_records(payload.get("local_terminals", []), LocalTerminalProfile)
-    return groups, servers, profiles, invalid_groups or invalid_servers or invalid_profiles
+    records, invalid_appearances = _connection_records(payload.get("terminal_appearances", []), TerminalAppearance)
+    appearances = {}
+    names = set()
+    for appearance in records:
+        name = appearance.name.strip().casefold()
+        if not valid_terminal_appearance(appearance) or appearance.id in appearances or name in names:
+            invalid_appearances = True
+            continue
+        appearances[appearance.id] = appearance
+        names.add(name)
+    servers = [
+        item if item.terminal_appearance_id in appearances else replace(item, terminal_appearance_id=None)
+        for item in servers
+    ]
+    profiles = [
+        item if item.terminal_appearance_id in appearances else replace(item, terminal_appearance_id=None)
+        for item in profiles
+    ]
+    invalid = invalid_groups or invalid_servers or invalid_profiles or invalid_appearances
+    return groups, servers, profiles, list(appearances.values()), invalid
 
 
 def load_store_data_from_json(path: Path, current: StoreData, master_password: str | None = None) -> StoreData:
     payload, _ = migrate_connections_payload(read_connections_payload(path, master_password))
-    groups, servers, profiles, invalid = connection_records(payload)
+    groups, servers, profiles, appearances, invalid = connection_records(payload)
     if invalid:
         raise ValueError("The imported profile contains invalid connection records.")
     snippets = snippets_from_payload(payload.get("snippets", []), groups, servers)
@@ -341,6 +371,7 @@ def load_store_data_from_json(path: Path, current: StoreData, master_password: s
         workspaces=workspaces_from_payload(payload.get("workspaces", [])),
         snippets=snippets,
         snippet_categories=normalized_categories(payload.get("snippet_categories"), snippets),
+        terminal_appearances=appearances,
         notes=current.notes,
         note_categories=current.note_categories,
         terminal=current.terminal,

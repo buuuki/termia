@@ -121,6 +121,7 @@ class ConfigActionsMixin:
             return
         self.selected = None
         self.refresh_list()
+        self.refresh_pane_appearances()
         self.toast_label.set_label(self.t("clear_config"))
 
     def on_export_config(self) -> None:
@@ -182,6 +183,7 @@ class ConfigActionsMixin:
             return False
         self.store.replace_configuration(imported)
         self.apply_app_theme()
+        self.refresh_pane_appearances()
         self.refresh_list()
         self.toast_label.set_label(self.t("import_config_success"))
         return True

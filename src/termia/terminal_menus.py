@@ -134,7 +134,7 @@ class TerminalMenusMixin:
                 add(menu, "send", "send_files_to_server", lambda: server_action(actions.send_files))
         if actions.run_snippet is not None:
             add(menu, "snippet", "run_snippet", lambda: actions.run_snippet(popover, session, terminal))
-        add(menu, "configure", "configure_terminal", lambda: actions.configure(popover, session))
+        add(menu, "configure", "configure_terminal", lambda: actions.configure(popover, session, terminal))
         if actions.session_statistics is not None:
             add(menu, "statistics", "session_statistics",
                 lambda: actions.session_statistics(popover, session, terminal))

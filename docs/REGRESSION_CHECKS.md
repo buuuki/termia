@@ -1372,14 +1372,78 @@ Long measurements and release-platform checks remain separate validation work.
 
 ### Terminal Appearance
 
+- Open Terminal preferences, create a named appearance, and change its font
+  size, background, status bar and Bash prompt. Switch between the profile and
+  Default to verify that each keeps its edits. Save the named profile and verify
+  Default retains its settings. Cancel discards drafts.
+- Change a Default setting and verify that the named profiles which inherit it
+  follow the change. The split separator color and thickness are edited in
+  Default and apply across the app. Verify that the note below the preview
+  explains this with Default and with a named profile selected. A new named
+  profile starts with inherited values, including when created while another
+  named profile is selected.
+- In New appearance, type the name and press Enter with focus still in the
+  name field. The dialog closes and selects the new appearance once.
+  An invalid or duplicate name keeps the dialog open, and Escape discards
+  the new appearance.
+- Use the **+** button to create a named profile. Select a saved profile assigned
+  to one SSH connection and one local terminal, then use the trash button and
+  check the name and both assignment counts. Cancel the confirmation and verify
+  the profile remains. Confirm removal and cancel the preferences window to
+  verify the deletion was discarded. Repeat and save. Both assignments must
+  use Default, including after reload, and unrelated profiles must remain assigned.
+- With **Default** selected, verify the trash button is disabled. Choose
+  **Reset terminal settings…** and confirm. Only the font, size, and terminal
+  text and background colors for the active theme return to their defaults.
+  Cancel to discard the reset or save to apply it. Verify the colors for other
+  themes and the split separator, status bar and prompt settings are preserved.
+- In New appearance and Save as profile, try Default, Por defecto, Per
+  defecte, Custom, Personalizada and Personalitzada, including mixed case
+  and extra spaces.
+  The reserved-name message keeps the dialog open. A previously saved
+  profile with a reserved name keeps its assignments and shows a
+  “saved profile” suffix in the appearance selectors.
+- Assign the named appearance to a saved SSH connection and a saved local
+  terminal. Open a mixed split and a detached window. Changing the appearance
+  must update fonts, colors and status settings in the matching panes without
+  restarting their processes. Saving an unrelated setting must preserve a manual
+  status bar toggle. Start a new local Bash for a changed prompt. Verify that
+  Default follows the active theme while named overrides retain their values.
+- In System, Light, Dark and Retron, open a split with two different profile
+  backgrounds and text colors. Each status bar keeps its own row and uses its
+  pane's colors. Verify focus styling, the Hide and reveal controls, and that
+  switching one pane's assigned appearance back to Default restores its bar
+  colors while the other pane keeps its profile.
+- Open **Appearance of this terminal…** from a single-terminal tab and from
+  each pane in a split. The editor shows the target's current colors, font
+  size and status options. Apply an edit in one pane and check the other pane
+  and Default retain their settings. Reopen the editor before closing the
+  terminal to check the applied values, and open a fresh terminal to check
+  that it still follows its assigned profile.
+- In the contextual editor, apply **Default** or select and apply a saved profile.
+  Reopen it and verify that the selector shows the applied choice. Change a color
+  or font size, apply it, and reopen to verify that **Custom** and the edited values
+  are shown. Select the profile again to restore its values. Check that the other
+  panes and the saved profile keep their settings.
+- In the contextual editor, select **Save as profile…** to the right of
+  **Profile**, enter a unique name
+  and press Enter. Reopen the contextual editor and verify that the saved name
+  is selected. The profile also becomes available in the connection editor.
+  Existing connections retain their assignments. Cancel discards the contextual draft.
+- Opening Terminal from the main menu selects Default. The contextual editor
+  keeps the split separator and Bash prompt controls disabled.
+- Restart and reconnect to check that assignments persist. Export and import
+  a profile and verify that appearances and assignments round-trip in plain,
+  obfuscated and encrypted storage. Schema 4 profiles start with Default.
+
 - Each application theme saves its own terminal text/background colors.
   Retron starts with Solarized text on the sidebar surface (`#839496` on
   `#182231`), preserving any previously saved pair; legacy standard
   themes start with the existing terminal colors. Change colors in Terminal
   preferences, switch themes and restart: each pair must remain independent,
   including for open splits and detached tabs. General preference changes
-  must preserve all pairs. Font, size, ANSI palette and prompt remain shared;
-  switching themes must not send commands, restart shells or reconnect SSH.
+  must preserve all pairs. Switching themes must not send commands, restart
+  shells or reconnect SSH.
   Read-only loading must apply the active pair without rewriting settings.
 - Terminal foreground, background, font, font size, ANSI palette, and prompt settings must apply to new terminal sessions.
 - The audible terminal bell must be disabled by default, and its preference
@@ -1392,6 +1456,9 @@ Long measurements and release-platform checks remain separate validation work.
   dialog and one live preview showing prompt, command output, and ANSI colors.
 - The standard Terminal preferences window must show its appearance controls,
   shared preview, and prompt controls together without requiring vertical scrolling.
+  The labelled appearance and font selectors share the same width. Font size
+  has its own label and aligns with the right-hand controls. The status bar
+  options and preview are inside the appearance frame, below the palettes.
 - Saving prompt settings must never inject commands into running local shells
   or SSH sessions; changes apply only to new and duplicated local Bash terminals.
 - Font size shortcuts must update existing open terminals.
@@ -1691,7 +1758,7 @@ Before merging changes that touch UI, terminals, tabs, or configuration, verify:
   Search for a value with no matches and confirm `Enter` keeps the dialog open
   with the query intact.
 - Confirm terminal context-menu actions still work: disconnect, show and hide
-  the selected pane's status bar, copy, paste, terminal preferences, session
+  the selected pane's status bar, copy, paste, terminal appearance, session
   statistics, file transfer, all split directions, and all Tab submenu actions.
 - Drag a horizontal split divider away from the centre, then show and hide its
   pane status bar from both the context menu and `Hide` button; the divider

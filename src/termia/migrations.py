@@ -14,7 +14,7 @@ from .keybindings import DEFAULT_KEYBINDINGS, normalize_keybinding
 from .models import DEFAULT_ANSI_PALETTE, TerminalSettings
 
 CURRENT_SCHEMA_VERSION = 1
-CURRENT_CONNECTIONS_SCHEMA_VERSION = 4
+CURRENT_CONNECTIONS_SCHEMA_VERSION = 5
 
 
 def _add_schema_version(
@@ -44,6 +44,9 @@ def migrate_connections_payload(payload: dict[str, Any]) -> tuple[dict[str, Any]
         changed = True
     if "snippet_categories" not in migrated:
         migrated["snippet_categories"] = []
+        changed = True
+    if "terminal_appearances" not in migrated:
+        migrated["terminal_appearances"] = []
         changed = True
     servers = migrated.get("servers")
     if isinstance(servers, list):

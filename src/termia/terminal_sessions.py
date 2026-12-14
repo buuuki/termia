@@ -34,7 +34,13 @@ from .debug import log_event
 from .dialog_window import DialogWindow
 from .keybindings import is_unmodified_function_key, keybinding_matches
 from .known_hosts import inspect_known_host_async
-from .models import LocalTerminalProfile, Server, Workspace
+from .models import (
+    LocalTerminalProfile,
+    Server,
+    TerminalAppearance,
+    TerminalSettings,
+    Workspace,
+)
 from .session_commands import InvalidSshEndpoint, build_ssh_command, validated_ssh_host
 from .split_connection_search import (
     SplitConnectionChoice,
@@ -42,10 +48,19 @@ from .split_connection_search import (
     filter_split_connection_choices,
 )
 from .split_panes import SplitPaneController, directional_pane_neighbor
+from .styles import build_pane_status_css
+from .terminal_appearances import (
+    find_terminal_appearance,
+    terminal_appearance_overrides,
+)
 from .terminal_config import (
     build_local_prompt_shell_command,
     build_terminal_environment,
+    parse_color,
+    prompt_template_with_datetime,
+    rgba_to_hex,
     split_layout_plan,
+    split_prompt_datetime_template,
 )
 from .terminal_menu_actions import can_reopen_terminal, terminal_action_label_key
 from .terminal_processes import (
@@ -124,9 +139,11 @@ class TerminalSessionsMixin:
         profile_shell = profile.shell.strip() if profile is not None else ""
         shell = profile_shell or self.default_local_terminal_shell()
         shell_arguments = shlex.split(profile.arguments) if profile is not None else []
-        if self.store.data.terminal.prompt_enabled and self.local_terminal_shell_supports_prompt(shell):
+        appearance = self.find_terminal_appearance(profile.terminal_appearance_id) if profile is not None else None
+        settings = self.terminal_settings_for_appearance(appearance)
+        if settings.prompt_enabled and self.local_terminal_shell_supports_prompt(shell):
             return build_local_prompt_shell_command(
-                self.store.data.terminal,
+                settings,
                 shell,
                 shell_arguments,
                 report_command_completion=True,
@@ -142,8 +159,9 @@ class TerminalSessionsMixin:
         pane.close_command_completion_channel()
         prefix = f"{COMMAND_COMPLETION_SOCKET}="
         environment = [assignment for assignment in environment if not assignment.startswith(prefix)]
+        appearance = TerminalSessionsMixin.terminal_appearance_for_pane(self, pane)
         if self.local_terminal_shell_supports_prompt(command[0]) and getattr(
-            self.store.data.terminal, "prompt_enabled", False,
+            TerminalSessionsMixin.terminal_settings_for_appearance(self, appearance), "prompt_enabled", False,
         ):
             try:
                 channel = CommandCompletionChannel(lambda status: self.show_command_completion(pane, status))
@@ -356,6 +374,7 @@ class TerminalSessionsMixin:
             server_id=server_id,
             local_profile_id=local_profile_id,
         )
+        TerminalSessionsMixin.apply_pane_appearance(self, session.panes[id(terminal)])
         self.configure_pane_reorder(session, session.panes[id(terminal)])
         self.update_pane_status(session.panes[id(terminal)], "")
         session.active_terminal_ids.add(id(terminal))
@@ -1668,20 +1687,22 @@ class TerminalSessionsMixin:
 
         GLib.idle_add(restore_position)
 
-    def apply_session_status_bar_visibility_to_open_tabs(self) -> None:
-        visible = self.should_show_session_status_bar()
-        for session in self.session_registry.sessions():
-            for pane in session.panes.values():
-                self.set_pane_status_bar_visibility(pane, visible)
+    def apply_pane_status_bar_preferences(self, pane: TerminalPane, appearance: TerminalAppearance | None) -> None:
+        show_bar = appearance.show_session_status_bar if appearance is not None else None
+        if show_bar is None:
+            show_bar = self.should_show_session_status_bar()
+        if pane.appearance_status_bar_visible != show_bar:
+            pane.appearance_status_bar_visible = show_bar
+            self.set_pane_status_bar_visibility(pane, show_bar)
 
-    def apply_status_bar_button_visibility_to_open_tabs(self) -> None:
-        visible = self.store.data.terminal.show_status_bar_button
-        for session in self.session_registry.sessions():
-            for pane in session.panes.values():
-                overlay = pane.terminal.get_parent().get_parent()
-                container = overlay.get_last_child()
-                if container is not None and container.has_css_class("termia-status-reveal-container"):
-                    container.set_visible(visible)
+        show_button = appearance.show_status_bar_button if appearance is not None else None
+        if show_button is None:
+            show_button = self.store.data.terminal.show_status_bar_button
+        overlay = pane.container.get_last_child()
+        if isinstance(overlay, Gtk.Overlay):
+            container = overlay.get_last_child()
+            if container is not None and container.has_css_class("termia-status-reveal-container"):
+                container.set_visible(show_button)
 
     def change_terminal_font_size(self, delta: int) -> None:
         if not self.ensure_writable():
@@ -2149,6 +2170,7 @@ class TerminalSessionsMixin:
         pane.server_id = None
         pane.ssh_endpoint = None
         pane.local_profile_id = profile.id if profile is not None else None
+        TerminalSessionsMixin.apply_pane_appearance(self, pane, reset=True)
         pane.title = self.local_terminal_session_title(profile)
         pane.started_at = time.monotonic()
         pane.connected = True
@@ -2227,6 +2249,7 @@ class TerminalSessionsMixin:
         pane.server_id = server.id
         pane.ssh_endpoint = None
         pane.local_profile_id = None
+        TerminalSessionsMixin.apply_pane_appearance(self, pane, reset=True)
         pane.title = server.name
         pane.started_at = time.monotonic()
         pane.connected = True
@@ -2651,9 +2674,13 @@ class TerminalSessionsMixin:
         self,
         popover: Gtk.Popover,
         session: TerminalSession,
+        terminal: Vte.Terminal,
     ) -> None:
         popover.popdown()
-        self.on_terminal_settings(None, self.window_for_session(session))
+        pane = session.pane_for_terminal(terminal)
+        if pane is None or pane.retired:
+            return
+        self.on_terminal_settings(None, self.window_for_session(session), pane=pane)
 
     def unregister_file_transfer(self, controller: ManagedTransfer) -> None:
         controllers = getattr(self, "file_transfer_controllers", None)
@@ -2718,22 +2745,128 @@ class TerminalSessionsMixin:
         )
         TerminalSessionsMixin.apply_retron_terminal_background(self, terminal)
 
-    def apply_retron_terminal_background(self, terminal: Vte.Terminal) -> None:
+    def apply_retron_terminal_background(self, terminal: Vte.Terminal, override: str | None = None) -> None:
         runtime = getattr(self, "retron_runtime", None)
-        if runtime is None:
+        if runtime is None and override is None:
             return
-        values = runtime.terminal_background()
-        background = Gdk.RGBA()
-        background.parse(values["background_color"] if values else self.store.data.terminal.background)
+        values = runtime.terminal_background() if runtime is not None else None
+        default = self.store.data.terminal.background
+        background = parse_color(override or (values["background_color"] if values else default), default)
         if values:
             background.alpha = values["background_opacity"]
         terminal.set_color_background(background)
 
+    def find_terminal_appearance(self, appearance_id: str | None) -> TerminalAppearance | None:
+        return find_terminal_appearance(getattr(self.store.data, "terminal_appearances", ()), appearance_id)
+
+    def terminal_appearance_for_pane(self, pane: TerminalPane) -> TerminalAppearance | None:
+        data = getattr(getattr(self, "store", None), "data", None)
+        appearances = getattr(data, "terminal_appearances", ())
+        if not appearances:
+            return None
+        if pane.server_id is not None:
+            record = find_server(data.servers, pane.server_id)
+        elif pane.local_profile_id is not None:
+            record = find_local_terminal_profile(data.local_terminals, pane.local_profile_id)
+        else:
+            return None
+        return find_terminal_appearance(appearances, record.terminal_appearance_id) if record is not None else None
+
+    def terminal_settings_for_appearance(self, appearance: TerminalAppearance | None) -> TerminalSettings:
+        settings = self.store.data.terminal
+        overrides = terminal_appearance_overrides(appearance)
+        overrides.pop("show_session_status_bar", None)
+        if "prompt_template" in overrides or "prompt_datetime" in overrides:
+            default_datetime, default_template = split_prompt_datetime_template(settings.prompt_template)
+            overrides["prompt_template"] = prompt_template_with_datetime(
+                overrides.get("prompt_template", default_template), overrides.pop("prompt_datetime", default_datetime),
+            )
+        return replace(settings, **overrides) if overrides else settings
+
+    def pane_base_appearance(self, pane: TerminalPane) -> TerminalAppearance | None:
+        if pane.appearance_profile_id == "":
+            return None
+        if pane.appearance_profile_id is not None:
+            appearance = TerminalSessionsMixin.find_terminal_appearance(self, pane.appearance_profile_id)
+            if appearance is not None:
+                return appearance
+        return TerminalSessionsMixin.terminal_appearance_for_pane(self, pane)
+
+    def pane_visual_appearance(self, pane: TerminalPane) -> TerminalAppearance | None:
+        saved = TerminalSessionsMixin.pane_base_appearance(self, pane)
+        override = pane.appearance_override
+        if saved is not None and override is not None:
+            return replace(saved, **terminal_appearance_overrides(override))
+        return override or saved
+
+    def set_pane_appearance(
+        self, pane: TerminalPane, changes: dict, *, profile_id: str | None = None,
+    ) -> None:
+        if pane.retired or (profile_id is None and not changes):
+            return
+        if profile_id is not None:
+            pane.appearance_profile_id = profile_id
+            pane.appearance_override = None
+        if changes:
+            pane.appearance_override = replace(pane.appearance_override or TerminalAppearance("", ""), **changes)
+        if profile_id is not None or "show_session_status_bar" in changes:
+            pane.appearance_status_bar_visible = None
+        self.apply_pane_appearance(pane, reset=profile_id is not None)
+
+    def apply_pane_appearance(self, pane: TerminalPane, *, reset: bool = False) -> None:
+        data = getattr(getattr(self, "store", None), "data", None)
+        settings = getattr(data, "terminal", None)
+        theme_foreground = getattr(settings, "foreground", None)
+        if not isinstance(theme_foreground, str):
+            return
+        appearance = TerminalSessionsMixin.pane_visual_appearance(self, pane)
+        foreground = appearance.foreground if appearance is not None else None
+        background = appearance.background if appearance is not None else None
+        if appearance is not None or reset:
+            terminal_background = background
+            if terminal_background is None and getattr(self, "retron_runtime", None) is None:
+                terminal_background = settings.background
+            pane.terminal.set_color_foreground(parse_color(foreground or theme_foreground, theme_foreground))
+            TerminalSessionsMixin.apply_retron_terminal_background(self, pane.terminal, terminal_background)
+        family = appearance.font_family if appearance is not None else None
+        size = appearance.font_size if appearance is not None else None
+        has_font_override = family is not None or size is not None
+        if has_font_override or pane.has_appearance_font:
+            font_family = self.resolved_terminal_font_family(family or settings.font_family)
+            pane.terminal.set_font(Pango.FontDescription(f"{font_family} {size or settings.font_size}"))
+            pane.has_appearance_font = has_font_override
+        if isinstance(pane.container, Gtk.Box):
+            if foreground or background:
+                pane.set_status_bar_css(build_pane_status_css(
+                    pane.status_bar_css_class,
+                    rgba_to_hex(parse_color(foreground, theme_foreground)) if foreground else None,
+                    rgba_to_hex(parse_color(background, settings.background)) if background else None,
+                    rgba_to_hex(parse_color(theme_foreground, theme_foreground)),
+                    rgba_to_hex(parse_color(settings.background, settings.background)),
+                ))
+            else:
+                pane.set_status_bar_css(b"")
+            self.apply_pane_status_bar_preferences(pane, appearance)
+
+    def refresh_pane_appearances(self, *, server_id: str | None = None, local_profile_id: str | None = None) -> None:
+        registry = getattr(self, "session_registry", None)
+        if registry is None:
+            return
+        for session in registry.sessions():
+            for pane in session.panes.values():
+                if server_id is not None and pane.server_id != server_id:
+                    continue
+                if local_profile_id is not None and pane.local_profile_id != local_profile_id:
+                    continue
+                if not pane.retired:
+                    self.apply_pane_appearance(pane, reset=True)
+
     def apply_terminal_settings_to_open_tabs(self) -> None:
         for session in self.session_registry.sessions():
-            self.apply_terminal_settings(session.terminal)
-            for terminal in session.split_terminals:
-                self.apply_terminal_settings(terminal)
+            for pane in session.panes.values():
+                if not pane.retired:
+                    self.apply_terminal_settings(pane.terminal)
+                    self.apply_pane_appearance(pane)
 
     def start_terminal_timer(self, session: TerminalSession, terminal: Vte.Terminal) -> None:
         pane = self.pane_state(session, terminal)

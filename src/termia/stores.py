@@ -86,6 +86,7 @@ from .models import (
     Server,
     StatisticsSettings,
     StoreData,
+    TerminalAppearance,
     TerminalSettings,
     Workspace,
 )
@@ -105,6 +106,7 @@ from .snippets import (
     normalized_categories,
     snippet_target_exists,
 )
+from .terminal_appearances import find_terminal_appearance, valid_terminal_appearance
 from .terminal_config import normalize_split_layout
 from .ui_state import TerminalPane, TerminalSession
 
@@ -790,7 +792,7 @@ class ConnectionStore:
             return
         self.encryption_locked = False
         self.encryption_error = ""
-        groups, servers, profiles, invalid_records = connection_records(payload)
+        groups, servers, profiles, appearances, invalid_records = connection_records(payload)
         if invalid_records:
             # Keep the original file and associations intact while allowing
             # access to the profile records that can be loaded safely.
@@ -836,6 +838,7 @@ class ConnectionStore:
             workspaces=workspaces_from_payload(payload.get("workspaces", [])),
             snippets=snippets,
             snippet_categories=normalized_categories(payload.get("snippet_categories"), snippets),
+            terminal_appearances=appearances,
             notes=self.notes_file_store.notes,
             note_categories=self.notes_file_store.categories,
             terminal=terminal,
@@ -929,6 +932,7 @@ class ConnectionStore:
             self.data.workspaces,
             self.data.snippets,
             self.data.snippet_categories,
+            self.data.terminal_appearances,
         )
         keybindings = self.connection_keybindings(self.data)
         if keybindings != self.data.app.keybindings:
@@ -943,7 +947,7 @@ class ConnectionStore:
             if not is_snippet_action(action) or action in live_actions
         }
 
-    def replace_configuration(self, candidate: StoreData) -> None:
+    def replace_configuration(self, candidate: StoreData, *, save_terminal_preferences: bool = False) -> None:
         self.ensure_writable()
         notes, categories, detached = self.notes_without_orphaned_servers(candidate)
         notes_changed = bool(detached or categories != candidate.note_categories)
@@ -957,6 +961,7 @@ class ConnectionStore:
                 candidate.groups, candidate.servers, candidate.local_terminals,
                 storage_mode, self.master_password, candidate.workspaces,
                 candidate.snippets, candidate.snippet_categories,
+                candidate.terminal_appearances,
             )),
         }
         if notes_changed:
@@ -964,9 +969,10 @@ class ConnectionStore:
                 notes, categories, storage_mode, self.master_password,
             )
         keybindings = self.connection_keybindings(candidate)
-        settings_changed = keybindings != candidate.app.keybindings
-        if settings_changed:
+        settings_changed = save_terminal_preferences or keybindings != candidate.app.keybindings
+        if keybindings != candidate.app.keybindings:
             candidate.app = replace(candidate.app, keybindings=keybindings)
+        if settings_changed:
             updates[self.settings_store.path] = self.settings_store.serialize(candidate.app, candidate.terminal)
 
         try:
@@ -986,6 +992,7 @@ class ConnectionStore:
         self.replace_configuration(replace(
             self.data, groups=[], servers=[], local_terminals=[],
             workspaces=[], snippets=[], snippet_categories=[],
+            terminal_appearances=[],
         ))
 
     def save_notes(self) -> None:
@@ -1384,6 +1391,7 @@ class ConnectionStore:
                 self.data.workspaces,
                 self.data.snippets,
                 self.data.snippet_categories,
+                self.data.terminal_appearances,
             ),
         )
         notes_bytes = None
@@ -1471,6 +1479,8 @@ class ConnectionStore:
         public_key: str = "",
         split_layout: str = "none",
         command_on_start: str = "",
+        *,
+        terminal_appearance_id: str | None = None,
     ) -> Server:
         self.ensure_writable()
         server = Server(
@@ -1485,6 +1495,7 @@ class ConnectionStore:
             public_key=public_key,
             split_layout=normalize_split_layout(split_layout),
             command_on_start=command_on_start.strip(),
+            terminal_appearance_id=self.known_terminal_appearance_id(terminal_appearance_id),
         )
         self.data.servers.append(server)
         self.save_connections()
@@ -1503,6 +1514,8 @@ class ConnectionStore:
         public_key: str = "",
         split_layout: str = "none",
         command_on_start: str = "",
+        *,
+        terminal_appearance_id: str | None = None,
     ) -> None:
         self.ensure_writable()
         for server in self.data.servers:
@@ -1517,6 +1530,7 @@ class ConnectionStore:
                 server.public_key = public_key
                 server.split_layout = normalize_split_layout(split_layout)
                 server.command_on_start = command_on_start.strip()
+                server.terminal_appearance_id = self.known_terminal_appearance_id(terminal_appearance_id)
                 break
         self.save_connections()
 
@@ -1583,6 +1597,8 @@ class ConnectionStore:
         tab_title: str,
         split_layout: str = "none",
         password: str | None = None,
+        *,
+        terminal_appearance_id: str | None = None,
     ) -> LocalTerminalProfile:
         self.ensure_writable()
         profile = LocalTerminalProfile(
@@ -1596,6 +1612,7 @@ class ConnectionStore:
             split_layout=normalize_split_layout(split_layout),
         )
         profile.password = password or ""
+        profile.terminal_appearance_id = self.known_terminal_appearance_id(terminal_appearance_id)
         self.data.local_terminals.append(profile)
         self.save_connections()
         return profile
@@ -1611,6 +1628,8 @@ class ConnectionStore:
         tab_title: str,
         split_layout: str = "none",
         password: str | None = None,
+        *,
+        terminal_appearance_id: str | None = None,
     ) -> None:
         self.ensure_writable()
         updated = False
@@ -1624,6 +1643,7 @@ class ConnectionStore:
                 profile.tab_title = tab_title.strip()
                 profile.split_layout = normalize_split_layout(split_layout)
                 profile.password = password or ""
+                profile.terminal_appearance_id = self.known_terminal_appearance_id(terminal_appearance_id)
                 updated = True
                 break
         if updated:
@@ -1771,6 +1791,39 @@ class ConnectionStore:
         ]
         self.save_connections()
 
+    def known_terminal_appearance_id(self, appearance_id: str | None) -> str | None:
+        appearance = find_terminal_appearance(self.data.terminal_appearances, appearance_id)
+        return appearance.id if appearance is not None else None
+
+    @staticmethod
+    def validate_terminal_appearances(appearances: list[TerminalAppearance]) -> None:
+        ids = {item.id for item in appearances}
+        names = {item.name.strip().casefold() for item in appearances}
+        if (len(ids) != len(appearances) or len(names) != len(appearances)
+                or not all(valid_terminal_appearance(item) for item in appearances)):
+            raise ValueError("Invalid terminal appearance")
+
+    def configuration_with_terminal_appearances(self, appearances: list[TerminalAppearance]) -> StoreData:
+        self.validate_terminal_appearances(appearances)
+        removed = {item.id for item in self.data.terminal_appearances} - {item.id for item in appearances}
+        if not removed:
+            return replace(self.data, terminal_appearances=appearances)
+        return replace(
+            self.data,
+            terminal_appearances=appearances,
+            servers=[
+                replace(server, terminal_appearance_id=None) if server.terminal_appearance_id in removed else server
+                for server in self.data.servers
+            ],
+            local_terminals=[
+                replace(terminal, terminal_appearance_id=None) if terminal.terminal_appearance_id in removed else terminal
+                for terminal in self.data.local_terminals
+            ],
+        )
+
+    def save_terminal_appearances(self, appearances: list[TerminalAppearance]) -> None:
+        self.replace_configuration(self.configuration_with_terminal_appearances(appearances))
+
     def update_terminal_settings(
         self,
         font_family: str,
@@ -1785,10 +1838,11 @@ class ConnectionStore:
         prompt_color: str | None = None,
         show_session_status_bar: bool | None = None,
         show_status_bar_button: bool | None = None,
+        terminal_appearances: list[TerminalAppearance] | None = None,
     ) -> None:
         self.ensure_writable()
         current = self.data.terminal
-        self.data.terminal = TerminalSettings(
+        terminal = TerminalSettings(
             show_status_bar_button=(current.show_status_bar_button
                                     if show_status_bar_button is None else show_status_bar_button),
             font_family=font_family.strip() or DEFAULT_TERMINAL_FONT_FAMILY,
@@ -1811,9 +1865,22 @@ class ConnectionStore:
             prompt_template=(prompt_template if prompt_template is not None else current.prompt_template) if (prompt_template if prompt_template is not None else current.prompt_template).strip() else r"\u@\h:\w\$ ",
             prompt_color=(prompt_color if prompt_color is not None else current.prompt_color).strip() or DEFAULT_PROMPT_COLOR,
         )
+        app = replace(
+            self.data.app,
+            terminal_colors_by_theme=self.data.app.terminal_colors_by_theme.copy(),
+        )
         if show_session_status_bar is not None:
-            self.data.app.show_session_status_bar = show_session_status_bar
-        self.save_settings()
+            app.show_session_status_bar = show_session_status_bar
+        if terminal_appearances is not None and terminal_appearances != self.data.terminal_appearances:
+            candidate = self.configuration_with_terminal_appearances(terminal_appearances)
+            self.replace_configuration(
+                replace(candidate, terminal=terminal, app=app),
+                save_terminal_preferences=True,
+            )
+            return
+        atomic_write(self.settings_store.path.resolve(), self.settings_store.serialize(app, terminal))
+        self.data.app = self.settings_store.app = app
+        self.data.terminal = self.settings_store.terminal = terminal
 
     def update_app_settings(self, app: AppSettings, *, dark_glow_border_color: str | None = None) -> None:
         self.ensure_writable()
