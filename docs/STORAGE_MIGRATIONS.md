@@ -131,6 +131,12 @@ If a connections file contains invalid group, server or local-terminal records,
 Termia shows the valid records in read-only mode and keeps the original files
 and note associations. Imports with invalid connection records are refused.
 
+Before migration, connection imports check the decoded object for `servers`
+and at least one of `groups` or `local_terminals`. Termia rejects files that
+still contain a `format` field after decoding. Empty connection exports remain
+valid. Ordinary exports use a private temporary file and replace the destination
+atomically.
+
 If some tabs in a saved session are invalid, Termia can offer the remaining
 valid tabs for restoration. It preserves the original snapshot instead of
 overwriting it when closing or clearing that session. Back up or move the

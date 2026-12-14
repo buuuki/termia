@@ -164,6 +164,9 @@ class ConfigActionsMixin:
         except StorageLimitError:
             self.toast_label.set_error(self.t("storage_limit_rejected"))
             return
+        except OSError as exc:
+            self.toast_label.set_error(f"{self.t('export_config')}: {exc.strerror or exc}")
+            return
         self.toast_label.set_label(self.t("export_config_success"))
 
     def on_import_config(self) -> None:

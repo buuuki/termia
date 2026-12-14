@@ -20,8 +20,9 @@ from termia.models import (
     TerminalAppearance,
     TerminalSettings,
 )
+from termia.tabs import TabsMixin
 from termia.terminal_processes import TerminalProcess
-from termia.terminal_sessions import MAX_TERMINAL_PANES, TerminalSessionsMixin
+from termia.terminal_sessions import MAX_TERMINAL_PANES, Gtk, TerminalSessionsMixin
 from termia.ui_state import TerminalPane, TerminalSession
 
 
@@ -595,17 +596,28 @@ class TerminalPaneStateTests(unittest.TestCase):
                 host.on_terminal_exited(terminal, 255 << 8, server.name, session)
                 self.assertIsNone(root.ssh_endpoint)
                 self.assertTrue(root.pending_reconnect)
+                self.assertFalse(root.connected)
+                self.assertTrue(session.connected)
                 self.assertNotIn(id(terminal), session.active_terminal_ids)
                 self.assertIs(session.split_processes[id(sibling_terminal)], sibling_process)
                 self.assertIn(id(sibling_terminal), session.active_terminal_ids)
                 self.assertIs(session.page, page)
                 self.assertIs(session.detached_window, detached)
+        host.store.data.app = SimpleNamespace(confirm_disconnect=True)
+        host.tab_lifecycle_actions = Mock()
+        TabsMixin.request_close_tab(host, session.id, page)
+        host.tab_lifecycle_actions.confirm_session_action.assert_called_once()
         host.close_tab.assert_not_called()
         host.open_terminal_tab.assert_not_called()
         self.assertEqual(host.store.record_history_start.call_count, 3)
         self.assertEqual(host.store.record_history_end.call_count, 3)
         self.assertEqual(host.session_observer.pane_finished.call_count, 3)
         self.assertEqual(terminal.disconnect.call_count, 2)
+
+        host.mark_pane_for_reconnect(session, sibling, "failed")
+        self.assertFalse(session.connected)
+        TabsMixin.request_close_tab(host, session.id, page)
+        host.close_tab.assert_called_once_with(session.id, page, disconnect=False)
 
     def test_root_local_retry_keeps_layout_and_uses_root_process_ownership(self):
         terminal, sibling_terminal = Mock(), FakeTerminal()
@@ -708,6 +720,101 @@ class TerminalPaneStateTests(unittest.TestCase):
                 host.terminate_terminal_process(root.child_process, force=True)
             host.terminate_terminal_process(sibling_process, force=True)
             window.destroy()
+
+    def test_split_dialog_revalidates_its_target_before_creating_a_pane(self):
+        for state in ("closed", "replaced", "retired", "removed", "shutdown", "closing", "retained", "valid"):
+            with self.subTest(state=state):
+                terminal = FakeTerminal()
+                root = make_pane(terminal, "root")
+                session = make_session(terminal, root)
+                host = TerminalSessionsMixin()
+                host.session_registry = {session.id: session}
+                host.shutdown_in_progress = state == "shutdown"
+                if state == "closed":
+                    host.session_registry.clear()
+                elif state == "replaced":
+                    host.session_registry[session.id] = object()
+                elif state == "retired":
+                    root.retired = True
+                elif state == "removed":
+                    session.panes.clear()
+                elif state in ("closing", "retained"):
+                    root.disconnect_requested = True
+                    if state == "retained":
+                        root.connected = session.connected = False
+                        session.active_terminal_ids.clear()
+                profile = LocalTerminalProfile("shell", "Shell")
+                host.store = SimpleNamespace(data=StoreData(local_terminals=[profile]))
+                host.selected_split_connection_id = Mock(return_value="local:shell")
+                host.split_terminal_pane = Mock()
+                host.start_local_split_terminal = Mock()
+                dialog = Mock()
+                with patch("termia.terminal_sessions.choice_id", return_value="right"):
+                    host.on_split_connection_dialog_response(
+                        dialog, Gtk.ResponseType.OK, session, terminal, Mock(), Mock(), {},
+                    )
+                dialog.destroy.assert_called_once()
+                if state in ("valid", "retained"):
+                    host.start_local_split_terminal.assert_called_once_with(
+                        session, host.split_terminal_pane.return_value, terminal, profile=profile,
+                    )
+                else:
+                    host.split_terminal_pane.assert_not_called()
+                    host.start_local_split_terminal.assert_not_called()
+
+    def test_saved_password_only_reaches_sshpass_for_known_hosts(self):
+        for split in (False, True):
+            for known in (False, True):
+                with self.subTest(split=split, known=known):
+                    server = Server("ssh", "SSH", "example.invalid", "synthetic", password="synthetic-secret")
+                    terminal = Mock()
+                    session = make_session(terminal, make_pane(terminal, "root", server_id=server.id))
+                    if split:
+                        terminal = Mock()
+                        session.panes[id(terminal)] = make_pane(terminal, "split", server_id=server.id)
+                    host = TerminalSessionsMixin()
+                    host.store = SimpleNamespace(data=StoreData())
+                    host.session_registry = {session.id: session}
+                    host.t = lambda key: key
+                    host.toast_label = Mock()
+                    host.start_terminal_timer = Mock()
+                    host.session_observer = Mock()
+                    host.apply_split_layout = Mock()
+                    with (
+                        patch.dict(os.environ, {}, clear=True),
+                        patch("termia.terminal_sessions.GLib.find_program_in_path", return_value="sshpass"),
+                        patch("termia.terminal_sessions.spawn_terminal_process") as spawn,
+                    ):
+                        spawn.return_value = TerminalProcess(42, 42, 42, "synthetic")
+                        if split:
+                            host.finish_start_ssh_split_terminal(session, terminal, server, False, "ssh", known)
+                        else:
+                            host.finish_start_ssh_session(server, session, "none", "ssh", known)
+                    command, environment = spawn.call_args.args[2:]
+                    self.assertEqual(command[0], "sshpass" if known else "ssh")
+                    self.assertNotIn(server.password, repr((command, environment)))
+                    self.assertEqual(spawn.call_args.kwargs["ssh_password"], server.password if known else "")
+
+    def test_failed_local_root_can_close_without_stopping_sibling(self):
+        terminal, sibling = FakeTerminal(), FakeTerminal()
+        root = make_pane(terminal, "root")
+        session = make_session(terminal, root)
+        session.panes[id(sibling)] = make_pane(sibling, "sibling")
+        session.active_terminal_ids.add(id(sibling))
+        host = TerminalSessionsMixin()
+        host.store = Mock()
+        host.t = lambda key: key
+        host.session_observer = Mock()
+        host.toast_label = Mock()
+        host.discard_unstarted_split_pane = Mock()
+        host.close_tab = Mock()
+        host.on_process_terminal_exited(terminal, 1 << 8, session)
+        self.assertTrue(root.pending_reconnect)
+        self.assertTrue(root.disconnect_button.sensitive)
+        host.on_request_disconnect_pane(None, session, terminal)
+        host.discard_unstarted_split_pane.assert_called_once_with(session, terminal)
+        host.close_tab.assert_not_called()
+        self.assertEqual(session.active_terminal_ids, {id(sibling)})
 
     def test_closed_session_during_host_inspection_does_not_spawn_on_completion(self):
         terminal = Mock()

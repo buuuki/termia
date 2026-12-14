@@ -3,7 +3,10 @@
 # This file is distributed under the terms of the GNU General Public License.
 from __future__ import annotations
 
+import errno
 import os
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -11,6 +14,8 @@ import gi
 
 gi.require_version("Vte", "3.91")
 from gi.repository import GLib, Vte
+
+from .session_commands import SSHPASS_FD
 
 
 @dataclass(frozen=True)
@@ -226,11 +231,36 @@ def _observe_terminal_exit(
     GLib.unix_fd_add_full(GLib.PRIORITY_DEFAULT, descriptor, GLib.IOCondition.IN, on_ready, None)
 
 
+@contextmanager
+def sshpass_pipe(password: str) -> Iterator[int]:
+    """Transfer the read end to the launcher only on successful handoff."""
+    with ExitStack() as cleanup:
+        try:
+            if any(c in password for c in "\r\n\0"):
+                raise ValueError
+            data = (password + "\n").encode()
+            reader, writer = os.pipe()
+            cleanup.callback(os.close, reader)
+            try:
+                os.set_blocking(writer, False)
+                if os.write(writer, data) != len(data):
+                    raise OSError(errno.E2BIG, os.strerror(errno.E2BIG))
+            finally:
+                os.close(writer)
+        except (OSError, ValueError) as exc:
+            code = getattr(exc, "errno", None) or errno.EINVAL
+            raise GLib.Error(os.strerror(code)) from None
+        yield reader
+        cleanup.pop_all()
+
+
 def spawn_terminal_process(
     terminal: Vte.Terminal,
     working_directory: str | None,
     command: list[str],
     environment: list[str],
+    *,
+    ssh_password: str | None = None,
 ) -> TerminalProcess:
     pty = terminal.pty_new_sync(Vte.PtyFlags.DEFAULT)
     # Complete the VTE spawn synchronously without dispatching callbacks from
@@ -239,14 +269,23 @@ def spawn_terminal_process(
     results = []
     context.push_thread_default()
     try:
-        pty.spawn_async(
-            working_directory, command, environment, GLib.SpawnFlags.DEFAULT,
-            None, None, -1, None, lambda _pty, result, *_: results.append(result), None,
-        )
+        flags = GLib.SpawnFlags.DEFAULT
+        if ssh_password is not None:
+            environment = [item for item in environment if not item.startswith("SSHPASS=")]
+            flags = GLib.SpawnFlags(Vte.SPAWN_NO_PARENT_ENVV)
+        args = (None, None, -1, None, lambda _pty, result, *_: results.append(result), None)
+        if ssh_password:
+            with sshpass_pipe(ssh_password) as reader:
+                pty.spawn_with_fds_async(
+                    working_directory, command, environment, [reader], [SSHPASS_FD], flags, *args,
+                )
+        else:
+            pty.spawn_async(working_directory, command, environment, flags, *args)
         while not results:
             context.iteration(True)
         _ok, child_pid = pty.spawn_finish(results[0])
     finally:
+        results.clear()
         context.pop_thread_default()
 
     process = capture_terminal_process(child_pid)

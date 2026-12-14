@@ -21,12 +21,18 @@ from .debug import log_event
 from .dialog_window import DialogWindow
 from .known_hosts import ScannedHostKey, append_scanned_host_keys, scan_host_key_async
 from .models import Server
-from .session_commands import InvalidSshEndpoint, validated_ssh_host
+from .session_commands import (
+    SSHPASS_FD,
+    InvalidSshEndpoint,
+    validated_ssh_host,
+    with_sshpass,
+)
 from .terminal_processes import (
     TerminalProcess,
     capture_terminal_process,
     signal_terminal_process,
     snapshot_terminal_process,
+    sshpass_pipe,
     terminal_process_is_active,
 )
 
@@ -99,8 +105,8 @@ def build_scp_commands(
     # as literal filename characters.
     scp_command.append(f"{server.user}@{scp_host}:{format_scp_remote_path(destination)}")
     if sshpass_path is not None:
-        ssh_command = [sshpass_path, "-e", *ssh_command]
-        scp_command = [sshpass_path, "-e", *scp_command]
+        ssh_command = with_sshpass(sshpass_path, ssh_command)
+        scp_command = with_sshpass(sshpass_path, scp_command)
     return ssh_command, scp_command
 
 
@@ -450,8 +456,8 @@ class FileTransferController:
         state["transfer_password"] = secret
         state["use_password"] = True
         state["password_attempted"] = True
-        ssh_command = [sshpass_path, "-e", *state["ssh_command"]]
-        scp_command = [sshpass_path, "-e", *scp_command]
+        ssh_command = with_sshpass(sshpass_path, state["ssh_command"])
+        scp_command = with_sshpass(sshpass_path, scp_command)
         self.run_command(
             ssh_command,
             secret,
@@ -721,14 +727,19 @@ class FileTransferController:
         try:
             flags = Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE
             launcher = Gio.SubprocessLauncher.new(flags)
-            if password:
-                launcher.setenv("SSHPASS", password, True)
+            launcher.unsetenv("SSHPASS")
             if disable_askpass:
                 launcher.setenv("SSH_ASKPASS_REQUIRE", "never", True)
                 launcher.unsetenv("SSH_ASKPASS")
                 launcher.unsetenv("DISPLAY")
                 launcher.set_stdin_file_path(os.devnull)
-            process = launcher.spawnv([setsid_path, "--wait", *command])
+            try:
+                if password:
+                    with sshpass_pipe(password) as reader:
+                        launcher.take_fd(reader, SSHPASS_FD)
+                process = launcher.spawnv([setsid_path, "--wait", *command])
+            finally:
+                launcher.close()
         except GLib.Error as exc:
             self.finish_dialog(
                 state,

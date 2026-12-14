@@ -611,6 +611,15 @@ Long measurements and release-platform checks remain separate validation work.
 - SCP diagnostics may record only lifecycle phase and outcome; they must not
   contain passwords, server identities, usernames, or selected paths.
 - Failed SSH connections must leave the tab usable and show the reconnect prompt.
+- With disconnect confirmation enabled, fail the original SSH pane and request
+  tab closure. Cancel and check the other panes are still running. In an
+  isolated launch test, verify only automatic authentication receives the
+  synthetic saved password, both in the original pane and in splits.
+- Let a tab close while its split selector is open. Accept the stale selection
+  and check no child starts. In a separate split, run `exit 1` in the original
+  local pane and close it independently. Verify its sibling stays usable.
+- Clone a saved SSH connection with a grid layout and check the clone retains
+  the layout after restarting.
 - With automatic tab closure disabled, manually end the only local/SSH
   terminal. After its child exits, the menu and status-bar button must offer
   Open terminal / Connect and start exactly one new process in the same pane.
@@ -924,6 +933,10 @@ Long measurements and release-platform checks remain separate validation work.
 - Launching a second Termia process must open a separate window and leave the new instance in read-only mode instead of writing shared config files concurrently.
 - On writable startup, unfinished history records from an earlier Termia process must be finalized as interrupted; a read-only secondary instance must leave them unchanged.
 - A read-only instance must keep connect and export flows available while preventing edits, imports, clears, preference saves, and statistics writes.
+- With an isolated profile, try importing preferences and plain and encrypted
+  Notes exports as connections. Verify rejection and unchanged data after
+  restart. Simulate a failed export replacement and check the old backup is
+  intact. A successful export must have mode `0600`.
 - In English, Spanish and Catalan, verify that clearing configuration names
   appearance profiles, snippets and their categories and defaults to Cancel.
   Cancel must preserve the data. Confirming must remove even unassigned

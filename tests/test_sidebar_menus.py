@@ -9,6 +9,16 @@ from termia.sidebar import Gdk, GLib, Graphene, Gtk, SidebarMixin
 from termia.sidebar_projection import SidebarRow
 
 
+class ServerCloneTests(unittest.TestCase):
+    def test_clone_preserves_split_layout(self):
+        server = Server("source", "Source", "example.invalid", "synthetic", split_layout="grid")
+        host = Mock()
+        host.store.data.servers = [server]
+        host.store.add_server.return_value = Server("copy", "Copy", server.host, server.user)
+        SidebarMixin.on_server_context_clone(host, None, Mock(), server.id)
+        self.assertEqual(host.store.add_server.call_args.kwargs["split_layout"], "grid")
+
+
 class ServerContextMenuTests(unittest.TestCase):
     def setUp(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:

@@ -65,11 +65,9 @@ def rgba_to_hex(rgba: Gdk.RGBA) -> str:
     return f"#{red:02x}{green:02x}{blue:02x}"
 
 
-def build_terminal_environment(ls_colors: str, password: str = "") -> list[str]:
+def build_terminal_environment(ls_colors: str) -> list[str]:
     env = dict(os.environ)
     env["LS_COLORS"] = ls_colors
-    if password:
-        env["SSHPASS"] = password
     env.setdefault("COLORTERM", "truecolor")
     env.setdefault("TERM", "xterm-256color")
     return [f"{key}={value}" for key, value in env.items()]

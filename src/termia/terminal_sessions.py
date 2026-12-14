@@ -487,9 +487,8 @@ class TerminalSessionsMixin:
         self.session_observer.pane_finished(session)
         self.clear_terminal_process_state(session, terminal, pane)
         self.session_observer.flush()
-        result = "disconnected" if pane.disconnect_requested else (
-            "closed" if self.child_status_successful(_status) else "failed"
-        )
+        clean_exit = self.child_status_successful(_status)
+        result = "disconnected" if pane.disconnect_requested else ("closed" if clean_exit else "failed")
         log_event(
             "process.exited",
             session_id=session.id,
@@ -506,14 +505,17 @@ class TerminalSessionsMixin:
             return
         self.update_pane_status(pane)
         pane.disconnect_button.set_sensitive(False)
-        if not pane.disconnect_requested and self.child_status_successful(_status) and session.active_terminal_ids:
+        if not pane.disconnect_requested and clean_exit and session.active_terminal_ids:
             self.remove_terminal_pane_if_split(terminal, session)
             return
         session.connected = bool(session.active_terminal_ids)
         if pane.disconnect_requested:
             self.finish_disconnected_root_pane_exit(session, terminal)
             return
-        if self.child_status_successful(_status):
+        if len(session.panes) > 1 and not clean_exit:
+            self.mark_pane_for_reconnect(session, pane, self.t("local_terminal_closed").format(title=pane.title))
+            return
+        if clean_exit:
             if self.should_close_tab_after_terminal_exit(session):
                 self.close_tab(session.id, session.page, disconnect=False)
                 self.toast_label.set_label(self.t("local_terminal_closed").format(title=session.title))
@@ -867,10 +869,9 @@ class TerminalSessionsMixin:
         ):
             return
         terminal = session.terminal
-        envv = build_terminal_environment(self.store.data.terminal.ls_colors, server.password)
         use_sshpass = bool(server.password and known_host)
+        envv = build_terminal_environment(self.store.data.terminal.ls_colors)
         if server.password and not known_host:
-            use_sshpass = False
             message = self.t("ssh_fingerprint_manual")
             terminal.feed(f"{message}\r\n\r\n".encode())
             self.toast_label.set_label(message)
@@ -897,7 +898,9 @@ class TerminalSessionsMixin:
         )
         terminal.grab_focus()
         try:
-            child_process = spawn_terminal_process(terminal, None, command, envv)
+            child_process = spawn_terminal_process(
+                terminal, None, command, envv, ssh_password=server.password if use_sshpass else "",
+            )
         except GLib.Error as exc:
             message = self.t("ssh_start_failed").format(error=exc.message)
             terminal.feed(f"{message}\r\n".encode())
@@ -931,6 +934,8 @@ class TerminalSessionsMixin:
         session.pending_reconnect = True
         session.active_terminal_ids.discard(id(session.terminal))
         self.sync_root_pane_state(session)
+        # The root is disconnected, but live siblings still require confirmation on tab close.
+        session.connected = bool(session.active_terminal_ids)
         self.update_pane_status(self.pane_state(session, session.terminal), toast)
         self.show_pane_reconnect_controls(self.pane_state(session, session.terminal))
         self.toast_label.set_error(toast)
@@ -975,8 +980,7 @@ class TerminalSessionsMixin:
             session.pending_reconnect = True
         self.show_pane_reconnect_controls(pane)
         session.active_terminal_ids.discard(id(pane.terminal))
-        if pane.terminal is session.terminal:
-            session.connected = bool(session.active_terminal_ids)
+        session.connected = bool(session.active_terminal_ids)
         prompt = f"  {self.t('reconnect_prompt')}  "
         pane.terminal.feed(f"\r\n\x1b[1;30;48;2;255;213;79m{prompt}\x1b[0m\r\n".encode())
         self.toast_label.set_error(toast)
@@ -2059,7 +2063,16 @@ class TerminalSessionsMixin:
         connection_list: Gtk.ListBox,
         state: dict[str, list[SplitConnectionChoice]],
     ) -> None:
-        if response != Gtk.ResponseType.OK:
+        source = session.pane_for_terminal(source_terminal)
+        if (
+            response != Gtk.ResponseType.OK
+            or getattr(self, "shutdown_in_progress", False)
+            or self.session_registry.get(session.id) is not session
+            or session.disconnect_requested
+            or source is None
+            or source.retired
+            or (source.disconnect_requested and not can_reopen_terminal(session, source))
+        ):
             dialog.destroy()
             return
         direction = choice_id(direction_combo)
@@ -2318,10 +2331,9 @@ class TerminalSessionsMixin:
             or pane.disconnect_requested
         ):
             return
-        envv = build_terminal_environment(self.store.data.terminal.ls_colors, server.password)
         use_sshpass = bool(server.password and known_host)
+        envv = build_terminal_environment(self.store.data.terminal.ls_colors)
         if server.password and not known_host:
-            use_sshpass = False
             message = self.t("ssh_fingerprint_manual")
             terminal.feed(f"{message}\r\n\r\n".encode())
             self.toast_label.set_warning(message)
@@ -2348,7 +2360,9 @@ class TerminalSessionsMixin:
             f"{self.t('ssh_connecting_command').format(command=' '.join(display_command))}\r\n\r\n".encode()
         )
         try:
-            child_process = spawn_terminal_process(terminal, None, command, envv)
+            child_process = spawn_terminal_process(
+                terminal, None, command, envv, ssh_password=server.password if use_sshpass else "",
+            )
         except GLib.Error as exc:
             message = self.t("ssh_start_failed").format(error=exc.message)
             terminal.feed(f"{message}\r\n".encode())

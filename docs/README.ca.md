@@ -95,6 +95,8 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   amb els selectors de la barra; arrossegar un color sobre la nota no l’insereix.
 - Dades de connexió locals amb xifratge opcional mitjançant contrasenya mestra.
 - Importació/exportació de Termia i importació de connexions des d'Ásbrú YAML.
+  La importació de connexions rebutja les exportacions de Notes i els fitxers
+  de preferències. Si falla l’escriptura en exportar, es conserva la còpia anterior.
 - Historial de connexions i complements opcionals d'Estadístiques i SFTP.
 - Aparença i dreceres configurables; interfície en català, castellà i anglès.
   Dreceres s’obre en una finestra independent per continuar fent servir els terminals;

@@ -1,15 +1,20 @@
+import os
 import signal
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from gi.repository import GLib
+
 from termia.session_registry import SessionRegistry
 from termia.terminal_processes import (
     SessionProcessIdentity,
     TerminalProcess,
+    Vte,
     signal_terminal_process,
     snapshot_terminal_process,
     spawn_terminal_process,
+    sshpass_pipe,
     terminal_process_is_active,
 )
 from termia.terminal_sessions import TerminalSessionsMixin
@@ -70,6 +75,44 @@ class TerminalProcessTests(unittest.TestCase):
 
         members.assert_called_once_with(500)
         self.assertEqual(start_time.call_count, 2)
+
+    def test_ssh_password_channel(self):
+        for password in ("", "fictícia-test"):
+            terminal = Mock()
+            pty = terminal.pty_new_sync.return_value
+            pty.spawn_finish.return_value = (True, 4242)
+            launch = pty.spawn_with_fds_async if password else pty.spawn_async
+
+            def capture(_cwd, argv, env, *args, password=password, pty=pty):
+                self.assertEqual(env, ["TERM=xterm"])
+                self.assertNotIn("fictícia-test", repr(argv))
+                if password:
+                    (reader,), targets = args[:2]
+                    with os.fdopen(reader, "rb") as stream:
+                        self.assertEqual(stream.read(), (password + "\n").encode())
+                    self.assertEqual(targets, [3])
+                self.assertTrue(args[-7] & Vte.SPAWN_NO_PARENT_ENVV)
+                args[-2](pty, "result", None)
+
+            launch.side_effect = capture
+            command = ["sshpass", "-d", "3", "ssh"] if password else ["ssh"]
+            with patch("termia.terminal_processes._observe_terminal_exit"):
+                spawn_terminal_process(
+                    terminal, None, command, ["TERM=xterm", "SSHPASS=old"], ssh_password=password,
+                )
+            launch.assert_called_once()
+
+    def test_rejected_password_pipe_is_closed(self):
+        with self.assertRaises(GLib.Error), sshpass_pipe("synthetic") as reader:
+            raise GLib.Error("launch failed")
+        with self.assertRaises(OSError):
+            os.fstat(reader)
+        with (
+            patch("termia.terminal_processes.os.write", return_value=1),
+            self.assertRaises(GLib.Error),
+            sshpass_pipe("synthetic"),
+        ):
+            self.fail("Partial password was accepted")
 
     def test_spawn_helper_centralizes_vte_arguments(self) -> None:
         terminal = FakeTerminal()

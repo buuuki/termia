@@ -36,6 +36,12 @@
 
 ### Fixed
 
+- Keep SSH and SCP passwords out of process environments and arguments (#632).
+- Reject unrelated connection imports and preserve existing backups on failed
+  exports. Keep live panes protected after SSH failure, ignore stale split
+  dialogs and allow failed local panes to close independently. Keep saved
+  passwords out of manual SSH authentication and retain split layouts when
+  cloning SSH connections. Add regression tests for these cases (#632).
 - Preserve terminal appearance assignments in read-only exports and inherited
   settings in profiles saved from a pane. Keep custom font shortcuts local to
   the pane, list profiles and snippets in the clear confirmation, and report
