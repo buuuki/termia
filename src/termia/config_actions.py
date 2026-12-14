@@ -14,6 +14,7 @@ from .asbru_import import extract_asbru_connections, merge_asbru_connections
 from .config_io import (
     InvalidMasterPasswordError,
     MissingMasterPasswordError,
+    StorageLimitError,
     export_connections_file,
     load_store_data_from_json,
     write_connections_file,
@@ -121,6 +122,7 @@ class ConfigActionsMixin:
             return
         self.selected = None
         self.refresh_list()
+        self.refresh_pane_appearances()
         self.toast_label.set_label(self.t("clear_config"))
 
     def on_export_config(self) -> None:
@@ -133,11 +135,16 @@ class ConfigActionsMixin:
             file = dialog.save_finish(result)
         except GLib.Error:
             return
-        if file and file.get_path():
-            if self.store.encryption_locked:
-                self.toast_label.set_label(self.t("connections_locked"))
-                return
-            destination = Path(file.get_path())
+        if not file or not file.get_path():
+            return
+        if self.store.encryption_locked:
+            self.toast_label.set_label(self.t("connections_locked"))
+            return
+        if self.store.connection_limit_error:
+            self.toast_label.set_error(self.t("storage_limit_rejected"))
+            return
+        destination = Path(file.get_path())
+        try:
             if self.store.read_only or not self.store.path.exists():
                 write_connections_file(
                     destination,
@@ -149,11 +156,15 @@ class ConfigActionsMixin:
                     self.store.data.workspaces,
                     self.store.data.snippets,
                     self.store.data.snippet_categories,
+                    terminal_appearances=self.store.data.terminal_appearances,
                 )
             else:
                 self.store.save_connections()
                 export_connections_file(self.store.path, destination)
-            self.toast_label.set_label(self.t("export_config_success"))
+        except StorageLimitError:
+            self.toast_label.set_error(self.t("storage_limit_rejected"))
+            return
+        self.toast_label.set_label(self.t("export_config_success"))
 
     def on_import_config(self) -> None:
         dialog = Gtk.FileDialog(title=self.t("import_config"))
@@ -182,6 +193,7 @@ class ConfigActionsMixin:
             return False
         self.store.replace_configuration(imported)
         self.apply_app_theme()
+        self.refresh_pane_appearances()
         self.refresh_list()
         self.toast_label.set_label(self.t("import_config_success"))
         return True

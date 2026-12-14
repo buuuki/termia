@@ -18,6 +18,46 @@ from .theme_styles import (
 )
 
 
+def build_pane_status_css(
+    css_class: str,
+    foreground: str | None,
+    background: str | None,
+    default_foreground: str,
+    default_background: str,
+) -> bytes:
+    if foreground is None and background is None:
+        return b""
+
+    pane = f".termia-terminal-pane.{css_class}"
+    bar = f"{pane} > .termia-pane-status"
+    reveal = f"{pane} > overlay > .termia-status-reveal-container > button.termia-status-reveal"
+    standard = f"window:not(.{DARK_GLOW_CLASS})"
+    active_background = background or default_background
+    active_foreground = foreground or default_foreground
+    rules = [
+        (
+            f"{standard} {bar}.active:not(.dragging) {{ "
+            f"background-color: mix({active_background}, {active_foreground}, 0.04); }}"
+        )
+    ]
+    if background is not None:
+        rules.append(f"{bar}:not(.dragging) {{ background-color: {background}; }}")
+    if foreground is not None:
+        buttons = (f"{bar} > button", reveal)
+        controls = (f"{bar} > label:not(.termia-command-completion-badge)", *buttons)
+        rules.append(f"{', '.join(controls)} {{ color: {foreground}; }}")
+        hover = [f"{button}:hover:not(:disabled)" for button in buttons]
+        hover.append(f"{reveal}:focus-visible:not(:disabled)")
+        rules.append(f"{', '.join(hover)} {{ background-color: alpha({foreground}, 0.08); }}")
+        pressed = ", ".join(f"{button}:active:not(:disabled)" for button in buttons)
+        rules.append(f"{pressed} {{ background-color: alpha({foreground}, 0.14); }}")
+        retron_pressed = ", ".join(
+            f"window.{DARK_GLOW_CLASS} {button}:active:not(:disabled)" for button in buttons
+        )
+        rules.append(f"{retron_pressed} {{ background-color: alpha({foreground}, 0.13); }}")
+    return "\n".join(rules).encode()
+
+
 def build_application_css(
     terminal_background: str,
     split_separator_color: str,

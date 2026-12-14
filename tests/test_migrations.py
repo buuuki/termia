@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from termia.config_io import load_store_data_from_json
 from termia.constants import DEFAULT_TERMINAL_BACKGROUND, DEFAULT_TERMINAL_FOREGROUND
 from termia.migrations import (
     CURRENT_CONNECTIONS_SCHEMA_VERSION,
@@ -12,7 +13,7 @@ from termia.migrations import (
     migrate_connections_payload,
     migrate_settings_payload,
 )
-from termia.models import AppSettings
+from termia.models import AppSettings, StoreData
 from termia.stores import ConnectionStore, SettingsStore
 
 
@@ -198,6 +199,20 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(migrated["snippets"], [])
         self.assertEqual(migrated["snippet_categories"], [])
         self.assertEqual(migrated["servers"][0]["command_on_start"], "")
+
+    def test_schema_four_uses_default_terminal_appearance_for_existing_records(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "connections.json"
+            path.write_text(json.dumps({
+                "schema_version": 4,
+                "servers": [{"id": "ssh", "name": "SSH", "host": "example.invalid", "user": "synthetic"}],
+                "local_terminals": [{"id": "local", "name": "Shell"}],
+            }))
+            imported = load_store_data_from_json(path, StoreData())
+            self.assertEqual(imported.terminal_appearances, [])
+            self.assertIsNone(imported.servers[0].terminal_appearance_id)
+            self.assertIsNone(imported.local_terminals[0].terminal_appearance_id)
+            self.assertEqual(json.loads(path.read_text())["schema_version"], 4)
 
     def test_existing_schema_two_snippets_gain_categories_and_startup_field(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

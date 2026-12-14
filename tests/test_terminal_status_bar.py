@@ -5,10 +5,16 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from termia.models import AppSettings, TerminalSettings
+from termia.models import (
+    AppSettings,
+    LocalTerminalProfile,
+    TerminalAppearance,
+    TerminalSettings,
+)
 from termia.stores import ConnectionStore, SettingsStore
 from termia.styles import build_application_css
 from termia.terminal_sessions import GLib, Gtk, TerminalSessionsMixin, Vte
+from termia.ui_state import TerminalPane
 
 
 class StatusHost(TerminalSessionsMixin):
@@ -23,10 +29,15 @@ class StatusHost(TerminalSessionsMixin):
         return key
 
     def make_pane(self):
-        bar, _status, _timer, hide, close = self.build_session_status_bar()
+        bar, status, timer, hide, close = self.build_session_status_bar()
         terminal = Vte.Terminal()
         container = self.build_terminal_pane(bar, terminal)
-        pane = SimpleNamespace(container=container, status_bar=bar, terminal=terminal, retired=False)
+        pane = TerminalPane(
+            id=str(len(self.panes)), container=container, terminal=terminal, status_bar=bar,
+            status_label=status, timer_label=timer, disconnect_button=close, title="Local terminal",
+            started_at=0,
+            appearance_status_bar_visible=self.store.data.app.show_session_status_bar,
+        )
         self.panes[id(terminal)] = pane
         return pane, hide, close
 
@@ -61,17 +72,87 @@ class TerminalStatusBarTests(unittest.TestCase):
         first.status_bar.set_visible(False)
         self.assertTrue(reveal.get_visible())
         host.store.data.terminal.show_status_bar_button = False
-        host.apply_status_bar_button_visibility_to_open_tabs()
+        host.apply_pane_status_bar_preferences(first, None)
         self.assertFalse(reveal_container.get_visible())
         self.assertFalse(first.status_bar.get_visible())
         new, _, _ = host.make_pane()
         self.assertFalse(new.container.get_last_child().get_last_child().get_visible())
         host.store.data.terminal.show_status_bar_button = True
-        host.apply_status_bar_button_visibility_to_open_tabs()
+        host.apply_pane_status_bar_preferences(first, None)
         self.assertTrue(reveal_container.get_visible())
         first.retired = True
         reveal.emit("clicked")
         self.assertFalse(first.status_bar.get_visible())
+
+    def test_appearance_can_override_both_status_bar_preferences_per_pane(self):
+        host = StatusHost()
+        first, _, _ = host.make_pane()
+        second, _, _ = host.make_pane()
+        appearance = TerminalAppearance("prod", "Production", show_session_status_bar=True, show_status_bar_button=False)
+        host.apply_pane_status_bar_preferences(first, appearance)
+        self.assertTrue(first.status_bar.get_visible())
+        self.assertFalse(first.container.get_last_child().get_last_child().get_visible())
+        self.assertFalse(second.status_bar.get_visible())
+        self.assertTrue(second.container.get_last_child().get_last_child().get_visible())
+        first.status_bar.set_visible(False)
+        host.apply_pane_status_bar_preferences(first, appearance)
+        self.assertFalse(first.status_bar.get_visible())
+
+    def test_status_bar_colors_follow_profile_and_reset_independently_per_pane(self):
+        for theme in ("dark", "dark_glow"):
+            with self.subTest(theme=theme):
+                host = StatusHost(theme)
+                data = host.store.data
+                data.app.show_session_status_bar = True
+                data.terminal.foreground = "#eeeeee"
+                data.terminal_appearances = [
+                    TerminalAppearance("prod", "Production", foreground="#ffc8bf", background="#571818"),
+                    TerminalAppearance("test", "Testing", background="#103a27"),
+                ]
+                data.local_terminals = [
+                    LocalTerminalProfile("first", "First", terminal_appearance_id="prod"),
+                    LocalTerminalProfile("second", "Second", terminal_appearance_id="test"),
+                ]
+                first, hide, _ = host.make_pane()
+                second, _, _ = host.make_pane()
+                first.local_profile_id, second.local_profile_id = "first", "second"
+                window = Gtk.Window()
+                if theme == "dark_glow":
+                    window.add_css_class("termia-dark-glow")
+                split = Gtk.Paned()
+                split.set_start_child(first.container)
+                split.set_end_child(second.container)
+                window.set_child(split)
+                display = window.get_display()
+                provider = Gtk.CssProvider()
+                provider.load_from_data(build_application_css(
+                    data.terminal.background, "#008712", 1, theme, terminal_foreground=data.terminal.foreground,
+                ))
+                Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+                try:
+                    host.refresh_pane_appearances()
+                    window.present()
+                    settle()
+                    self.assertIn(b"background-color: #571818;", first._status_bar_css)
+                    self.assertIn(b"background-color: #103a27;", second._status_bar_css)
+                    self.assertEqual(hide.get_color().to_string(), "rgb(255,200,191)")
+                    self.assertEqual(second.status_label.get_color().to_string(), "rgb(238,238,238)")
+                    reveal = first.container.get_last_child().get_last_child().get_first_child()
+                    first.status_bar.set_visible(False)
+                    settle()
+                    self.assertEqual(reveal.get_color().to_string(), "rgb(255,200,191)")
+
+                    data.local_terminals[0].terminal_appearance_id = None
+                    host.refresh_pane_appearances(local_profile_id="first")
+                    settle()
+                    self.assertEqual(reveal.get_color().to_string(), "rgb(238,238,238)")
+                    self.assertFalse(first.container.has_css_class(first.status_bar_css_class))
+                    self.assertTrue(second.container.has_css_class(second.status_bar_css_class))
+                finally:
+                    first.retire()
+                    second.retire()
+                    window.destroy()
+                    Gtk.StyleContext.remove_provider_for_display(display, provider)
 
     def test_split_line_spacing_and_status_button_hit_areas(self):
         for theme in ("light", "dark", "dark_glow"):

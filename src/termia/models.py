@@ -35,6 +35,7 @@ class Server:
     public_key: str = ""
     split_layout: str = "none"
     command_on_start: str = ""
+    terminal_appearance_id: str | None = None
 
 
 @dataclass
@@ -55,6 +56,23 @@ class LocalTerminalProfile:
     tab_title: str = ""
     split_layout: str = "none"
     password: str = ""
+    terminal_appearance_id: str | None = None
+
+
+@dataclass(frozen=True)
+class TerminalAppearance:
+    id: str
+    name: str
+    foreground: str | None = None
+    background: str | None = None
+    font_family: str | None = None
+    font_size: int | None = None
+    show_session_status_bar: bool | None = None
+    show_status_bar_button: bool | None = None
+    prompt_enabled: bool | None = None
+    prompt_template: str | None = None
+    prompt_datetime: str | None = None
+    prompt_color: str | None = None
 
 
 @dataclass
@@ -210,3 +228,4 @@ class StoreData:
     terminal: TerminalSettings = field(default_factory=TerminalSettings)
     app: AppSettings = field(default_factory=AppSettings)
     statistics: StatisticsSettings = field(default_factory=StatisticsSettings)
+    terminal_appearances: list[TerminalAppearance] = field(default_factory=list)

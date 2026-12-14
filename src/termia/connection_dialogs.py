@@ -15,6 +15,7 @@ from gi.repository import Gio, GLib, Gtk
 from .choice_widgets import (
     append_choice,
     choice_id,
+    constrain_choice,
     select_choice,
     text_choice,
 )
@@ -23,6 +24,7 @@ from .dialog_window import DialogWindow
 from .models import Group, LocalTerminalProfile, Server
 from .session_commands import InvalidSshEndpoint, validated_ssh_host
 from .stores import ReadOnlyStoreError
+from .terminal_appearances import terminal_appearance_name_for_display
 from .terminal_config import SPLIT_LAYOUT_CHOICES, normalize_split_layout
 
 
@@ -143,6 +145,7 @@ class ConnectionDialogsMixin:
         run_command_entry = Gtk.Entry()
         split_layout_combo = self.build_split_layout_combo(server.split_layout if server else "none")
         favorite_check = Gtk.CheckButton(label=self.t("favorite_server"))
+        appearance = self.build_terminal_appearance_choice(server.terminal_appearance_id if server else None)
         for widget in (name_entry, host_entry, user_entry, port_spin, group_combo, password_entry, public_key_entry, run_command_entry, split_layout_combo):
             widget.set_hexpand(True)
             widget.set_size_request(260, -1)
@@ -176,6 +179,7 @@ class ConnectionDialogsMixin:
             (self.t("public_key"), key_field, False),
             (self.t("run_command_on_start"), run_command_entry, False),
             (self.t("split"), split_layout_combo, False),
+            (self.t("terminal_appearance_selector"), appearance, False),
             ("", favorite_check, False),
         ]
         for index, (label_text, widget, required) in enumerate(rows):
@@ -213,10 +217,26 @@ class ConnectionDialogsMixin:
                 "command_on_start": run_command_entry,
                 "split_layout": split_layout_combo,
                 "favorite": favorite_check,
+                "terminal_appearance": appearance,
             },
             server,
         )
         dialog.present()
+
+    def build_terminal_appearance_choice(self, appearance_id: str | None) -> Gtk.DropDown:
+        choice = text_choice()
+        constrain_choice(choice, 16, 28)
+        choice.set_hexpand(True)
+        title = self.t("terminal_appearance_selector")
+        choice.update_property([Gtk.AccessibleProperty.LABEL], [title])
+        append_choice(choice, "", self.t("terminal_appearance_default"))
+        appearances = getattr(self.store.data, "terminal_appearances", [])
+        saved = appearances if isinstance(appearances, list) else []
+        for appearance in sorted(saved, key=lambda item: item.name.casefold()):
+            append_choice(choice, appearance.id, terminal_appearance_name_for_display(appearance.name, self.t))
+        if not select_choice(choice, appearance_id or ""):
+            select_choice(choice, "")
+        return choice
 
     def select_private_ssh_key(self, parent: DialogWindow, entry: Gtk.Entry) -> None:
         picker = Gtk.FileDialog(title=self.t("select_private_ssh_key"), modal=True)
@@ -254,6 +274,8 @@ class ConnectionDialogsMixin:
         command_on_start = widgets["command_on_start"].get_text().strip()
         split_layout = choice_id(widgets['split_layout']) or "none"
         favorite = widgets["favorite"].get_active()
+        appearance_id = choice_id(widgets["terminal_appearance"]) or None
+        appearance_changed = server is not None and server.terminal_appearance_id != appearance_id
 
         if response == Gtk.ResponseType.OK:
             if not name or not host or not user:
@@ -279,6 +301,7 @@ class ConnectionDialogsMixin:
                         public_key,
                         split_layout,
                         command_on_start,
+                        terminal_appearance_id=appearance_id,
                     )
                 else:
                     self.store.add_server(
@@ -292,6 +315,7 @@ class ConnectionDialogsMixin:
                         public_key,
                         split_layout,
                         command_on_start,
+                        terminal_appearance_id=appearance_id,
                     )
             except InvalidSshEndpoint:
                 widgets["error"].set_label(self.t("ssh_invalid_endpoint"))
@@ -302,6 +326,8 @@ class ConnectionDialogsMixin:
                 dialog.destroy()
                 return
             self.refresh_list()
+            if appearance_changed:
+                self.refresh_pane_appearances(server_id=server.id)
         dialog.destroy()
 
     def show_local_terminal_dialog(self, profile: LocalTerminalProfile | None = None) -> None:
@@ -331,6 +357,7 @@ class ConnectionDialogsMixin:
         password_entry = Gtk.PasswordEntry()
         password_entry.set_show_peek_icon(True)
         split_layout_combo = self.build_split_layout_combo(profile.split_layout if profile else "none")
+        appearance = self.build_terminal_appearance_choice(profile.terminal_appearance_id if profile else None)
 
         name_entry.set_placeholder_text(self.t("name"))
         working_directory_entry.set_placeholder_text(str(Path.home()))
@@ -373,6 +400,7 @@ class ConnectionDialogsMixin:
             (self.t("title_shown_in_tab"), tab_title_entry, False),
             (self.t("split"), split_layout_combo, False),
             (self.t("credential"), password_entry, False),
+            (self.t("terminal_appearance_selector"), appearance, False),
         ]
         for index, (label_text, widget, required) in enumerate(rows):
             grid.attach(self.build_form_label(label_text, required), 0, index, 1, 1)
@@ -402,6 +430,7 @@ class ConnectionDialogsMixin:
                 "tab_title": tab_title_entry,
                 "password": password_entry,
                 "split_layout": split_layout_combo,
+                "terminal_appearance": appearance,
             },
             profile,
         )
@@ -422,6 +451,8 @@ class ConnectionDialogsMixin:
         tab_title = widgets["tab_title"].get_text().strip()
         split_layout = choice_id(widgets['split_layout']) or "none"
         password = widgets["password"].get_text()
+        appearance_id = choice_id(widgets["terminal_appearance"]) or None
+        appearance_changed = profile is not None and profile.terminal_appearance_id != appearance_id
 
         if response == Gtk.ResponseType.OK:
             if not name or not shell:
@@ -450,6 +481,7 @@ class ConnectionDialogsMixin:
                         tab_title,
                         split_layout,
                         password=password,
+                        terminal_appearance_id=appearance_id,
                     )
                 else:
                     self.store.add_local_terminal(
@@ -461,11 +493,14 @@ class ConnectionDialogsMixin:
                         tab_title,
                         split_layout,
                         password=password,
+                        terminal_appearance_id=appearance_id,
                     )
             except ReadOnlyStoreError:
                 self.toast_label.set_label(self.t("read_only_mode_enabled"))
                 dialog.destroy()
                 return
             self.refresh_list()
+            if appearance_changed:
+                self.refresh_pane_appearances(local_profile_id=profile.id)
             self.toast_label.set_label(self.t("local_terminal_settings_saved"))
         dialog.destroy()

@@ -520,6 +520,9 @@ using the same selection tint and opacity as a dragged tab. The eligible target
 pane retains its inset outline, which does not change pane allocation or divider
 thickness. The panes swap when dropped.
 
+Each status bar occupies a separate row above its terminal. Custom appearance
+profiles can override the bar's foreground and background for each pane.
+The reveal button uses the same foreground as the bar.
 In System/Light/Dark, bars use terminal foreground and opaque background,
 with a subtle 4% foreground mix for the active pane, no focus stripe, border
 or outer margins, and `4px 8px` padding. Split bars reach the divider
@@ -533,8 +536,8 @@ independent of bar visibility. VTE remains inside its existing scroller.
 #### Retron
 
 The existing `.termia-pane-status` box sits above the bordered terminal
-scroller. Normal and `.active` states use the saved terminal background and
-foreground, with a `1px solid alpha(cyan, 0.35)` border, radius `999px`,
+scroller. Normal and `.active` states use the pane's terminal appearance colors,
+with a `1px solid alpha(cyan, 0.35)` border, radius `999px`,
 `box-shadow: none`, padding `3px 12px`, bottom margin `8px` and font size
 `0.9em`. The normal selector includes the parent pane so these insets also
 override the base split-status padding. Labels and buttons use the retro

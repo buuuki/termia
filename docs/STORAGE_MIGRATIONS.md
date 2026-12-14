@@ -166,7 +166,7 @@ credentials or private notes. Isolated test instances use their own profile.
 
 ### Schema inventory
 
-- `connections.json`: object schema `4`; embedded legacy settings and
+- `connections.json`: object schema `5`; embedded legacy settings and
   statistics are extracted into their dedicated files, schema `2` adds
   locally stored command snippets and persistent snippet categories, and
   schema `3` adds an optional per-server startup command. Existing server
@@ -174,13 +174,25 @@ credentials or private notes. Isolated test instances use their own profile.
   stored explicitly. Schema `4` adds an optional local-terminal profile password;
   older profiles receive an empty password. Passwords follow the connection
   storage protection mode and are included in connection exports and clones.
-  Before first launch with schema 4 support, close Termia and make an offline
+  Schema `5` adds named terminal appearances and optional appearance IDs for
+  saved SSH connections and local terminals. A named profile stores only its
+  overrides for text and background colors, font and size, status bar options,
+  and the local Bash prompt. Missing assignments and omitted fields inherit
+  the settings in `settings.json`. Split separator settings remain global.
+  The appearances and assignments follow the connection protection mode and
+  are included in exports from both writable and read-only instances.
+  If a schema 4 file fits the size limits but its schema 5 representation
+  exceeds them, startup preserves the original and opens the profile in
+  read-only mode. A second instance may first detect the limit during
+  export. Termia reports the limit and preserves any existing destination.
+  Follow [resource limits and recovery](#resource-limits-and-recovery).
+  Before first launch with schema 5 support, close Termia and make an offline
   backup of connections.json. Writable startup migrates and saves older schemas;
-  read-only loading does not rewrite them. Versions before `0.6.2-beta` cannot
-  read schema 4. Both the published `0.6.5-beta` and the active `0.6.6-dev`
-  branch support it.
-  Before downgrading to a version without schema 4 support, restore the
-  pre-upgrade backup and keep a separate protected copy of newer data.
+  read-only loading does not rewrite them. The published `0.6.6-beta` reads
+  schema 4. An older writable checkout may rename a schema 5 file into its
+  invalid-file backup and open an empty connection list. Before downgrading,
+  restore the pre-upgrade backup and keep a separate protected copy of the
+  schema 5 data.
 - `settings.json`: object schema `1`; optional `app.connection_sidebar_width`
   and `app.notes_sidebar_width` remember sidebar widths in logical pixels,
   defaulting to 280. Nonnegative integers are retained without a fixed minimum;

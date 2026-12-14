@@ -1808,8 +1808,8 @@ msgid "Could not delete the configuration."
 msgstr "No se pudo borrar la configuración."
 
 #: src/termia/i18n.py:clear_confirm
-msgid "Delete all groups, servers, local terminals, and workspaces? Notes are stored separately and will be kept."
-msgstr "¿Quieres eliminar todos los grupos, servidores, terminales locales y espacios de trabajo? Las notas se guardan por separado y se conservarán."
+msgid "Delete all groups, servers, saved local terminals, workspaces, terminal appearance profiles, snippets and their categories? Notes are stored separately and will be kept."
+msgstr "¿Quieres eliminar todos los grupos, servidores, terminales locales guardados, espacios de trabajo, perfiles de apariencia de terminal, snippets y sus categorías? Las notas se guardan por separado y se conservarán."
 
 msgid "The selected server no longer exists."
 msgstr "El servidor seleccionado ya no existe."

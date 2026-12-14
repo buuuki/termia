@@ -26,6 +26,27 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   Sus separadores nativos se pueden arrastrar hasta los bordes para ocultar
   un panel, sin mínimos fijos ni máximos porcentuales.
 - Selector nativo de claves SSH privadas al crear o editar una conexión.
+- En la rama de desarrollo 0.6.7, crea perfiles reutilizables con **+** en las
+  preferencias de **Terminal**. Puedes personalizar los colores, la fuente, la barra
+  de estado y el prompt local de Bash. Cada valor que dejes sin tocar hereda
+  el de **Por defecto**. Asigna el perfil al editar una conexión SSH o un
+  terminal local guardado.
+  Abre **Apariencia de este terminal…** desde el menú contextual para cambiar
+  sus colores, el tamaño de letra o la barra de estado. El selector muestra
+  **Por defecto**, el perfil activo o **Personalizada** si has retocado los
+  ajustes de ese terminal. **Guardar como perfil…** selecciona el nuevo perfil
+  en ese panel. Conserva los ajustes visuales propios del perfil seleccionado
+  y tus cambios. Los demás ajustes siguen heredándose de **Por defecto**.
+  Si el tamaño de letra es personalizado, `Ctrl++` y `Ctrl+-` solo lo cambian
+  en el panel activo durante esa sesión. Si es heredado, cambian el tamaño
+  de **Por defecto** y el de todos los paneles que lo heredan.
+  En las preferencias de **Terminal**, la papelera elimina el perfil seleccionado
+  y devuelve sus asignaciones a **Por defecto** al guardar. Con **Por defecto**
+  seleccionado, puedes restablecer la fuente y los colores de terminal del tema activo.
+  Al exportar las conexiones se incluyen los perfiles de apariencia y sus
+  asignaciones, incluso desde una ventana de solo lectura. Al borrar la
+  configuración también se eliminan todos los perfiles de apariencia, los
+  snippets y sus categorías. Las notas se conservan.
 - Eliminar un perfil de terminal local guardado requiere confirmación.
 - Contraseña opcional en los perfiles de terminal local. Activa el atajo de envío
   en las preferencias y pulsa `Ctrl+P` (predeterminado) cuando `sudo` la solicite;
@@ -314,8 +335,8 @@ las estadísticas, en `~/.local/state/termia/`. Haz una copia antes de actualiza
 Las credenciales y exportaciones pueden contener contraseñas legibles si no se
 cifran. La ofuscación no es cifrado y una contraseña maestra perdida no se recupera.
 
-Los comandos de inicio SSH se ejecutan cada vez que se inicia su conexión;
-trátalos como configuración ejecutable. Termia no registra los comandos del
+Trata los comandos de inicio guardados y las plantillas del prompt de Bash de
+las configuraciones importadas como configuración ejecutable. Termia no registra los comandos del
 terminal, su salida ni las pulsaciones. Consulta [SECURITY.md](../SECURITY.md)
 para el almacenamiento, las exportaciones y las actualizaciones.
 

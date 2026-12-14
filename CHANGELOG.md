@@ -4,6 +4,18 @@
 
 ### Added
 
+- Add reusable terminal profiles with inherited colors, font, status bar and
+  local prompt settings for saved SSH connections and local terminals.
+  The preview explains that split separator settings apply to all profiles.
+  Each pane's status bar uses its appearance profile's text and background colors.
+  The terminal context menu shows Default, the active profile, or Custom for
+  the selected terminal. Saving a new profile selects it in that terminal (#630).
+  Terminal preferences can remove a profile and return its assignments to Default,
+  or restore the active theme's default terminal colors and the default font.
+  Reserve built-in appearance names and distinguish existing saved profiles
+  that share a name with a built-in option.
+  Keyboard regression coverage exercises the native Enter action in the new profile form.
+
 - Ask for confirmation before deleting a saved SSH connection or local terminal
   profile (#619).
 
@@ -12,6 +24,8 @@
 - Allow installed add-ons to be uninstalled on restart from the Add-ons window, preserving profile data and preferences (#627).
 
 ### Changed
+
+- Normalize omitted SSH passwords when saving connection records.
 
 - Show add-ons in cards, open Run snippet in an independent window, and display the category form above the category list (#627).
 
@@ -22,6 +36,10 @@
 
 ### Fixed
 
+- Preserve terminal appearance assignments in read-only exports and inherited
+  settings in profiles saved from a pane. Keep custom font shortcuts local to
+  the pane, list profiles and snippets in the clear confirmation, and report
+  migration and export size limits. Add regression tests for these cases (#630).
 - Keep conflicting add-on operations from being staged across instances and show rejected snippet sends in the preview (#627).
 - Open sidebar context menus on button release to avoid a GTK warning when changing selection (#621).
 

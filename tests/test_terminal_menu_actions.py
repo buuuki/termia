@@ -66,7 +66,7 @@ class TerminalMenuActionsTests(unittest.TestCase):
         actions.copy(popover, terminal)
         actions.paste(popover, terminal)
         actions.send_files(popover, session, server)
-        actions.configure(popover, session)
+        actions.configure(popover, session, terminal)
         actions.session_statistics(popover, session, terminal)
         actions.split(popover, session, terminal, "left")
         actions.split_connection(popover, session, terminal)
@@ -98,4 +98,4 @@ class TerminalMenuActionsTests(unittest.TestCase):
             ],
         )
         self.assertEqual(calls[4], ("send_files", (popover, session, server)))
-        self.assertEqual(calls[5], ("configure", (popover, session)))
+        self.assertEqual(calls[5], ("configure", (popover, session, terminal)))

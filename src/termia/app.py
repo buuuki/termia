@@ -862,11 +862,7 @@ class TermiaWindow(
         self.retron_runtime.show_editor(self, self.t)
 
     def refresh_retron_terminal_backgrounds(self) -> None:
-        registry = getattr(self, "session_registry", None)
-        if registry is not None:
-            for session in registry.sessions():
-                for pane in session.panes.values():
-                    self.apply_retron_terminal_background(pane.terminal)
+        self.refresh_pane_appearances()
 
     def _build_ui(self) -> None:
         self.add_css_class("termia-main-window")
