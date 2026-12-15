@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import zlib
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import MISSING, asdict, fields, replace
 from pathlib import Path
@@ -88,8 +89,21 @@ def read_storage_bytes(path: Path) -> bytes:
         return check_size(stream.read(MAX_STORAGE_BYTES + 1), MAX_STORAGE_BYTES)
 
 
+def unique_json_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def read_storage_json(path: Path) -> dict:
-    payload = json.loads(read_storage_bytes(path))
+    return parse_storage_json(read_storage_bytes(path))
+
+
+def parse_storage_json(raw: bytes, *, unique: bool = False) -> dict:
+    payload = json.loads(raw, object_pairs_hook=unique_json_fields if unique else None)
     if not isinstance(payload, dict):
         raise TypeError("Storage file must contain a JSON object.")
     return payload
@@ -194,9 +208,11 @@ def derive_connections_key(master_password: str, salt: bytes, iterations: int) -
     ).derive(master_password.encode("utf-8"))
 
 
-def decoded_connections_payload(payload: dict[str, object], master_password: str | None = None) -> dict[str, object]:
+def decoded_connections_payload(
+    payload: dict[str, object], master_password: str | None = None, *, unique: bool = False,
+) -> dict[str, object]:
     if payload.get("format") == ENCRYPTED_CONNECTIONS_FORMAT:
-        return decrypted_connections_payload(payload, master_password)
+        return decrypted_connections_payload(payload, master_password, unique=unique)
     if payload.get("format") != OBFUSCATED_CONNECTIONS_FORMAT:
         decoded_json_bytes(payload)
         return payload
@@ -207,7 +223,7 @@ def decoded_connections_payload(payload: dict[str, object], master_password: str
         if len(encoded) > MAX_STORAGE_BYTES:
             raise StorageLimitError()
         raw = bounded_decompress(base64.b64decode(encoded.encode("ascii"), validate=True))
-        decoded = json.loads(raw.decode("utf-8"))
+        decoded = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_json_fields if unique else None)
     except StorageLimitError:
         raise
     except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -217,7 +233,9 @@ def decoded_connections_payload(payload: dict[str, object], master_password: str
     return decoded
 
 
-def decrypted_connections_payload(payload: dict[str, object], master_password: str | None) -> dict[str, object]:
+def decrypted_connections_payload(
+    payload: dict[str, object], master_password: str | None, *, unique: bool = False,
+) -> dict[str, object]:
     salt_bytes, nonce_bytes, ciphertext = encrypted_fields(payload)
     if not master_password:
         raise MissingMasterPasswordError("Encrypted connections require a master password.")
@@ -235,7 +253,7 @@ def decrypted_connections_payload(payload: dict[str, object], master_password: s
         key = derive_connections_key(master_password, salt_bytes, iterations)
         raw = AESGCM(key).decrypt(nonce_bytes, ciphertext, None)
         check_size(raw, MAX_DECODED_BYTES)
-        decoded = json.loads(raw.decode("utf-8"))
+        decoded = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_json_fields if unique else None)
     except StorageLimitError:
         raise
     except InvalidTag as exc:
@@ -266,7 +284,9 @@ def read_connections_payload(path: Path, master_password: str | None = None) -> 
     return decoded_connections_payload(read_raw_connections_payload(path), master_password)
 
 
-def atomic_write(path: Path, data: bytes, *chunks: bytes) -> None:
+def atomic_write(
+    path: Path, data: bytes, *chunks: bytes, before_replace: Callable[[], None] | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = Path(temporary_name)
@@ -277,6 +297,8 @@ def atomic_write(path: Path, data: bytes, *chunks: bytes) -> None:
                 stream.write(chunk)
             stream.flush()
             os.fsync(stream.fileno())
+        if before_replace is not None:
+            before_replace()
         os.replace(temporary, path)
     except BaseException:
         with suppress(OSError):
@@ -301,10 +323,10 @@ def write_connections_file(
         groups, servers, local_terminals, mode, master_password,
         workspaces, snippets, snippet_categories, terminal_appearances,
     )
-    atomic_write(_connection_write_path(path), storage_json_bytes(payload))
+    atomic_write(resolve_write_path(path), storage_json_bytes(payload))
 
 
-def _connection_write_path(path: Path) -> Path:
+def resolve_write_path(path: Path) -> Path:
     # Detect symlink loops before replacing an existing destination.
     try:
         return path.resolve(strict=True)
@@ -315,7 +337,7 @@ def _connection_write_path(path: Path) -> Path:
 
 
 def export_connections_file(source: Path, destination: Path) -> None:
-    atomic_write(_connection_write_path(destination), read_storage_bytes(source))
+    atomic_write(resolve_write_path(destination), read_storage_bytes(source))
 
 
 ConnectionRecord = TypeVar("ConnectionRecord", Group, Server, LocalTerminalProfile, TerminalAppearance)
@@ -368,7 +390,18 @@ def connection_records(
 
 
 def load_store_data_from_json(path: Path, current: StoreData, master_password: str | None = None) -> StoreData:
-    payload = read_connections_payload(path, master_password)
+    """Compatibility reader for callers replacing the full connections file."""
+    data, _ = read_connection_document(path, master_password, current=current, strict=False)
+    return data
+
+
+def read_connection_document(
+    path: Path, master_password: str | None = None, *, current: StoreData | None = None, strict: bool = True,
+) -> tuple[StoreData, frozenset[str]]:
+    """Return decoded records and the fields actually supplied before migration."""
+    raw = parse_storage_json(read_storage_bytes(path), unique=strict)
+    payload = decoded_connections_payload(raw, master_password, unique=strict)
+    present = frozenset(payload)
     # Legacy exports predate local terminals. Some newer files omit groups.
     if (
         "format" in payload
@@ -377,24 +410,49 @@ def load_store_data_from_json(path: Path, current: StoreData, master_password: s
     ):
         raise ValueError("Expected a Termia connections file.")
     payload, _ = migrate_connections_payload(payload)
+    return connection_section_data(payload, current=current, strict=strict), present
+
+
+def connection_section_data(
+    payload: dict[str, object], *, current: StoreData | None = None, strict: bool = True,
+) -> StoreData:
+    """Decode only supplied connection sections after validating their document format."""
     groups, servers, profiles, appearances, invalid = connection_records(payload)
     if invalid:
         raise ValueError("The imported profile contains invalid connection records.")
     snippets = snippets_from_payload(payload.get("snippets", []), groups, servers)
-    return StoreData(
+    workspaces = workspaces_from_payload(payload.get("workspaces", []))
+    if strict:
+        _check_import_sections(payload, snippets, workspaces, servers, profiles)
+    return replace(
+        current if current is not None else StoreData(),
         groups=groups,
         servers=servers,
         local_terminals=profiles,
-        workspaces=workspaces_from_payload(payload.get("workspaces", [])),
+        workspaces=workspaces,
         snippets=snippets,
         snippet_categories=normalized_categories(payload.get("snippet_categories"), snippets),
         terminal_appearances=appearances,
-        notes=current.notes,
-        note_categories=current.note_categories,
-        terminal=current.terminal,
-        app=current.app,
-        statistics=current.statistics,
     )
+
+
+def _check_import_sections(payload, snippets, workspaces, servers, profiles) -> None:
+    # The normal startup readers tolerate damage. A review must not describe
+    # filtered items as an empty category or drop a broken appearance link.
+    for field, records in (("servers", servers), ("local_terminals", profiles)):
+        for raw, record in zip(payload.get(field, []), records, strict=True):
+            if raw.get("terminal_appearance_id") != record.terminal_appearance_id:
+                raise ValueError("Invalid appearance reference")
+    for field, records in (("snippets", snippets), ("workspaces", workspaces)):
+        raw = payload.get(field, [])
+        if not isinstance(raw, list) or len(raw) != len(records):
+            raise ValueError("Invalid import section")
+    for raw, workspace in zip(payload.get("workspaces", []), workspaces, strict=True):
+        if len(raw.get("tabs", [])) != len(workspace.tabs):
+            raise ValueError("Invalid workspace layout")
+    names = payload.get("snippet_categories", [])
+    if not isinstance(names, list) or any(not isinstance(name, str) or not name.strip() for name in names):
+        raise ValueError("Invalid snippet category")
 
 
 def snippets_from_payload(
@@ -411,12 +469,12 @@ def snippets_from_payload(
         values = (item.get("id"), item.get("name"), item.get("content"))
         if not all(isinstance(value, str) and value for value in values):
             continue
+        if any(not isinstance(item.get(key, ""), str) for key in ("scope", "target_id", "category")):
+            continue
         try:
             snippet = normalize_snippet(
                 item["id"], item["name"], item["content"],
-                item.get("category", "") if isinstance(item.get("category", ""), str) else "",
-                item.get("scope", "global") if isinstance(item.get("scope", "global"), str) else "global",
-                item.get("target_id", "") if isinstance(item.get("target_id", ""), str) else "",
+                item.get("category", ""), item.get("scope", "global"), item.get("target_id", ""),
                 allow_legacy_name=True,
             )
             if (groups is not None and servers is not None

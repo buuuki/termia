@@ -33,6 +33,7 @@ from .config_io import (
     workspaces_from_payload,
     write_connections_file,
 )
+from .connection_import import ConnectionImport, ImportRevision, ImportTargetChanged
 from .constants import (
     APP_THEMES,
     DARK_GLOW_SURFACE_COLOR,
@@ -805,6 +806,10 @@ class ConnectionStore:
         self.encryption_error = ""
         self._connection_load_failed = False
         groups, servers, profiles, appearances, invalid_records = connection_records(payload)
+        raw_snippets = payload["snippets"]
+        snippets = snippets_from_payload(raw_snippets, groups, servers)
+        if not isinstance(raw_snippets, list) or len(snippets) != len(raw_snippets):
+            invalid_records = True
         if invalid_records:
             # Keep the original file and associations intact while allowing
             # access to the profile records that can be loaded safely.
@@ -841,7 +846,6 @@ class ConnectionStore:
             self.settings_store.save()
             settings_migrated = True
 
-        snippets = snippets_from_payload(payload.get("snippets", []), groups, servers)
         self.notes_file_store.load(app.connection_storage_mode, self.master_password)
         self.data = StoreData(
             groups=groups,
@@ -963,6 +967,31 @@ class ConnectionStore:
             if not is_snippet_action(action) or action in live_actions
         }
 
+    def import_revision(self) -> ImportRevision:
+        """Track the destination and the separate file that owns note links."""
+        def revision(path: Path, *, follow: bool = True) -> tuple[int, ...] | None:
+            try:
+                state = path.stat(follow_symlinks=follow)
+            except FileNotFoundError:
+                return None
+            return state.st_dev, state.st_ino, state.st_size, state.st_mtime_ns, state.st_ctime_ns
+
+        # A newly created dangling symlink must not look like the absent destination.
+        return revision(self.path, follow=False), revision(self.path), revision(self.notes_file_store.path)
+
+    def import_connection_selection(self, review: ConnectionImport) -> None:
+        """Only connections.json participates. Keep notes and settings untouched."""
+        self.ensure_writable()
+        if self.connection_data_incomplete:
+            raise ValueError("Incomplete destination profile")
+        candidate = review.merge(self.data)
+        for records in (candidate.servers, candidate.local_terminals):
+            if any(normalize_split_layout(item.split_layout) != item.split_layout for item in records):
+                raise ValueError("Unknown split layout")
+        self._commit_configuration(
+            candidate, self.master_password, write_notes=False, write_settings=False, import_review=review,
+        )
+
     def replace_configuration(self, candidate: StoreData, *, save_terminal_preferences: bool = False) -> None:
         self.ensure_writable()
         notes, categories, detached = self.notes_without_orphaned_servers(candidate)
@@ -977,7 +1006,13 @@ class ConnectionStore:
 
     def _commit_configuration(
         self, candidate: StoreData, password: str | None, *, write_notes: bool, write_settings: bool,
+        import_review: ConnectionImport | None = None,
     ) -> None:
+        revision = None
+        if import_review is not None:
+            revision = self.import_revision()
+            if import_review.revision is not None and revision != import_review.revision:
+                raise ImportTargetChanged
         storage_mode = candidate.app.connection_storage_mode
         updates = {
             self.path: storage_json_bytes(connections_payload(
@@ -991,15 +1026,42 @@ class ConnectionStore:
             updates[self.notes_file_store.path] = self.notes_file_store.prepare_replacement(
                 candidate.notes, candidate.note_categories, storage_mode, password,
             )
-        keybindings = self.connection_keybindings(candidate)
-        if keybindings != candidate.app.keybindings:
-            candidate.app = replace(candidate.app, keybindings=keybindings)
-            write_settings = True
+        if import_review is None:
+            keybindings = self.connection_keybindings(candidate)
+            if keybindings != candidate.app.keybindings:
+                candidate.app = replace(candidate.app, keybindings=keybindings)
+                write_settings = True
         if write_settings:
             updates[self.settings_store.path] = self.settings_store.serialize(candidate.app, candidate.terminal)
 
+        def check_destination(path: Path, snapshot: bytes | None) -> None:
+            if path != self.path or import_review is None:
+                raise ImportTargetChanged
+            import_review.verify_destination(snapshot, password)
+            try:
+                saved_links = self.notes_file_store.saved_server_ids(password)
+            except StorageLimitError:
+                raise
+            except (OSError, ValueError, TypeError, RecursionError) as error:
+                raise ImportTargetChanged from error
+            reviewed_links = {
+                item.server_id for item in (*self.data.notes, *self.data.note_categories) if item.server_id
+            }
+            if not saved_links <= reviewed_links:
+                raise ImportTargetChanged
+            check_revision()
+
+        def check_revision() -> None:
+            if revision != self.import_revision():
+                raise ImportTargetChanged
+
         try:
-            self.configuration_change.apply(updates)
+            if import_review is None:
+                self.configuration_change.apply(updates)
+            else:
+                self.configuration_change.apply(
+                    updates, check_snapshot=check_destination, check_revision=check_revision,
+                )
         except ProfileRecoveryError:
             self._profile_recovery_blocked = True
             raise

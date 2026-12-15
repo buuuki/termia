@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### Refactored
+
+- Separate saved add-on preferences from plugin loading for profile backups (#629).
+
 ### Added
+
+- Add a read-only JWE reader for encrypted JSON profile backups with validation
+  of individual categories and their dependencies (#629).
 
 - Add reusable terminal profiles with inherited colors, font, status bar and
   local prompt settings for saved SSH connections and local terminals.

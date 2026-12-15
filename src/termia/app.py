@@ -688,6 +688,7 @@ class TermiaWindow(
 
     def show_server_notes(self, server_id: str) -> None:
         if self.notes_available():
+            self.get_application().editor_server_ids.add(server_id)
             self.get_application().plugins.show_session(
                 "notes", normalize_language(self.store.data.app.language), server_id,
             )
@@ -1501,9 +1502,11 @@ class TermiaApp(Gtk.Application):
             "attach_window": self.add_window,
             "apply_style": self.apply_addon_style,
         }
+        # API 2 editors can retain unsaved tabs even when their windows are hidden.
+        self.editor_server_ids: set[str] = set()
         if notes_ensure_writable is not None and notes_show_error is not None and notes_show_toast is not None:
             capabilities.update(
-                notes_data=NotesData(store),
+                notes_data=NotesData(store, remember_server=self.editor_server_ids.add),
                 notes_ensure_writable=notes_ensure_writable,
                 notes_show_error=notes_show_error,
                 notes_show_toast=notes_show_toast,
@@ -1541,6 +1544,8 @@ class TermiaApp(Gtk.Application):
             widget.add_css_class(css_class)
 
     def refresh_plugin_actions(self):
+        if not any(p.instance is not None and "notes_data" in p.capabilities for p in self.plugins.plugins.values()):
+            self.editor_server_ids.clear()
         for window in self.get_windows():
             if isinstance(window, TermiaWindow):
                 launcher = getattr(window, "tool_launcher", None)

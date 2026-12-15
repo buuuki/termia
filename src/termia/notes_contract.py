@@ -2,6 +2,7 @@
 """Profile data and write operations used by the Notes interface."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,8 +22,15 @@ class NoteServer:
 
 
 class NotesData:
-    def __init__(self, store: ConnectionStore) -> None:
+    def __init__(self, store: ConnectionStore, *, remember_server: Callable[[str], None] | None = None) -> None:
         self._store = store
+        self._remember_server = remember_server
+
+    def _remember_scopes(self, records: list[Note] | list[NoteCategory]) -> None:
+        if self._remember_server is not None:
+            for record in records:
+                if record.server_id:
+                    self._remember_server(record.server_id)
 
     @property
     def read_only(self) -> bool:
@@ -33,12 +41,14 @@ class NotesData:
         return self._store.encryption_locked
 
     def notes(self) -> list[Note]:
+        self._remember_scopes(self._store.data.notes)
         return [copy(note) for note in self._store.data.notes]
 
     def find_note(self, note_id: str) -> Note | None:
         return next((copy(note) for note in self._store.data.notes if note.id == note_id), None)
 
     def categories(self) -> list[NoteCategory]:
+        self._remember_scopes(self._store.data.note_categories)
         return list(self._store.data.note_categories)
 
     def servers(self) -> list[NoteServer]:

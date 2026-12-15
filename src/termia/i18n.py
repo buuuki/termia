@@ -37,12 +37,108 @@ def get_translation(language: str | None) -> gettext.NullTranslations:
 
 
 def translate_key(key: str, language: str | None) -> str:
+    if key in IMPORT_MESSAGES:
+        return IMPORT_MESSAGES[key][normalize_language(language)]
     if key in TERMINAL_APPEARANCE_MESSAGES:
         return TERMINAL_APPEARANCE_MESSAGES[key][normalize_language(language)]
     if key in ADDON_MESSAGES:
         return ADDON_MESSAGES[key][normalize_language(language)]
     message = MESSAGES.get(key, key)
     return get_translation(language).gettext(message)
+
+
+IMPORT_MESSAGES = {
+    "import_choose": {
+        "en": "Select whole categories. Files may include passwords and startup commands. Only import files you trust.",
+        "es": "Elige categorías completas. Los archivos pueden incluir contraseñas y comandos de inicio. Importa solo archivos de confianza.",
+        "ca": "Tria categories senceres. Els fitxers poden incloure contrasenyes i ordres d’inici. Importa només fitxers de confiança.",
+    },
+    "import_connections": {
+        "en": "Connections and groups",
+        "es": "Conexiones y grupos",
+        "ca": "Connexions i grups",
+    },
+    "import_groups": {
+        "en": "Groups",
+        "es": "Grupos",
+        "ca": "Grups",
+    },
+    "import_categories": {
+        "en": "Categories",
+        "es": "Categorías",
+        "ca": "Categories",
+    },
+    "import_snippets": {
+        "en": "Snippets and categories",
+        "es": "Snippets y categorías",
+        "ca": "Fragments i categories",
+    },
+    "import_appearances": {
+        "en": "Terminal appearances",
+        "es": "Apariencias de terminal",
+        "ca": "Aparences de terminal",
+    },
+    "import_keep": {
+        "en": "Keep both copies if there is a match",
+        "es": "Conservar ambas copias si hay coincidencias",
+        "ca": "Conserva totes dues còpies si hi ha coincidències",
+    },
+    "import_replace": {
+        "en": "Replace selected categories",
+        "es": "Sobrescribir las categorías seleccionadas",
+        "ca": "Sobreescriu les categories seleccionades",
+    },
+    "import_required": {
+        "en": "{category} is needed for {sources}.",
+        "es": "«{sources}» necesita «{category}».",
+        "ca": "«{sources}» necessita «{category}».",
+    },
+    "import_replace_warning": {
+        "en": "This replaces all records in the selected categories. Empty lists clear existing records.",
+        "es": "Se sustituirán todos los registros de las categorías seleccionadas. Las listas vacías borrarán los registros actuales.",
+        "ca": "Se substituiran tots els registres de les categories seleccionades. Les llistes buides esborraran els registres actuals.",
+    },
+    "import_in_use": {
+        "en": "A terminal or editor may still use this profile. Keep both copies or save your work and restart Termia before replacing it.",
+        "es": "Un terminal o editor puede seguir usando este perfil. Conserva ambas copias o guarda tu trabajo y reinicia Termia antes de sustituirlo.",
+        "ca": "Un terminal o editor pot continuar fent servir aquest perfil. Conserva totes dues còpies o desa la feina i reinicia Termia abans de substituir-lo.",
+    },
+    "import_conflict": {
+        "en": "Other data depends on the records being replaced. Choose to keep both copies or change the selection.",
+        "es": "Otros datos dependen de los registros que vas a sustituir. Elige conservar ambas copias o cambia la selección.",
+        "ca": "Altres dades depenen dels registres que substituiràs. Tria conservar totes dues còpies o canvia la selecció.",
+    },
+    "import_invalid_file": {
+        "en": "The file cannot be read or contains invalid data.",
+        "es": "No se puede leer el archivo o contiene datos no válidos.",
+        "ca": "No es pot llegir el fitxer o conté dades no vàlides.",
+    },
+    "import_write_failed": {
+        "en": "Could not save the import. Reopen the profile before trying again.",
+        "es": "No se pudo guardar la importación. Vuelve a abrir el perfil antes de intentarlo de nuevo.",
+        "ca": "No s’ha pogut desar la importació. Torna a obrir el perfil abans de tornar-ho a provar.",
+    },
+    "import_changed": {
+        "en": "The profile or open terminals changed. Reopen the profile before importing again.",
+        "es": "Han cambiado el perfil o los terminales abiertos. Vuelve a abrir el perfil antes de importar de nuevo.",
+        "ca": "Hi ha hagut canvis al perfil o als terminals oberts. Torna a obrir el perfil abans de tornar a importar.",
+    },
+    "import_incomplete": {
+        "en": "Reopen a complete profile before importing.",
+        "es": "Vuelve a abrir un perfil completo antes de importar.",
+        "ca": "Torna a obrir un perfil complet abans d’importar.",
+    },
+    "import_missing_profiles": {
+        "en": "Workspaces are unavailable because they refer to missing connections or local terminals.",
+        "es": "Los espacios de trabajo hacen referencia a conexiones o terminales locales ausentes y no se pueden importar.",
+        "ca": "Els espais de treball fan referència a connexions o terminals locals absents i no es poden importar.",
+    },
+    "import_empty_selection": {
+        "en": "No records to add in these categories.",
+        "es": "No hay registros que añadir en estas categorías.",
+        "ca": "No hi ha registres per afegir en aquestes categories.",
+    },
+}
 
 
 TERMINAL_APPEARANCE_MESSAGES = {

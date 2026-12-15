@@ -12,6 +12,7 @@ from uuid import uuid4
 from gi.repository import GLib
 
 from termia.app import TermiaApp, TermiaWindow
+from termia.config_io import write_connections_file
 from termia.models import Server
 from termia.stores import ConnectionStore
 from tests.notes_plugin_support import notes_source, notes_source_available
@@ -176,6 +177,35 @@ class StartupSidebarTests(unittest.TestCase):
                 self.assertNotIn("external:notes", window.tool_launcher.buttons)
 
     @unittest.skipUnless(notes_source_available, "requires external Notes source")
+    def test_hidden_draft_protects_server_until_notes_really_closes(self):
+        with self.window(with_notes=True) as window:
+            runtime = window.get_application().plugins
+            runtime.set_enabled("notes", True)
+            server = window.store.add_server("Before", "before.invalid", "tester", 22, None)
+            incoming = window.store.path.with_name("import.json")
+            replacement = Server(server.id, "After", "after.invalid", "tester")
+            write_connections_file(incoming, [], [replacement], [], "plain")
+
+            def problem():
+                with patch("termia.config_actions.present_import_dialog") as present:
+                    window.import_connection_file(incoming)
+                review = present.call_args.args[2]
+                review.selected.add("connections")
+                self.assertIsNone(review.problem())
+                review.keep_both = False
+                return review.problem()
+
+            window.show_server_notes(server.id)
+            editor = runtime.plugins["notes"].instance._editor
+            self.assertFalse(window.store.data.notes)
+            self.assertEqual(problem(), "import_in_use")
+            editor.window.close()
+            self.assertFalse(editor.window.get_visible())
+            self.assertEqual(problem(), "import_in_use")
+            runtime.set_enabled("notes", False)
+            self.assertIsNone(problem())
+
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
     def test_notes_routes_scopes_and_blocks_disable_until_the_draft_saves(self):
         with self.window(with_notes=True) as window:
             runtime = window.get_application().plugins
@@ -198,6 +228,7 @@ class StartupSidebarTests(unittest.TestCase):
                 self.assertFalse(window.shutdown_in_progress)
                 self.assertTrue(runtime.plugins["notes"].requested_enabled)
                 self.assertEqual(notes.editor_content(), "Synthetic saved draft")
+                self.assertIn(server.id, window.get_application().editor_server_ids)
 
             runtime.set_enabled("notes", False)
             self.assertIsNone(runtime.plugins["notes"].instance)

@@ -16,9 +16,9 @@ from .config_io import (
     MissingMasterPasswordError,
     StorageLimitError,
     export_connections_file,
-    load_store_data_from_json,
     write_connections_file,
 )
+from .connection_import import ConnectionImport, ImportRevision, ImportTargetChanged
 from .constants import (
     CONFIG_DIR,
     DATA_FILE,
@@ -30,6 +30,7 @@ from .constants import (
     STATISTICS_FILE,
 )
 from .dialog_window import DialogWindow
+from .import_dialog import present_import_dialog
 
 
 class ConfigActionsMixin:
@@ -192,27 +193,80 @@ class ConfigActionsMixin:
                 self.import_connection_file(Path(file.get_path()))
             except MissingMasterPasswordError:
                 self.present_connection_import_password(Path(file.get_path()))
-            except (OSError, ValueError, TypeError) as exc:
-                self.toast_label.set_error(self.t("import_config_failed").format(error=exc))
+            except StorageLimitError:
+                self.toast_label.set_error(self.t("storage_limit_rejected"))
+            except (OSError, ValueError, TypeError, RecursionError):
+                self.toast_label.set_error(self.t("import_config_failed").format(error=self.t("import_invalid_file")))
 
-    def import_connection_file(self, path: Path, password: str | None = None) -> bool:
-        if not self.ensure_writable():
-            return False
-        imported = load_store_data_from_json(path, self.store.data, password)
-        if not self.ensure_writable():
-            return False
-        self.store.replace_configuration(imported)
-        self.apply_app_theme()
-        self.refresh_pane_appearances()
-        self.refresh_list()
-        self.toast_label.set_label(self.t("import_config_success"))
-        return True
+    def import_connection_file(
+        self, path: Path, password: str | None = None, *, unlock: DialogWindow | None = None,
+    ) -> None:
+        def writable():
+            if getattr(self, "shutdown_in_progress", False):
+                return False
+            if self.store.connection_data_incomplete:
+                self.toast_label.set_error(self.t("import_incomplete"))
+                return False
+            return self.ensure_writable()
+
+        if not writable():
+            if unlock is not None:
+                unlock.destroy()
+            return
+
+        def open_references():
+            app = self.get_application()
+            references = {("servers", key) for key in getattr(app, "editor_server_ids", ())}
+            registry = getattr(self, "session_registry", None)
+            if registry is None:
+                return frozenset(references)
+            for session in registry.sessions():
+                for pane in session.panes.values():
+                    if pane.retired:
+                        continue
+                    if pane.server_id:
+                        references.add(("servers", pane.server_id))
+                    if pane.local_profile_id:
+                        references.add(("local_terminals", pane.local_profile_id))
+                    if pane.appearance_profile_id:
+                        references.add(("terminal_appearances", pane.appearance_profile_id))
+            return frozenset(references)
+
+        revision = self.store.import_revision()
+        in_use = open_references()
+        review = ConnectionImport(path, password, self.store.data, in_use=in_use, revision=revision)
+        if unlock is not None:
+            unlock.destroy()
+
+        def apply():
+            if not writable():
+                return
+            try:
+                if not open_references().issubset(in_use):
+                    raise ImportTargetChanged
+                self.store.import_connection_selection(review)
+            except StorageLimitError:
+                self.toast_label.set_error(self.t("storage_limit_rejected"))
+                return
+            except ImportTargetChanged:
+                self.toast_label.set_error(self.t("import_changed"))
+                return
+            except (OSError, ValueError, TypeError):
+                self.toast_label.set_error(self.t("import_write_failed"))
+                return
+            self.selected = None
+            self.apply_app_theme()
+            self.refresh_pane_appearances()
+            self.refresh_list()
+            self.toast_label.set_label(self.t("import_config_success"))
+
+        present_import_dialog(self, self.t, review, apply)
 
     def present_connection_import_password(self, path: Path) -> None:
         dialog = DialogWindow(title=self.t("import_config_unlock_title"), transient_for=self, modal=True)
         dialog.set_resizable(False)
         dialog.set_default_size(460, -1)
-        self.add_dialog_action_buttons(dialog, self.t("import_config"))
+        self.add_dialog_action_buttons(dialog, self.t("continue"))
         content = dialog.get_content_area()
         content.set_spacing(12)
         for side in ("top", "bottom", "start", "end"):
@@ -224,13 +278,19 @@ class ConfigActionsMixin:
         content.append(entry)
         error = Gtk.Label(wrap=True, xalign=0)
         content.append(error)
-        dialog.connect("response", self.on_connection_import_password_response, path, entry, error)
+        try:
+            revision = self.store.import_revision()
+        except OSError:
+            dialog.destroy()
+            self.toast_label.set_error(self.t("import_changed"))
+            return
+        dialog.connect("response", self.on_connection_import_password_response, path, entry, error, revision)
         dialog.present()
         entry.grab_focus()
 
     def on_connection_import_password_response(
         self, dialog: DialogWindow, response: Gtk.ResponseType, path: Path,
-        entry: Gtk.PasswordEntry, error: Gtk.Label,
+        entry: Gtk.PasswordEntry, error: Gtk.Label, revision: ImportRevision,
     ) -> None:
         if response != Gtk.ResponseType.OK or not self.ensure_writable():
             entry.set_text("")
@@ -243,13 +303,20 @@ class ConfigActionsMixin:
             entry.grab_focus()
             return
         try:
-            self.import_connection_file(path, password)
+            if self.store.import_revision() != revision:
+                self.toast_label.set_error(self.t("import_changed"))
+                dialog.destroy()
+                return
+            self.import_connection_file(path, password, unlock=dialog)
+            return
         except InvalidMasterPasswordError:
             error.set_label(self.t("import_config_unlock_wrong"))
             entry.grab_focus()
             return
-        except (OSError, ValueError, TypeError) as exc:
-            self.toast_label.set_error(self.t("import_config_failed").format(error=exc))
+        except StorageLimitError:
+            self.toast_label.set_error(self.t("storage_limit_rejected"))
+        except (OSError, ValueError, TypeError, RecursionError):
+            self.toast_label.set_error(self.t("import_config_failed").format(error=self.t("import_invalid_file")))
         dialog.destroy()
 
     def on_import_asbru_config(self) -> None:

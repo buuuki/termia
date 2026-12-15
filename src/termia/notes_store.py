@@ -21,6 +21,7 @@ from .notes_io import (
     atomic_write,
     decode_notes_payload,
     notes_from_payload,
+    read_notes_file,
     stored_notes_bytes,
     write_notes_file,
 )
@@ -86,6 +87,14 @@ class NotesFileStore:
             storage_mode,
             password,
         )
+
+    def saved_server_ids(self, password: str | None) -> set[str]:
+        """Read associations without reloading, migrating or saving the notes file."""
+        try:
+            notes, categories = read_notes_file(self.path, password)
+        except FileNotFoundError:
+            return set()
+        return {item.server_id for item in (*notes, *categories) if item.server_id}
 
     def prepare_replacement(
         self, notes: list[Note], categories: list[NoteCategory], storage_mode: str, password: str | None,

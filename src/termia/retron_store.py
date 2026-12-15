@@ -38,6 +38,20 @@ def validate_presets(presets: object) -> dict:
     return result
 
 
+def validate_library(document: dict) -> tuple[dict, dict, str | None]:
+    """Validate a saved library without constructing a store or applying a theme."""
+    if type(document.get("schema_version")) is not int or document["schema_version"] != 2:
+        raise ValueError("Unsupported Retron library version")
+    if set(document) != {"schema_version", "current", "presets", "active_name"}:
+        raise ValueError("Invalid Retron library")
+    result = validate_profile(document["current"])
+    presets = validate_presets(document["presets"])
+    active = document["active_name"]
+    if active is not None and (not isinstance(active, str) or active not in presets or presets[active] != result):
+        raise ValueError("Invalid active Retron preset")
+    return result, presets, active
+
+
 class RetronStore:
     def __init__(self, path: Path, can_write):
         self.path = path
@@ -57,13 +71,7 @@ class RetronStore:
                 raise ValueError("Retron profile is too large")
             document = json.loads(raw)
             if isinstance(document, dict) and type(document.get("schema_version")) is int and document["schema_version"] == 2:
-                if set(document) != {"schema_version", "current", "presets", "active_name"}:
-                    raise ValueError("Invalid Retron library")
-                result = validate_profile(document["current"])
-                presets = validate_presets(document["presets"])
-                active = document["active_name"]
-                if active is not None and (not isinstance(active, str) or active not in presets or presets[active] != result):
-                    raise ValueError("Invalid active Retron preset")
+                result, presets, active = validate_library(document)
                 self.presets = presets
                 self.active_name = active
             else:

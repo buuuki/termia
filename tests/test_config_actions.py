@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import tempfile
 import unittest
 from dataclasses import asdict
@@ -23,7 +25,8 @@ from termia.models import (
     StoreData,
     TerminalAppearance,
 )
-from termia.notes_io import encode_notes_export
+from termia.notes_io import encode_notes_export, write_notes_file
+from termia.profile_transaction import sync_directory
 from termia.stores import ConnectionStore
 
 
@@ -351,9 +354,38 @@ class ConnectionImportTests(unittest.TestCase):
                 self.assertEqual(self.store.data.servers[0].name, "Existing")
                 self.assertEqual(self.store.path.read_bytes(), self.original)
 
+    def review_connections(self):
+        def checks(widget):
+            if isinstance(widget, Gtk.CheckButton):
+                yield widget
+            child = widget.get_first_child()
+            while child is not None:
+                yield from checks(child)
+                child = child.get_next_sibling()
+
+        dialog = next(window for window in Gtk.Window.list_toplevels()
+                      if isinstance(window, DialogWindow) and window.get_transient_for() == self.host
+                      and window.get_visible())
+        controls = list(checks(dialog.get_content_area()))
+        confirm = dialog.get_widget_for_response(Gtk.ResponseType.OK)
+        self.assertFalse(confirm.get_sensitive())
+        self.assertTrue(controls[-2].get_active())
+        controls[0].set_active(True)
+        controls[-1].set_active(True)
+        return dialog, confirm
+
+    def replace_connections(self):
+        _, confirm = self.review_connections()
+        self.assertTrue(confirm.get_sensitive())
+        confirm.emit("clicked")
+
     def test_legacy_connection_import_without_local_terminals(self):
         self.incoming.write_text(json.dumps({"groups": [], "servers": []}))
+        self.store.add_local_terminal("Local", "", "/bin/sh", "", "", "")
         self.select()
+        self.assertTrue(self.store.data.servers)
+        self.replace_connections()
+        self.assertEqual([p.name for p in self.store.data.local_terminals], ["Local"])
         self.host.toast_label.set_label.assert_called_once_with("import_config_success")
         self.assertEqual(self.store.data.servers, [])
 
@@ -367,6 +399,8 @@ class ConnectionImportTests(unittest.TestCase):
         self.assertEqual(self.store.path.read_bytes(), self.original)
         entry.set_text("synthetic-file-password")
         dialog.get_widget_for_response(Gtk.ResponseType.OK).emit("clicked")
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+        self.replace_connections()
         self.assertEqual(self.store.data.servers[0].id, "incoming")
         self.assertEqual(self.store.data.notes, [self.note])
         self.assertIsNone(self.store.master_password)
@@ -378,6 +412,8 @@ class ConnectionImportTests(unittest.TestCase):
         dialog, entry, _ = self.prompt()
         entry.set_text("synthetic-file-password")
         dialog.response(Gtk.ResponseType.OK)
+        self.assertEqual(self.store.data.servers[0].name, "Existing")
+        self.replace_connections()
         self.assertEqual(self.store.master_password, "synthetic-profile-password")
         self.assertEqual(read_connections_payload(self.store.path, "synthetic-profile-password")
                          ["servers"][0]["id"], "incoming")
@@ -433,6 +469,196 @@ class ConnectionImportTests(unittest.TestCase):
         self.host.toast_label.set_error.assert_called_once()
         self.assertEqual(self.store.path.read_bytes(), self.original)
 
+    def test_destination_change_during_password_prompt_cancels_import(self):
+        dialog, entry, _ = self.prompt()
+        write_connections_file(self.store.path, [], [], [], "plain")
+        changed = self.store.path.read_bytes()
+        entry.set_text("synthetic-file-password")
+        dialog.response(Gtk.ResponseType.OK)
+        self.host.toast_label.set_error.assert_called_once_with("import_changed")
+        self.assertEqual(self.store.path.read_bytes(), changed)
+        self.assertFalse(dialog.get_visible())
+
+    def test_duplicate_keys_cannot_be_mistaken_for_an_empty_category(self):
+        self.incoming.write_text('{"groups": [], "servers": [{}], "servers": []}')
+        self.select()
+        self.host.toast_label.set_error.assert_called_once()
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+
+    def test_invalid_unselected_destination_data_is_not_overwritten(self):
+        self.store.save_settings()
+        broken = json.loads(self.original)
+        broken["workspaces"] = [{"id": "w", "name": "Saved", "tabs": [{"layout": {"type": "broken"}}]}]
+        self.store.path.write_text(json.dumps(broken))
+        before = self.store.path.read_bytes()
+        self.store.load()
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.assertFalse(self.store.data.workspaces[0].tabs)
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        self.replace_connections()
+        self.host.toast_label.set_error.assert_called_once_with("import_changed")
+        self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_omitted_defaults_allow_import_and_preserve_unselected_profiles(self):
+        self.store.save_settings()
+        stored = json.loads(self.original)
+        del stored["servers"][0]["terminal_appearance_id"]
+        del stored["workspaces"]
+        stored["local_terminals"] = [{"id": "shell", "name": "Shell", "password": ""}]
+        self.store.path.write_text(json.dumps(stored))
+        self.store.load()
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        self.replace_connections()
+        self.host.toast_label.set_label.assert_called_once_with("import_config_success")
+        self.store.load()
+        self.assertFalse(self.store.data.servers)
+        self.assertEqual(self.store.data.local_terminals, [LocalTerminalProfile("shell", "Shell")])
+
+    def test_workspace_defaults_survive_an_unrelated_import(self):
+        self.store.save_settings()
+        stored = json.loads(self.original)
+        pane = {"type": "pane", "connection_type": "local", "connection_id": ""}
+        split = {"type": "split", "orientation": "horizontal", "start": pane, "end": pane}
+        stored["workspaces"] = [
+            {"id": "empty", "name": "Empty"},
+            {"id": "split", "name": "Split", "tabs": [{"layout": split}]},
+        ]
+        self.store.path.write_text(json.dumps(stored))
+        self.store.load()
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        self.replace_connections()
+        self.host.toast_label.set_label.assert_called_once_with("import_config_success")
+        self.store.load()
+        empty, workspace = self.store.data.workspaces
+        self.assertEqual(empty.tabs, [])
+        self.assertEqual(workspace.tabs[0]["layout"], {**split, "position": 0.5})
+
+    def test_external_notes_cannot_be_reassigned_to_a_replacement_server(self):
+        server = self.store.data.servers[0]
+        replacement = Server(server.id, "Replacement", "replacement.test", "synthetic")
+        write_connections_file(self.incoming, [], [replacement], [], "plain")
+        notes = self.store.notes_file_store.path
+        self.select()
+        _, confirm = self.review_connections()
+        self.assertTrue(confirm.get_sensitive())
+        write_notes_file(notes, [], [NoteCategory("Attached", server.id)], "plain")
+        restored = notes.read_bytes()
+        confirm.emit("clicked")
+        # A second review must still detect the change made since loading.
+        self.select()
+        self.replace_connections()
+        self.assertEqual(self.host.toast_label.set_error.call_count, 2)
+        self.host.toast_label.set_error.assert_called_with("import_changed")
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+        self.assertEqual(notes.read_bytes(), restored)
+        self.store.load()
+        self.assertEqual(self.store.data.servers[0], server)
+        self.assertEqual(self.store.data.note_categories, [NoteCategory("Attached", server.id)])
+
+    def test_external_write_after_journal_sync_survives_reopen(self):
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        journal = self.store.configuration_change.path
+        changed = []
+
+        def sync(directory):
+            sync_directory(directory)
+            if journal.exists() and not changed:
+                write_connections_file(self.store.path, [], [], [LocalTerminalProfile("shell", "Shell")], "plain")
+                changed.append(self.store.path.read_bytes())
+
+        with patch("termia.profile_transaction.sync_directory", side_effect=sync):
+            self.replace_connections()
+        self.host.toast_label.set_error.assert_called_once_with("import_changed")
+        self.assertFalse(journal.exists())
+        self.assertEqual(self.store.data.servers[0].name, "Existing")
+        self.store.close()
+        self.store = ConnectionStore(
+            self.root / "connections.json", self.root / "settings.json",
+            self.root / "statistics.json", self.root / "lock", self.root / "history",
+        )
+        self.assertEqual(changed, [self.store.path.read_bytes()])
+        self.assertEqual(self.store.data.local_terminals[0].id, "shell")
+
+    def test_external_note_change_while_staging_destination_cancels_import(self):
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        notes = self.store.notes_file_store.path
+        restored = []
+        original_sync = os.fsync
+
+        def sync(descriptor):
+            original_sync(descriptor)
+            if self.store.configuration_change.path.exists() and stat.S_ISREG(os.fstat(descriptor).st_mode):
+                notes.write_bytes(b'{"notes": []}')
+                restored.append(notes.read_bytes())
+
+        with patch("termia.config_io.os.fsync", side_effect=sync):
+            self.replace_connections()
+        self.assertEqual(restored, [notes.read_bytes()])
+        self.host.toast_label.set_error.assert_called_once_with("import_changed")
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+        self.assertEqual(list(self.root.glob(".connections.json.*")), [])
+
+    def test_change_during_recovery_snapshot_does_not_replace_the_new_file(self):
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        changed = []
+
+        def read(path):
+            snapshot = config_io.read_storage_bytes(path)
+            if path == self.store.path:
+                write_connections_file(path, [], [], [], "obfuscated")
+                changed.append(path.read_bytes())
+            return snapshot
+
+        with patch("termia.profile_transaction.read_storage_bytes", side_effect=read):
+            self.replace_connections()
+        self.assertEqual(changed, [self.store.path.read_bytes()])
+        self.assertFalse(self.store.configuration_change.path.exists())
+        self.host.toast_label.set_error.assert_called_once_with("import_changed")
+
+    def test_selective_import_write_failure_keeps_profile(self):
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        attempted = []
+
+        def write(path, *contents, **kwargs):
+            if path == self.store.path and not attempted:
+                attempted.append(path)
+                raise OSError("synthetic write failure")
+            return atomic_write(path, *contents, **kwargs)
+
+        with patch("termia.profile_transaction.atomic_write", side_effect=write):
+            self.replace_connections()
+        self.assertEqual(attempted, [self.store.path])
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+        self.assertEqual(self.store.data.servers[0].name, "Existing")
+        self.assertFalse(self.store.configuration_change.path.exists())
+        self.host.toast_label.set_error.assert_called_once_with("import_write_failed")
+
+    def test_selective_import_sync_failure_after_replacement_rolls_back(self):
+        write_connections_file(self.incoming, [], [], [], "plain")
+        self.select()
+        replaced = []
+
+        def sync(directory):
+            if not replaced and self.store.path.read_bytes() != self.original:
+                replaced.append(self.store.path.read_bytes())
+                raise OSError("synthetic directory sync failure")
+            sync_directory(directory)
+
+        with patch("termia.profile_transaction.sync_directory", side_effect=sync):
+            self.replace_connections()
+        self.assertEqual(len(replaced), 1)
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+        self.assertEqual(self.store.data.servers[0].name, "Existing")
+        self.assertFalse(self.store.configuration_change.path.exists())
+        self.host.toast_label.set_error.assert_called_once_with("import_write_failed")
+
     def test_profile_replacement_restores_notes_links_and_shortcuts_on_failure(self):
         server_id = self.store.data.servers[0].id
         self.store.add_note_category("Attached", server_id)
@@ -444,8 +670,17 @@ class ConnectionImportTests(unittest.TestCase):
         file_contents = [path.read_bytes() for path in paths]
         write_connections_file(self.incoming, [], [], [], "plain")
 
+        self.select()
+        dialog, confirm = self.review_connections()
+        self.assertFalse(confirm.get_sensitive())
+        dialog.response(Gtk.ResponseType.CANCEL)
+        self.assertEqual([path.read_bytes() for path in paths], file_contents)
+
+        def replace_all():
+            self.store.replace_configuration(config_io.load_store_data_from_json(self.incoming, self.store.data))
+
         for mode, replace_configuration in (
-            ("import", lambda: self.host.import_connection_file(self.incoming)),
+            ("replace", replace_all),
             ("clear", self.store.clear_configuration),
         ):
             for failed_path in paths:
@@ -472,7 +707,7 @@ class ConnectionImportTests(unittest.TestCase):
                     self.assertEqual([path.read_bytes() for path in paths], file_contents)
                     self.assertFalse(self.store.configuration_change.path.exists())
 
-        self.assertTrue(self.host.import_connection_file(self.incoming))
+        replace_all()
         self.assertEqual(self.store.data.servers, [])
         self.assertIsNone(self.store.data.notes[-1].server_id)
         self.assertIn(NoteCategory("Attached"), self.store.data.note_categories)
@@ -483,5 +718,7 @@ class ConnectionImportTests(unittest.TestCase):
         with patch.object(self.host, "present_connection_import_password") as prompt:
             self.select()
             prompt.assert_not_called()
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+        self.replace_connections()
         self.assertEqual(self.store.data.servers, [])
         self.assertEqual(self.store.data.notes, [self.note])
