@@ -264,7 +264,7 @@ de l'escriptori.
 ### Requisits
 
 Python 3.10+, GTK 4, GtkSourceView 5 i l'espai VTE per a GTK 4 `Vte 3.91`.
-Les comprovacions es fan en laboratoris Ubuntu 24.04 i 26.04.
+El Termia es prova a Ubuntu 24.04 i 26.04.
 Ubuntu 22.04 i anteriors no proporcionen el VTE per a GTK 4 necessari.
 
 ## Actualitzacions
@@ -445,7 +445,6 @@ i no té necessàriament la mateixa suma de comprovació.
 ## Documentació
 
 - [Contribució i validació](../CONTRIBUTING.md)
-- [Laboratoris Docker](../tools/docker-lab/README.ca.md)
 - [Versionat](VERSIONING.md) i [migracions de dades](STORAGE_MIGRATIONS.md)
 - [Arquitectura](architecture/overview.md)
 

@@ -76,6 +76,11 @@
 - Keep conflicting add-on operations from being staged across instances and show rejected snippet sends in the preview (#627).
 - Open sidebar context menus on button release to avoid a GTK warning when changing selection (#621).
 
+### Removed
+
+- Retire the bundled desktop and upgrade test environments. Keep updater
+  checks in the application test suite (#638).
+
 ## 0.6.6-beta - 2026-12-09
 
 Integrated beta since `0.6.5-beta`. This release adds the signed add-on catalog

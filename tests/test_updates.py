@@ -118,6 +118,33 @@ class DownloadTests(unittest.TestCase):
         with self.assertRaises(UpdateError):
             OfficialRedirects().redirect_request(None, None, 302, "", {}, "https://example.org/")
 
+    def test_nonofficial_initial_urls_never_reach_the_network(self):
+        for url in ("file:///synthetic-unread", "http://github.com/buuuki/termia/releases/download/a/b",
+                    "https://example.invalid/synthetic.deb"):
+            with self.subTest(url=url):
+                client = self.client(b"")
+                with self.assertRaisesRegex(UpdateError, "^update_untrusted$"):
+                    client.read(url, Event(), 10)
+                client.opener.open.assert_not_called()
+
+    def test_client_redirects_reject_downgrades_and_nonofficial_hosts(self):
+        client = ReleaseClient()
+        redirects = next(handler for handler in client.opener.handlers
+                         if isinstance(handler, OfficialRedirects))
+        for target in ("http://release-assets.githubusercontent.com/synthetic",
+                       "file:///synthetic-unread", "https://example.invalid/synthetic.deb"):
+            with self.subTest(target=target), self.assertRaisesRegex(UpdateError, "^update_untrusted$"):
+                redirects.redirect_request(None, None, 302, "", {}, target)
+
+    def test_in_memory_download_enforces_size_limit(self):
+        data = b"synthetic package"
+        client = self.client(data)
+        url = f"{REPOSITORY}/releases/download/a/b"
+        self.assertEqual(client.read(url, Event(), len(data)), data)
+        self.assertEqual(client.opener.open.call_args.args[0].full_url, url)
+        with self.assertRaisesRegex(UpdateError, "^update_untrusted$"):
+            client.read(url, Event(), len(data) - 1)
+
     def test_malformed_metadata_and_network_errors(self):
         for data in [b"not json", b'{}', b'[1]']:
             with self.assertRaises(UpdateError):

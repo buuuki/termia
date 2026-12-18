@@ -26,8 +26,8 @@ user-local launcher. It does not modify repository files.
 Run setup after source updates and before restarting, especially when a release
 adds system dependencies. Missing mandatory checks must propagate failure even
 when `run_checks()` is called as a Bash conditional; do not rely on errexit
-inside that condition. See [Docker upgrade validation](docs/DOCKER_UPGRADE_VALIDATION.md)
-for the beta.3-to-beta.4 trials, privilege boundaries and release-time checks.
+inside that condition. Follow the [setup and upgrade checks](docs/REGRESSION_CHECKS.md#setup-and-upgrade-compatibility)
+for Debian packages and source installations.
 
 Run Termia from the checkout with:
 
@@ -88,11 +88,6 @@ needed, and record the result in the release issue before publication.
 - Keep CSS scoped to Termia classes where practical and avoid unintended GTK/VTE overrides.
 
 ## Validation
-
-For an isolated browser desktop and SSH/memory/lifecycle diagnostics, see the
-Docker laboratory guides in [English](tools/docker-lab/README.md),
-[Spanish](tools/docker-lab/README.es.md) and [Catalan](tools/docker-lab/README.ca.md).
-Docker is optional for normal development and does not replace the checks below.
 
 At minimum, run syntax checks for touched Python and shell files. For a broad validation pass, run:
 
