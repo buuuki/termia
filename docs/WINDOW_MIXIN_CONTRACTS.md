@@ -97,6 +97,13 @@ Some mixins add transient state after construction:
   successful import refreshes affected controls and panes in the running window.
   If a conflict blocks writes, `refresh_translated_chrome()` updates the
   read-only badge, action sensitivity and tooltips.
+- For exports that include Notes, the application asks the editor to save
+  pending drafts without closing it. A failed save cancels the whole export.
+- Before an import replaces notes or detaches them from servers, the host
+  checks the destination for external changes before asking the editor to
+  save drafts. A conflict blocks writes and leaves the editor open. A draft
+  saved by Termia during confirmation invalidates the preview. The window
+  prompts for a new import and keeps the profile writable without a restart.
 - Cross-mixin dependency: `SidebarMixin.refresh_list()`.
 
 ### `ConnectionDialogsMixin`

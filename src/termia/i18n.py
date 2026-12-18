@@ -138,6 +138,16 @@ IMPORT_MESSAGES = {
         "es": "Guarda los borradores antes de importar. Si el editor de Notas está abierto, se cerrará.",
         "ca": "Desa els esborranys abans d’importar. Si l’editor de Notes està obert, es tancarà.",
     },
+    "import_review_again": {
+        "en": "The profile changed during review. Import the file again to review the updated data.",
+        "es": "El perfil ha cambiado durante la revisión. Vuelve a importar el archivo para revisar los datos actualizados.",
+        "ca": "El perfil ha canviat durant la revisió. Torna a importar el fitxer per revisar les dades actualitzades.",
+    },
+    "export_notes_unsaved": {
+        "en": "Could not save pending notes. No file was exported.",
+        "es": "No se pudieron guardar las notas pendientes. No se exportó ningún archivo.",
+        "ca": "No s’han pogut desar les notes pendents. No s’ha exportat cap fitxer.",
+    },
     "import_notes_in_use": {
         "en": "Could not close the Notes editor. Save your changes and try importing again.",
         "es": "No se pudo cerrar el editor de Notas. Guarda los cambios y vuelve a importar.",

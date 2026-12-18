@@ -153,6 +153,11 @@ Never connect to a real server or run an imported startup command.
   profiles. Verify that only encrypted exports require the source master
   password. Cancel the file chooser, simulate write failure and try a protected
   profile path. Preserve the existing file. Check successful exports use `0600`.
+- Export Notes together with another category while a draft is pending.
+  Verify the export includes the saved draft and the editor stays open.
+  Repeat with a draft save failure. Verify that Termia cancels the entire
+  export, preserves any existing destination file and keeps the unsaved text
+  in the open editor.
 - Open **Import configuration**. Check available categories start selected,
   list counts show current and incoming values, and Cancel has focus. Cancel
   and reopen to verify no change. Import into each storage mode. Preserve
@@ -182,6 +187,13 @@ Never connect to a real server or run an imported startup command.
 - Check read-only, locked and incomplete destinations, a visible snippet
   manager and affected open terminals or editors. Block unsafe imports.
   Change a destination file after preview and confirm the edit survives.
+- With a draft pending, change the destination notes file externally before
+  confirming a Notes import. Check that Termia blocks writes before saving
+  the draft, preserves the external edit and keeps the editor and draft open.
+- Repeat in a writable profile without external edits. Let Termia save the
+  draft during confirmation. Verify it preserves the draft, applies none of
+  the selected categories and prompts for a new import. Reopen **Import
+  configuration** without restarting Termia and check the updated counts.
 - In isolated profiles, replace valid connections, notes or settings after
   loading and before changing storage mode. Repeat with connections and
   notes before changing the master password. Include missing files and a

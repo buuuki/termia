@@ -347,9 +347,18 @@ When importing preferences, shortcut values must be text. Retained statistics
 prevent reusing a removed server's ID if its identity cannot be verified.
 
 Installing Notes adds a seventh choice for notes and categories, even when
-the add-on is disabled. Select it alone or with other categories. Save drafts
-first. Include the original SSH connections to verify server links. Notes
-and categories without a verifiable link become personal.
+the add-on is disabled. Select it alone or with other categories. Include
+the original SSH connections to verify server links. Notes and categories
+without a verifiable link become personal.
+
+When exporting Notes, Termia saves pending drafts and keeps the editor open.
+If a draft cannot be saved, Termia cancels the entire export.
+
+Save drafts before importing Notes. If Termia detects an external change to
+the destination profile before saving a draft, it blocks writes and keeps
+the editor open. If Termia itself saves a draft during confirmation, the
+preview is out of date. Open **Import configuration** again to review the
+updated counts. You can do this without restarting Termia.
 
 **Import configuration** also accepts older standalone Notes exports with
 their original password if encrypted, even without the add-on. Termia backs

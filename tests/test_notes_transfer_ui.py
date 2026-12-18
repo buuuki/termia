@@ -22,7 +22,8 @@ class NotesTransferTests(unittest.TestCase):
         self.path.write_text(json.dumps(payload), encoding="utf-8")
         self.store = SimpleNamespace(
             connection_data_incomplete=False, encryption_locked=False, data=StoreData(),
-            import_revision=Mock(return_value=()), import_connections=Mock(),
+            import_revision=Mock(return_value=()), verified_profile_revision=Mock(return_value=()),
+            import_connections=Mock(),
         )
 
     def window(self):
@@ -93,7 +94,9 @@ class NotesTransferTests(unittest.TestCase):
         editor = Mock()
         plugin = SimpleNamespace(instance=editor, problem="", capabilities=("notes_data",))
         app = SimpleNamespace(plugins=SimpleNamespace(plugins={"notes": plugin}), editor_server_ids={"linked"})
-        app.prepare_notes_import = lambda: TermiaApp.prepare_notes_import(app)
+        app._notes_editors = lambda: TermiaApp._notes_editors(app)
+        app.prepare_notes_transfer = lambda: TermiaApp.prepare_notes_transfer(app)
+        app.close_notes_editors = lambda: TermiaApp.close_notes_editors(app)
         host = SimpleNamespace(
             get_application=lambda: app, ensure_writable=lambda: True, notes_installed=True,
             store=self.store, t=str, toast_label=Mock(), refresh_list=Mock(),

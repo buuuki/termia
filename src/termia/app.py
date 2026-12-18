@@ -59,7 +59,7 @@ from .optional_tools_dialog import CatalogActions, OptionalToolsDialog
 from .plugin_runtime import API_VERSION as ADDON_API_VERSION
 from .plugin_runtime import PluginRuntime
 from .preferences import PreferencesMixin
-from .profile_transaction import ProfileRecoveryError
+from .profile_transaction import ImportTargetChanged, ProfileRecoveryError
 from .retron_runtime import RetronRuntime
 from .retron_store import RetronStore
 from .session_observer import MetricsSessionObserver
@@ -195,7 +195,7 @@ class TermiaWindow(
         self.toast_hide_id: int | None = None
         app.initialize_plugins(
             self.store,
-            notes_ensure_writable=self.ensure_writable,
+            notes_ensure_writable=self.ensure_notes_writable,
             notes_show_error=self.toast_label.set_error,
             notes_show_toast=self.toast_label.set_label,
         )
@@ -448,6 +448,18 @@ class TermiaWindow(
 
     def t(self, key: str) -> str:
         return translate_key(key, self.store.data.app.language)
+
+    def ensure_notes_writable(self) -> bool:
+        if not self.ensure_writable():
+            return False
+        # The autosave timer can fire while a transfer dialog is still open.
+        try:
+            self.store.verified_profile_revision(include_settings=False)
+        except ImportTargetChanged:
+            self.refresh_translated_chrome()
+            self.toast_label.set_error(self.t("profile_changed_on_disk"))
+            return False
+        return True
 
     def ensure_writable(self) -> bool:
         if reason := _profile_block_reason(self.store):
@@ -1572,17 +1584,26 @@ class TermiaApp(Gtk.Application):
         for css_class in roles[role]:
             widget.add_css_class(css_class)
 
-    def prepare_notes_import(self) -> bool:
-        # A hidden editor can still own tabs and autosave callbacks. Close
-        # its workspace without changing activation or unloading the module.
-        editors = [
+    def _notes_editors(self):
+        # Hidden editors may still have pending drafts.
+        return [
             plugin for plugin in self.plugins.plugins.values()
             if plugin.instance is not None and "notes_data" in plugin.capabilities
         ]
+
+    def prepare_notes_transfer(self) -> bool:
         try:
-            if any(plugin.problem or plugin.instance.prepare_close() is not True for plugin in editors):
-                return False
-            for plugin in editors:
+            return all(
+                not plugin.problem and plugin.instance.prepare_close() is True
+                for plugin in self._notes_editors()
+            )
+        except Exception:
+            logger.exception("Cannot save pending notes before transfer")
+            return False
+
+    def close_notes_editors(self) -> bool:
+        try:
+            for plugin in self._notes_editors():
                 plugin.instance.close()
         except Exception:
             logger.exception("Cannot close Notes before importing data")

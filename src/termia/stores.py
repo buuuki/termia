@@ -1173,7 +1173,7 @@ class ConnectionStore:
             if store.path in written:
                 store.revision = written[store.path]
 
-    def _protection_revision(self, *, include_settings: bool) -> ImportRevision:
+    def verified_profile_revision(self, *, include_settings: bool) -> ImportRevision:
         # Never accept a change made before the operation as our starting point.
         # An unknown revision () cannot match the two observations per path.
         expected = self._data_revision + self.notes_file_store.revision
@@ -1264,7 +1264,7 @@ class ConnectionStore:
         if changing_protection or replacing_notes:
             # Even a notes-only import relies on the loaded profile's SSH
             # identities and protection mode, which can change before review.
-            revision = self._protection_revision(include_settings=True)
+            revision = self.verified_profile_revision(include_settings=True)
         else:
             revision = self.import_revision()
         if import_review is not None and import_review.revision is not None and revision != import_review.revision:
@@ -1706,7 +1706,7 @@ class ConnectionStore:
         if len(new_password) < 8:
             raise ValueError("Master passwords must contain at least 8 characters.")
 
-        revision = self._protection_revision(include_settings=False)
+        revision = self.verified_profile_revision(include_settings=False)
 
         def check_revision() -> None:
             if self.import_revision(include_settings=False) != revision:

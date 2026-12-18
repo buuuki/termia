@@ -47,6 +47,10 @@
 
 ### Fixed
 
+- Preserve external edits before saving Notes drafts during import. Request
+  a fresh review after local saves and keep existing exports intact when
+  pending notes cannot be saved (#629).
+
 - Protect notes, external preferences, migration copies and recovery files.
   Reject non-text shortcuts and unverified reuse of server counters. Keep
   read-only feedback consistent and isolate test profile copies (#629).

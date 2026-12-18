@@ -639,6 +639,17 @@ class ConnectionImportTests(unittest.TestCase):
         self.host.toast_label.set_error.assert_called_once()
         self.assertEqual(self.store.path.read_bytes(), self.original)
 
+    def test_local_draft_saved_during_password_prompt_is_in_new_review(self):
+        dialog, entry, _ = self.prompt()
+        draft = self.store.add_note("Saved", "Draft during unlock")
+        entry.set_text("synthetic-file-password")
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertFalse(self.store.read_only)
+        review, _ = self.review_connections()
+        review.response(Gtk.ResponseType.CANCEL)
+        self.assertIn(draft, self.store.data.notes)
+        self.assertEqual(self.store.path.read_bytes(), self.original)
+
     def test_destination_change_during_password_prompt_cancels_import(self):
         dialog, entry, _ = self.prompt()
         write_connections_file(self.store.path, [], [], [], "plain")

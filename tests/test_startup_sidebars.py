@@ -6,14 +6,15 @@ import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 from termia.app import TermiaApp, TermiaWindow
 from termia.config_io import write_connections_file
-from termia.models import Server
+from termia.models import Note, Server
+from termia.notes_io import export_notes_file, read_notes_file, write_notes_file
 from termia.stores import ConnectionStore
 from tests.notes_plugin_support import notes_source, notes_source_available
 
@@ -148,6 +149,87 @@ class StartupSidebarTests(unittest.TestCase):
                     window.body.set_position(100000)
                     wait_for(lambda: window.body.get_position()
                              == window.body.get_property("max-position"))
+
+    @contextmanager
+    def pending_notes_transfer(self):
+        with self.window(with_notes=True) as window:
+            runtime = window.get_application().plugins
+            runtime.set_enabled("notes", True)
+            window.store.save()
+            window.show_notes()
+            controller = runtime.plugins["notes"].instance
+            editor = controller._editor
+            editor.text_view.get_buffer().set_text("Pending draft")
+            editor.cancel_autosave()
+            incoming = window.store.path.with_name("transfer.json")
+            export_notes_file(incoming, [Note("incoming", "Sample", "Imported")], [])
+            try:
+                yield window, controller, incoming
+            finally:
+                controller.close()
+
+    @staticmethod
+    def confirm_notes_transfer(window, incoming):
+        with patch("termia.config_actions.present_sections_dialog") as present:
+            window.import_connection_file(incoming)
+        present.call_args.args[3]({"notes"})
+
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
+    def test_external_notes_survive_pending_draft_before_review(self):
+        with self.pending_notes_transfer() as (window, controller, incoming):
+            path = window.store.notes_file_store.path
+            original = write_notes_file(path, [Note("external", "Changed", "External edit")], [], "plain")
+            self.confirm_notes_transfer(window, incoming)
+            self.assertTrue(window.store.read_only)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(controller._editor.editor_content(), "Pending draft")
+            self.assertTrue(controller._editor.editor_dirty)
+
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
+    def test_autosave_during_import_review_preserves_external_notes(self):
+        with self.pending_notes_transfer() as (window, controller, incoming):
+            path = window.store.notes_file_store.path
+            with patch("termia.config_actions.present_sections_dialog") as present:
+                window.import_connection_file(incoming)
+            original = write_notes_file(path, [Note("external", "Changed", "External edit")], [], "plain")
+            controller._editor.on_autosave_timeout()
+            self.assertTrue(window.read_only_badge.get_visible())
+            self.assertTrue(controller._editor.editor_dirty)
+            present.call_args.args[3]({"notes"})
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(controller._editor.editor_content(), "Pending draft")
+
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
+    def test_editor_save_requires_new_review_without_locking_profile(self):
+        with self.pending_notes_transfer() as (window, controller, incoming):
+            path = window.store.notes_file_store.path
+            with patch.object(window.toast_label, "set_error") as notify:
+                self.confirm_notes_transfer(window, incoming)
+                notify.assert_called_once_with(window.t("import_review_again"))
+            self.assertFalse(window.store.read_only)
+            self.assertTrue(controller._editor.window.get_visible())
+            self.assertEqual(read_notes_file(path)[0][0].content, "Pending draft")
+            original = path.read_bytes()
+            self.confirm_notes_transfer(window, incoming)
+            self.assertIsNone(controller._editor)
+            self.assertEqual(read_notes_file(path)[0][0].content, "Imported")
+            self.assertEqual(next(path.parent.glob("notes.json.backup-*")).read_bytes(), original)
+
+    @unittest.skipUnless(notes_source_available, "requires external Notes source")
+    def test_failed_notes_save_preserves_export_and_editor_until_retry(self):
+        with self.pending_notes_transfer() as (window, controller, destination):
+            picker = Mock()
+            picker.save_finish.return_value = Gio.File.new_for_path(str(destination))
+            mode = window.store.data.app.connection_storage_mode
+            original = destination.read_bytes()
+            with patch.object(window.store.notes_file_store, "save", side_effect=OSError):
+                self.assertFalse(controller._editor.save_editor())
+                window.on_export_config_selected(picker, None, {"notes"}, mode)
+            self.assertEqual(destination.read_bytes(), original)
+            self.assertTrue(controller._editor.editor_dirty)
+            window.on_export_config_selected(picker, None, {"notes"}, mode)
+            self.assertIn(b"Pending draft", destination.read_bytes())
+            self.assertTrue(controller._editor.window.get_visible())
 
     @unittest.skipUnless(notes_source_available, "requires external Notes source")
     def test_notes_tool_labels_availability_and_window_reuse_across_themes(self):

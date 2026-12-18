@@ -370,9 +370,18 @@ originals. Si falta un perfil d’aparença, el Termia t’avisa i pot fer servi
 
 Quan instal·les Notes apareix una setena opció per a les notes i les seves
 categories, fins i tot si desactives el complement. Pots seleccionar-la sola
-o amb altres opcions. Desa primer els esborranys. Inclou les connexions SSH
-originals per verificar els vincles. Les notes i categories sense un vincle
-verificable passen a ser personals.
+o amb altres opcions. Inclou les connexions SSH originals per verificar els
+vincles. Les notes i categories sense un vincle verificable passen a ser personals.
+
+En exportar Notes, el Termia desa els esborranys pendents i manté obert
+l’editor. Si no pot desar algun esborrany, cancel·la tota l’exportació.
+
+Desa els esborranys abans d’importar Notes. Si el Termia detecta un canvi
+extern al perfil de destinació abans de desar un esborrany, bloqueja
+l’escriptura i manté obert l’editor. Si l’aplicació mateixa desa un esborrany
+en confirmar la importació, la previsualització queda desactualitzada.
+Torna a obrir **Importar configuració** per revisar les quantitats actualitzades
+sense reiniciar el Termia.
 
 **Importar configuració** també admet exportacions antigues de Notes, fins
 i tot sense el complement. Si estan xifrades, fes servir la contrasenya

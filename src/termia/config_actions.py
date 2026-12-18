@@ -172,7 +172,17 @@ class ConfigActionsMixin:
             self.toast_label.set_error(self.t("export_notes_unavailable"))
             return
         try:
+            if "notes" in categories:
+                if not self.store.read_only:
+                    self.store.verified_profile_revision(include_settings=True)
+                if not self.get_application().prepare_notes_transfer():
+                    self.toast_label.set_error(self.t("export_notes_unsaved"))
+                    return
             self.store.export_sections(Path(file.get_path()), categories)
+        except ImportTargetChanged:
+            self.refresh_translated_chrome()
+            self.toast_label.set_error(self.t("profile_changed_on_disk"))
+            return
         except FileExistsError:
             self.toast_label.set_error(self.t("export_exists"))
             return
@@ -260,12 +270,18 @@ class ConfigActionsMixin:
                     raise ImportTargetChanged
                 app = self.get_application()
                 if app is not None and (review.imports_notes or review.orphan_notes):
-                    # Preparing the editor can save a draft. Check before it
-                    # writes and let the store recheck before replacement.
-                    if self.store.import_revision() != revision:
-                        self.store.block_stale_profile()
-                        raise ImportTargetChanged
-                    if not app.prepare_notes_import():
+                    # A draft or sidebar preference can be saved during preparation.
+                    # Check against the loaded profile before allowing either write.
+                    if self.store.verified_profile_revision(include_settings=True) != revision:
+                        self.toast_label.set_error(self.t("import_review_again"))
+                        return
+                    if not app.prepare_notes_transfer():
+                        self.toast_label.set_error(self.t("import_notes_in_use"))
+                        return
+                    if self.store.verified_profile_revision(include_settings=True) != revision:
+                        self.toast_label.set_error(self.t("import_review_again"))
+                        return
+                    if not app.close_notes_editors():
                         self.toast_label.set_error(self.t("import_notes_in_use"))
                         return
                 previous = self.store.data.app
@@ -362,13 +378,13 @@ class ConfigActionsMixin:
             return
         try:
             if self.store.import_revision() != revision:
-                self.store.block_stale_profile()
-                self.refresh_translated_chrome()
-                self.toast_label.set_error(self.t("import_changed"))
-                dialog.destroy()
-                return
+                # A local autosave is safe here. No preview has been shown yet.
+                self.store.verified_profile_revision(include_settings=True)
             self.import_connection_file(path, password, unlock=dialog)
             return
+        except ImportTargetChanged:
+            self.refresh_translated_chrome()
+            self.toast_label.set_error(self.t("import_changed"))
         except InvalidMasterPasswordError:
             error.set_label(self.t("import_config_unlock_wrong"))
             entry.grab_focus()

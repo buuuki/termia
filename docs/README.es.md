@@ -370,9 +370,18 @@ originales. Si falta un perfil de apariencia, Termia avisa y puede usar
 
 Al instalar Notas aparece una séptima opción para las notas y sus categorías,
 incluso si desactivas el complemento. Puedes seleccionarla sola o junto con
-otras. Guarda antes los borradores. Incluye las conexiones SSH originales
-para verificar los vínculos. Las notas y categorías sin vínculo verificable
-pasan a ser personales.
+otras. Incluye las conexiones SSH originales para verificar los vínculos.
+Las notas y categorías sin vínculo verificable pasan a ser personales.
+
+Al exportar Notas, Termia guarda los borradores pendientes y mantiene abierto
+el editor. Si no puede guardar algún borrador, cancela toda la exportación.
+
+Guarda los borradores antes de importar Notas. Si Termia detecta un cambio
+externo en el perfil de destino antes de guardar un borrador, bloquea la
+escritura y mantiene abierto el editor. Si la propia aplicación guarda un
+borrador al confirmar la importación, la vista previa queda desactualizada.
+Vuelve a abrir **Importar configuración** para revisar las cantidades
+actualizadas sin reiniciar Termia.
 
 **Importar configuración** también admite exportaciones antiguas de Notas,
 incluso sin el complemento. Si están cifradas, usa su contraseña original.
