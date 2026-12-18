@@ -7,9 +7,7 @@ it is not a security certification or release approval.
 
 ## Scope
 
-The initial registry covers the 17 low-severity Bandit findings reviewed for
-#428 after executable paths, download redirects and trial-directory permissions
-were hardened. Only B404, B603 and B606 are eligible. There are no rule-wide,
+The active registry covers the updater and About dialog. Only B404, B603 and B606 are eligible. There are no rule-wide,
 directory-wide, severity-wide or wildcard acceptances. Ruff findings, other
 Bandit rules, and medium/high findings cannot use this registry.
 
@@ -76,21 +74,6 @@ metadata. All 17 finding entries, reasons, fingerprints, other context digests,
 analyzer versions and rules are retained. This does not authorize installation
 or release publication.
 
-## RDP configurator review for #454
-
-The requester approved absolute executable paths in `configure-rdp.py` and four
-individual low B404/B603 reviews. The three B607 findings are fixed, including
-the nested `env`, `grdctl` and `openssl` executables. The remaining calls configure
-only the synthetic lab account; credentials use stdin, validated record contents
-and private files. Certificate generation runs as `lab` with localhost names.
-This reviews subprocess execution, not the separate root ownership setup.
-No shell is involved.
-
-Bind these four occurrences to the script, desktop Dockerfile and its two
-startup services. Preserve the original 17 reviews, rule eligibility, analyzer
-pins and comparison base. The release comparison against `main` must show all
-21 reviews and zero blocking findings; this does not authorize publication.
-
 ## Context review for #554
 
 The updater's download client accepts an explicit URL validation callback for
@@ -119,15 +102,21 @@ environment filtering and authorization boundaries. This refresh covers only
 the `update_installers.py` context digest and preserves all existing findings
 and review decisions.
 
+## Retired test environments (#638)
+
+The 18 context records and 25 findings for the retired tools leave the
+registry with their sources. The seven remaining contexts, four findings
+and analyzer rules are unchanged.
+
 ## Validation
 
 ```bash
 python3 scripts/run_sandbox_tests.py tests.test_static_analysis
-python3 scripts/check_static_analysis.py --base origin/0.6.1-dev
+python3 scripts/check_static_analysis.py --base origin/0.6.7-dev
 ```
 
 Tests cover exact acceptance, visible reporting, extra occurrences, new files,
 changed guards and severity, stale/invalid registries, revision selection and
-real scanner/Git comparisons without executing the analyzed sources. For #428,
-expect 17 introduced low findings, 17 reviewed findings and zero blocking
-findings; the findings themselves must still be present in the report.
+real scanner/Git comparisons without executing the analyzed sources.
+Confirm that all remaining reviews match their sources and that no stale
+entries or new blocking findings remain.

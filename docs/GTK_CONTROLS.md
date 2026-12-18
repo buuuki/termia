@@ -161,7 +161,6 @@ terminal menus restore focus after VTE click handling. Nested terminal menus
 leave dismissal to the root and restore parent focus without reopening it.
 These are Termia-owned adjustments around the standard GTK controls, not new
 menu widgets. Tab/server/group arrows are drawn and positioned by GTK.
-See [the laboratory record](DOCKER_LABORATORY.md) for the investigations.
 
 ### Item 17: justified capture exception
 

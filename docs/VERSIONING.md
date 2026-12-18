@@ -416,21 +416,23 @@ name and confirm its SHA-256 still matches the approved package. Generate
 `SHA256SUMS` against that public filename.
 
 Upload only the approved package and checksums to a draft release. Obtain fresh
-metadata and downloads; use an ignored directory such as
-`tools/docker-lab/.runtime/release-check`. The example uses the published beta.4;
-substitute the approved tag and digest for the release being prepared:
+metadata and downloads in a fresh directory under the ignored `build/` tree.
+The example uses the published beta.4. Substitute the approved tag and digest
+for the release being prepared.
 
 ```bash
-gh api repos/buuuki/termia/releases/tags/v0.6.0-beta.4 > tools/docker-lab/.runtime/release-check/release.json
-gh release download v0.6.0-beta.4 --dir tools/docker-lab/.runtime/release-check
+mkdir -p build &&
+release_dir=$(mktemp -d build/release-check.XXXXXXXX) &&
+gh api repos/buuuki/termia/releases/tags/v0.6.0-beta.4 > "$release_dir/release.json" &&
+gh release download v0.6.0-beta.4 --dir "$release_dir" &&
 PYTHONPATH=src python3 scripts/check_release_assets.py \
-  --release-json tools/docker-lab/.runtime/release-check/release.json \
-  --assets tools/docker-lab/.runtime/release-check \
+  --release-json "$release_dir/release.json" \
+  --assets "$release_dir" \
   --sha256 a8f1582fd70eb12510b29522fe164b23e38c0f69850e63a0908de6844fa995b3 \
   --published
 ```
 
-Create the ignored directory first. Omit `--published` for the mandatory draft
+Omit `--published` for the mandatory draft
 check; it rejects an already published release. Metadata must come from the REST
 endpoint, not `gh release view`, whose JSON field names differ.
 

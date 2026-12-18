@@ -264,7 +264,7 @@ del escritorio.
 ### Requisitos
 
 Python 3.10+, GTK 4, GtkSourceView 5 y el namespace VTE para GTK 4 `Vte 3.91`.
-Las comprobaciones se realizan en laboratorios Ubuntu 24.04 y 26.04.
+Termia se prueba en Ubuntu 24.04 y 26.04.
 Ubuntu 22.04 y anteriores no proporcionan el VTE para GTK 4 necesario.
 
 ## Actualizaciones
@@ -445,7 +445,6 @@ y no tiene necesariamente la misma suma de comprobación.
 ## Documentación
 
 - [Contribución y validación](../CONTRIBUTING.md)
-- [Laboratorios Docker](../tools/docker-lab/README.es.md)
 - [Versionado](VERSIONING.md) y [migraciones de datos](STORAGE_MIGRATIONS.md)
 - [Arquitectura](architecture/overview.md)
 

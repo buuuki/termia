@@ -248,7 +248,7 @@ uses its own styling. This does not change the desktop's settings.
 ### Runtime requirements
 
 Python 3.10+, GTK 4, GtkSourceView 5, and the GTK 4 VTE namespace `Vte 3.91`.
-Validation uses Ubuntu 24.04 and 26.04 laboratories. Ubuntu 22.04 and earlier
+Termia is tested on Ubuntu 24.04 and 26.04. Ubuntu 22.04 and earlier
 do not provide the required GTK 4 VTE runtime.
 
 ## Updates
@@ -420,7 +420,6 @@ release asset and does not necessarily have the same checksum.
 ## Documentation
 
 - [Contributing and validation](CONTRIBUTING.md)
-- [Docker laboratories](tools/docker-lab/README.md)
 - [Versioning](docs/VERSIONING.md) and [storage migrations](docs/STORAGE_MIGRATIONS.md)
 - [Architecture](docs/architecture/overview.md)
 
