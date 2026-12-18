@@ -57,6 +57,19 @@ class StartupSidebarTests(unittest.TestCase):
                     if module == "termia_plugin_notes" or module.startswith("termia_plugin_notes."):
                         del sys.modules[module]
 
+    def test_blocking_a_live_profile_refreshes_badge_and_write_actions(self):
+        for recovery, message in ((False, "profile_changed_on_disk"), (True, "profile_recovery_failed")):
+            with self.subTest(recovery=recovery), self.window() as window:
+                self.assertFalse(window.read_only_badge.get_visible())
+                window.store.block_stale_profile(recovery=recovery)
+                window.refresh_translated_chrome()
+                self.assertTrue(window.read_only_badge.get_visible())
+                self.assertFalse(window.add_server_button.get_sensitive())
+                self.assertEqual(window.add_server_button.get_tooltip_text(), window.t(message))
+                with patch.object(window.toast_label, "set_error") as notify:
+                    self.assertFalse(window.ensure_writable())
+                    notify.assert_called_once_with(window.t(message))
+
     def test_connections_start_hidden_before_mapping_and_can_be_revealed(self):
         for legacy_value in (False, True):
             with self.subTest(legacy_value=legacy_value), self.window(legacy_value) as window:
@@ -176,6 +189,21 @@ class StartupSidebarTests(unittest.TestCase):
                 self.assertIsNone(window.main_menu_actions.manage_notes)
                 self.assertNotIn("external:notes", window.tool_launcher.buttons)
 
+    def test_snippet_manager_blocks_import_before_review_and_at_confirmation(self):
+        with self.window() as window:
+            snippet = window.store.add_snippet("Saved", "echo synthetic")
+            incoming = window.store.path.with_name("import.json")
+            write_connections_file(incoming, [], [], [], "plain")
+            with patch("termia.config_actions.present_sections_dialog") as present:
+                window.import_connection_file(incoming)
+                apply = present.call_args.args[3]
+                state = window.snippet_dialogs.show_manager()
+                window.snippet_dialogs.show_editor(state, snippet.id, False)
+                apply({"snippets"})
+                self.assertEqual(window.store.data.snippets, [snippet])
+                window.import_connection_file(incoming)
+                present.assert_called_once()
+
     @unittest.skipUnless(notes_source_available, "requires external Notes source")
     def test_hidden_draft_protects_server_until_notes_really_closes(self):
         with self.window(with_notes=True) as window:
@@ -187,13 +215,9 @@ class StartupSidebarTests(unittest.TestCase):
             write_connections_file(incoming, [], [replacement], [], "plain")
 
             def problem():
-                with patch("termia.config_actions.present_import_dialog") as present:
+                with patch("termia.config_actions.present_sections_dialog") as present:
                     window.import_connection_file(incoming)
-                review = present.call_args.args[2]
-                review.selected.add("connections")
-                self.assertIsNone(review.problem())
-                review.keep_both = False
-                return review.problem()
+                return present.call_args.kwargs["review"].problem
 
             window.show_server_notes(server.id)
             editor = runtime.plugins["notes"].instance._editor

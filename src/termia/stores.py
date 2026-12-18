@@ -8,7 +8,7 @@ import os
 import re
 import time
 from bisect import bisect_left, insort
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
@@ -27,16 +27,25 @@ from .config_io import (
     connection_storage_mode_from_payload,
     connections_payload,
     decoded_connections_payload,
+    encode_connections_payload,
+    parse_storage_json,
     read_raw_connections_payload,
+    resolve_write_path,
     snippets_from_payload,
     storage_json_bytes,
     workspaces_from_payload,
     write_connections_file,
 )
-from .connection_import import ConnectionImport, ImportRevision, ImportTargetChanged
+from .connection_import import (
+    FIELDS,
+    ConnectionImport,
+    ImportRevision,
+    ImportTargetChanged,
+)
 from .constants import (
     APP_THEMES,
     DARK_GLOW_SURFACE_COLOR,
+    DATA_FILE,
     DEFAULT_DARK_GLOW_BORDER_COLOR,
     DEFAULT_NOTES_EDITOR_BACKGROUND,
     DEFAULT_NOTES_EDITOR_FOREGROUND,
@@ -48,6 +57,7 @@ from .constants import (
     DEFAULT_TERMINAL_FOREGROUND,
     HISTORY_FILE,
     INSTANCE_LOCK_FILE,
+    LEGACY_DATA_FILE,
     MAX_SPLIT_SEPARATOR_THICKNESS,
     NOTES_FILE,
     SETTINGS_FILE,
@@ -62,6 +72,7 @@ from .keybindings import (
     merge_keybindings,
     normalize_keybindings,
     snippet_action,
+    validate_keybindings,
 )
 from .migrations import (
     CURRENT_SCHEMA_VERSION,
@@ -99,8 +110,16 @@ from .notes import (
     note_category_name,
     timestamp_now,
 )
+from .notes_io import decode_notes_payload, notes_from_payload
 from .notes_store import NotesFileStore
-from .profile_transaction import ProfileRecoveryError, ProfileTransaction
+from .profile_migration import migrate_data_file
+from .profile_transaction import (
+    FileRevision,
+    ProfileRecoveryError,
+    ProfileTransaction,
+    file_revision,
+    saved_file_revision,
+)
 from .snippets import (
     SnippetError,
     normalize_snippet,
@@ -464,6 +483,13 @@ class ConnectionHistoryStore:
 
 
 class SettingsStore:
+    # These choices belong to this installation, including when a user imports
+    # a raw settings.json containing an old storage mode.
+    LOCAL_FIELDS = (
+        "connection_storage_mode", "statistics_enabled", "sftp_enabled", "debug_enabled",
+        "send_password_shortcut", "send_password_enter",
+    )
+
     def __init__(self, path: Path, *, read_only: bool = False) -> None:
         self.path = path
         self.read_only = read_only
@@ -473,6 +499,7 @@ class SettingsStore:
         self.load()
 
     def load(self) -> None:
+        self.revision = saved_file_revision(self.path)
         if not self.path.exists():
             apply_terminal_theme_colors(self.app, self.terminal)
             return
@@ -480,25 +507,76 @@ class SettingsStore:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("Settings file must contain a JSON object.")
-            payload, _ = migrate_settings_payload(payload)
-            app_payload = payload.get("app", {})
-            app_payload, _ = migrate_app_settings_payload(app_payload)
-            app_fields = AppSettings.__dataclass_fields__
-            self.app = normalize_app_settings(AppSettings(**{key: value for key, value in app_payload.items() if key in app_fields}))
-            self.terminal = normalize_terminal_settings(
-                TerminalSettings(**payload.get("terminal", {})),
-                migrate_legacy_colors=not bool(self.app.terminal_colors_by_theme),
-            )
+            self.app, self.terminal = self.decode(payload)
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             backup = backup_invalid_file(self.path, self.read_only)
+            if backup is not None:
+                self.revision = (None, None)
             self.recovery_messages.append(str(backup or self.path))
 
         apply_terminal_theme_colors(self.app, self.terminal)
 
-    def save(self) -> None:
+    def save(self, *, before_replace: Callable[[], None] | None = None) -> None:
         if self.read_only:
             return
-        atomic_write(self.path.resolve(), self.serialize(self.app, self.terminal))
+        contents = self.serialize(self.app, self.terminal)
+        atomic_write(self.path.resolve(), contents, before_replace=before_replace)
+        self.revision = saved_file_revision(self.path, contents)
+
+    @staticmethod
+    def decode(payload: dict, *, importing: bool = False) -> tuple[AppSettings, TerminalSettings]:
+        payload, _ = migrate_settings_payload(payload)
+        values, _ = migrate_app_settings_payload(payload.get("app", {}))
+        app = AppSettings(**{k: v for k, v in values.items() if k in AppSettings.__dataclass_fields__})
+        terminal = TerminalSettings(**payload.get("terminal", {}))
+        if importing:
+            for model in (app, terminal):
+                defaults = vars(type(model)())
+                if any(type(value) is not type(defaults[key]) for key, value in vars(model).items()):
+                    raise ValueError("Invalid preference type")
+            if (app.theme not in APP_THEMES or app.language not in LANGUAGES
+                    or not 6 <= terminal.font_size <= 72
+                    or len(terminal.ansi_palette) != len(DEFAULT_ANSI_PALETTE)
+                    or not all(isinstance(color, str) for color in terminal.ansi_palette)
+                    or any(not 0 <= width <= 2**31 - 1 for width in (
+                        app.connection_sidebar_width, app.notes_sidebar_width,
+                    ))):
+                raise ValueError("Invalid preference value")
+        return normalize_app_settings(app), normalize_terminal_settings(
+            terminal, migrate_legacy_colors=not bool(app.terminal_colors_by_theme),
+        )
+
+    @classmethod
+    def portable(cls, data: StoreData, *, snippets: bool) -> dict:
+        app = asdict(data.app)
+        for key in cls.LOCAL_FIELDS:
+            del app[key]
+        app["keybindings"].pop("send_password", None)
+        if not snippets:
+            app["keybindings"] = {k: v for k, v in app["keybindings"].items() if not is_snippet_action(k)}
+        return {"schema_version": CURRENT_SCHEMA_VERSION, "app": app, "terminal": asdict(data.terminal)}
+
+    @classmethod
+    def imported(cls, data: StoreData, payload: dict, *, snippets: bool) -> StoreData:
+        if not all(isinstance(payload.get(key, {}), dict) for key in ("app", "terminal")):
+            raise ValueError("Invalid preferences")
+        # Legacy migration consults existing shortcuts when assigning split focus.
+        # The imported password binding must never influence that choice.
+        incoming = payload.get("app", {})
+        bindings = incoming.get("keybindings", {})
+        if not isinstance(bindings, dict) or not all(isinstance(value, str) for value in bindings.values()):
+            raise TypeError("Invalid keybindings")
+        bindings = {**bindings, "send_password": data.app.keybindings.get("send_password", "")}
+        safe = {**payload, "app": {**incoming, "keybindings": bindings}}
+        app, terminal = cls.decode(safe, importing=True)
+        for key in cls.LOCAL_FIELDS:
+            setattr(app, key, getattr(data.app, key))
+        if not snippets:
+            app.keybindings = {k: v for k, v in app.keybindings.items() if not is_snippet_action(k)}
+            app.keybindings.update({k: v for k, v in data.app.keybindings.items() if is_snippet_action(k)})
+        validate_keybindings(app.keybindings)
+        apply_terminal_theme_colors(app, terminal)
+        return replace(data, app=app, terminal=terminal)
 
     @staticmethod
     def serialize(app: AppSettings, terminal: TerminalSettings) -> bytes:
@@ -640,24 +718,64 @@ class ConnectionStore:
         history_path: Path = HISTORY_FILE,
         notes_path: Path | None = None,
     ) -> None:
-        self.path = path
         self.instance_lock = InstanceWriteLock(lock_path)
         self._read_only = self.instance_lock.read_only
         self.connection_limit_error = False
         self.invalid_connection_records = False
         self._connection_load_failed = False
         notes_path = notes_path if notes_path is not None else path.with_name(NOTES_FILE.name)
-        self.password_change = ProfileTransaction(
-            path.with_name(f".{path.name}.password-change"), path, notes_path,
-        )
-        self.configuration_change = ProfileTransaction(
-            path.with_name(f".{path.name}.configuration-change"), path, notes_path, settings_path,
-        )
+
+        def transactions_for(target: Path):
+            return (
+                ProfileTransaction(target.with_name(f".{target.name}.password-change"), target, notes_path),
+                ProfileTransaction(
+                    target.with_name(f".{target.name}.configuration-change"), target, notes_path, settings_path,
+                ),
+            )
+
+        try:
+            pending = path.with_name(".profile-restore")
+            if pending.exists() or pending.is_symlink():
+                raise ProfileRecoveryError("Interrupted full-profile restore.")
+            if path.name == DATA_FILE.name:
+                old = path.with_name(LEGACY_DATA_FILE.name)
+
+                def present(target: Path) -> bool:
+                    # An interrupted transaction can exist even without a data file.
+                    paths = [target, *(tx.path for tx in transactions_for(target))]
+                    return any(file_revision(p, follow=False) is not None for p in paths)
+
+                if present(old):
+                    if present(path):
+                        raise ProfileRecoveryError("Both legacy and current profile data exist.")
+                    if self._read_only:
+                        path = old
+                    else:
+                        for transaction in transactions_for(old):
+                            transaction.restore()
+                        if file_revision(old, follow=False) is not None:
+                            try:
+                                migrate_data_file(
+                                    old, path, notes=notes_path, settings=settings_path, statistics=statistics_path,
+                                )
+                            except StorageLimitError:
+                                # Keep the existing size warning and prevent any profile writes.
+                                self.connection_limit_error = True
+                                path = old
+        except (OSError, ValueError) as error:
+            self.instance_lock.close()
+            raise ProfileRecoveryError("Cannot migrate profile data.") from error
+        self.path = path
+        self.password_change, self.configuration_change = transactions_for(path)
+        self.profile_stale = False
+        self._data_revision = ()
         self._profile_recovery_blocked = False
         transactions = (self.password_change, self.configuration_change)
         try:
             if self._read_only:
-                self._profile_recovery_blocked = any(transaction.path.exists() for transaction in transactions)
+                self._profile_recovery_blocked = any(
+                    file_revision(transaction.path, follow=False) is not None for transaction in transactions
+                )
             else:
                 for transaction in transactions:
                     transaction.restore()
@@ -697,6 +815,10 @@ class ConnectionStore:
         log_store_state(self)
 
     @property
+    def recovery_pending(self) -> bool:
+        return self._profile_recovery_blocked and not self.profile_stale
+
+    @property
     def connection_data_incomplete(self) -> bool:
         # A healthy secondary instance can export even when it cannot write.
         return self._profile_recovery_blocked or self._connection_load_failed or self.invalid_connection_records
@@ -722,12 +844,21 @@ class ConnectionStore:
         for store in (self.notes_file_store, self.settings_store, self.statistics_store, self.history_store):
             store.read_only = True
 
+    def _load_notes(self, mode: str, password: str | None) -> str:
+        notes = self.notes_file_store
+        protection = notes.load(mode, password)
+        if notes.recovery_messages and not self._read_only:
+            # A failed load leaves an empty list that must never replace unread notes.
+            self.block_stale_profile(recovery=True)
+        return protection
+
     def load(self) -> None:
         if self._profile_recovery_blocked or self.resource_limit_error or self.invalid_connection_records:
             return
+        self._data_revision = saved_file_revision(self.path)
         if not self.path.exists():
-            self.notes_file_store.load(
-                self.data.app.connection_storage_mode, self.master_password,
+            self.settings_store.app.connection_storage_mode = self._load_notes(
+                CONNECTION_STORAGE_PLAIN, self.master_password,
             )
             self.data = StoreData(
                 local_terminals=[],
@@ -783,7 +914,7 @@ class ConnectionStore:
             self._connection_load_failed = True
             backup = backup_invalid_file(self.path, self.read_only)
             self.recovery_messages.append(str(backup or self.path))
-            self.notes_file_store.load(
+            self._load_notes(
                 self.settings_store.app.connection_storage_mode,
                 self.master_password,
             )
@@ -830,23 +961,17 @@ class ConnectionStore:
         if not self.settings_store.path.exists():
             if "app" in payload or "terminal" in payload:
                 embedded_settings, embedded_settings_migrated = migrate_embedded_settings_payload(payload)
-                app_payload = embedded_settings.get("app", {})
-                app_payload, _ = migrate_app_settings_payload(app_payload)
-                app_fields = AppSettings.__dataclass_fields__
-                app = normalize_app_settings(AppSettings(**{key: value for key, value in app_payload.items() if key in app_fields}))
-                terminal = normalize_terminal_settings(
-                    TerminalSettings(**embedded_settings.get("terminal", {})),
-                    migrate_legacy_colors=not bool(app.terminal_colors_by_theme),
-                )
+                app, terminal = SettingsStore.decode(embedded_settings)
                 settings_migrated = embedded_settings_migrated
             app.connection_storage_mode = file_storage_mode
             apply_terminal_theme_colors(app, terminal)
             self.settings_store.app = app
             self.settings_store.terminal = terminal
-            self.settings_store.save()
+            self._persist_loaded_settings()
             settings_migrated = True
 
-        self.notes_file_store.load(app.connection_storage_mode, self.master_password)
+        # Preferences can come from another installation. Protection belongs to the files.
+        app.connection_storage_mode = self._load_notes(file_storage_mode, self.master_password)
         self.data = StoreData(
             groups=groups,
             servers=servers,
@@ -881,10 +1006,11 @@ class ConnectionStore:
             or "terminal" in payload
             or repaired
             or settings_migrated
+            or app.connection_storage_mode != file_storage_mode
             or split_layouts_normalized
         ):
             try:
-                self.save_connections()
+                self.save_connections(loading=True)
             except StorageLimitError:
                 # The migrated representation can exceed the budget even when the original fits.
                 self._handle_connection_limit_error()
@@ -906,7 +1032,7 @@ class ConnectionStore:
         if self.encryption_locked or self.resource_limit_error:
             self.master_password = None
             return False
-        self.save_settings()
+        self._persist_loaded_settings()
         return True
 
     def repair_references(self) -> bool:
@@ -936,13 +1062,13 @@ class ConnectionStore:
                 changed = True
         return changed
 
-    def save_connections(self) -> None:
+    def save_connections(self, *, loading: bool = False) -> None:
         if self.read_only or self.encryption_locked:
             return
         self.data.snippet_categories = normalized_categories(
             self.data.snippet_categories, self.data.snippets,
         )
-        write_connections_file(
+        contents = write_connections_file(
             self.path,
             self.data.groups,
             self.data.servers,
@@ -954,10 +1080,14 @@ class ConnectionStore:
             self.data.snippet_categories,
             self.data.terminal_appearances,
         )
+        self._data_revision = saved_file_revision(self.path, contents)
         keybindings = self.connection_keybindings(self.data)
         if keybindings != self.data.app.keybindings:
             self.data.app.keybindings = keybindings
-            self.save_settings()
+            if loading:
+                self._persist_loaded_settings()
+            else:
+                self.save_settings()
 
     @staticmethod
     def connection_keybindings(data: StoreData) -> dict[str, str]:
@@ -967,77 +1097,210 @@ class ConnectionStore:
             if not is_snippet_action(action) or action in live_actions
         }
 
-    def import_revision(self) -> ImportRevision:
-        """Track the destination and the separate file that owns note links."""
-        def revision(path: Path, *, follow: bool = True) -> tuple[int, ...] | None:
-            try:
-                state = path.stat(follow_symlinks=follow)
-            except FileNotFoundError:
-                return None
-            return state.st_dev, state.st_ino, state.st_size, state.st_mtime_ns, state.st_ctime_ns
+    def checked_export_destination(self, path: Path) -> Path:
+        if self.connection_data_incomplete or self.encryption_locked or self.resource_limit_error:
+            raise ValueError("Cannot export incomplete data")
+        destination = resolve_write_path(path)
+        root = self.path.parent.resolve()
+        # Reserve recovery names even when the file is absent. A journal
+        # from either generation or a restore marker can block the next start.
+        journals = (
+            root / f".{name}.{operation}"
+            for name in (DATA_FILE.name, LEGACY_DATA_FILE.name)
+            for operation in ("password-change", "configuration-change")
+        )
+        protected = (
+            self.path, self.path.with_name(DATA_FILE.name), self.path.with_name(LEGACY_DATA_FILE.name),
+            self.notes_file_store.path, self.settings_store.path, self.statistics_store.path,
+            self.history_store.path, self.history_store.path.with_name("last-session.json"),
+            self.path.parent / "themes" / "retron.json", self.instance_lock.path,
+            self.password_change.path, self.configuration_change.path, root / ".profile-restore", *journals,
+        )
+        # Check both spellings: a link into a snapshot and a link inside
+        # the snapshot pointing out of it must both be rejected.
+        for candidate in (path.absolute(), destination):
+            for directory in (self.path.parent.absolute(), root):
+                if candidate.is_relative_to(directory):
+                    parts = candidate.relative_to(directory).parts
+                    if parts and parts[0].startswith((".before-data-", ".migrating-")):
+                        raise FileExistsError("Cannot overwrite a migration backup")
+        if (any(destination.is_relative_to(resolve_write_path(item)) for item in protected)
+                or destination.is_relative_to((self.path.parent / "plugins").resolve())):
+            raise FileExistsError("Cannot overwrite the active profile")
+        return destination
 
-        # A newly created dangling symlink must not look like the absent destination.
-        return revision(self.path, follow=False), revision(self.path), revision(self.notes_file_store.path)
+    def export_sections(self, path: Path, categories: set[str]) -> None:
+        if not categories or not categories <= (FIELDS.keys() | {"settings"}):
+            raise ValueError("No supported export categories")
+        if "notes" in categories and self.notes_file_store.recovery_messages:
+            raise ValueError("Cannot export incomplete notes")
+        destination = self.checked_export_destination(path)
 
-    def import_connection_selection(self, review: ConnectionImport) -> None:
-        """Only connections.json participates. Keep notes and settings untouched."""
+        data = self.data
+        fields = {field for name in categories for field in FIELDS.get(name, ())}
+        payload = {}
+        if fields:
+            # Serialize only the chosen records, including for large profiles.
+            selected = {
+                name: getattr(data, name) if name in fields else []
+                for category, names in FIELDS.items() if category != "notes" or category in categories
+                for name in names
+            }
+            sections = connections_payload(storage_mode=CONNECTION_STORAGE_PLAIN, **selected)
+            payload = {key: value for key, value in sections.items() if key == "schema_version" or key in fields}
+        if "settings" in categories:
+            settings = SettingsStore.portable(data, snippets="snippets" in categories)
+            if fields:
+                payload["settings"] = settings
+            else:
+                payload = settings
+        document = encode_connections_payload(payload, data.app.connection_storage_mode, self.master_password)
+        atomic_write(destination, storage_json_bytes(document))
+
+    def import_revision(self, *, include_settings: bool = True) -> ImportRevision:
+        """Track both directory entries and targets, including absent files."""
+        paths = [self.path, self.notes_file_store.path]
+        if include_settings:
+            paths.append(self.settings_store.path)
+        return tuple(file_revision(path, follow=follow) for path in paths for follow in (False, True))
+
+    def _remember_writes(self, written: dict[Path, FileRevision]) -> None:
+        # A rollback can also replace a file with a new inode. Only adopt
+        # originals verified against the protection operation's own baseline.
+        if self.path in written:
+            self._data_revision = written[self.path]
+        for store in (self.notes_file_store, self.settings_store):
+            if store.path in written:
+                store.revision = written[store.path]
+
+    def _protection_revision(self, *, include_settings: bool) -> ImportRevision:
+        # Never accept a change made before the operation as our starting point.
+        # An unknown revision () cannot match the two observations per path.
+        expected = self._data_revision + self.notes_file_store.revision
+        if include_settings:
+            expected += self.settings_store.revision
+        try:
+            current = self.import_revision(include_settings=include_settings)
+        except OSError as error:
+            self.block_stale_profile()
+            raise ImportTargetChanged from error
+        if current != expected:
+            self.block_stale_profile()
+            raise ImportTargetChanged
+        return current
+
+    def block_stale_profile(self, *, recovery: bool = False) -> None:
+        """Prevent subsequent saves or exports from using the obsolete in-memory data."""
+        self.profile_stale = not recovery
+        self._profile_recovery_blocked = True
+        for store in (self.notes_file_store, self.settings_store, self.statistics_store, self.history_store):
+            store.read_only = True
+
+    def check_saved_preferences(self) -> None:
+        known = self.settings_store.revision
+        if not known or known != saved_file_revision(self.settings_store.path):
+            raise ImportTargetChanged
+
+    def check_saved_notes(self, snapshot: bytes | None) -> None:
+        notes, categories = [], []
+        if snapshot is not None:
+            payload = decode_notes_payload(
+                parse_storage_json(snapshot, unique=True), self.master_password, validate=False, unique=True,
+            )
+            notes, categories = notes_from_payload(payload)
+            # Older notes acquire a fresh timestamp on every read. Compare only
+            # the timestamps actually stored, while still comparing every other field.
+            for raw, saved, loaded in zip(payload.get("notes", []), notes, self.data.notes):
+                for field in ("created_at", "modified_at"):
+                    if not raw.get(field):
+                        setattr(saved, field, getattr(loaded, field))
+        if notes != self.data.notes or categories != self.data.note_categories:
+            raise ImportTargetChanged
+
+    def import_connections(self, review: ConnectionImport) -> None:
         self.ensure_writable()
         if self.connection_data_incomplete:
             raise ValueError("Incomplete destination profile")
+        if review.revision is not None and review.revision != self.import_revision():
+            self.block_stale_profile()
+            raise ImportTargetChanged
         candidate = review.merge(self.data)
+        if review.settings is not None:
+            candidate = SettingsStore.imported(candidate, review.settings, snippets=review.imports_snippets)
+            if review.settings_only:
+                self._commit_configuration(
+                    candidate, self.master_password, write_notes=False, write_settings=True, import_review=review,
+                )
+                return
         for records in (candidate.servers, candidate.local_terminals):
             if any(normalize_split_layout(item.split_layout) != item.split_layout for item in records):
                 raise ValueError("Unknown split layout")
-        self._commit_configuration(
-            candidate, self.master_password, write_notes=False, write_settings=False, import_review=review,
-        )
+        self.replace_configuration(candidate, save_terminal_preferences=review.settings is not None, import_review=review)
 
-    def replace_configuration(self, candidate: StoreData, *, save_terminal_preferences: bool = False) -> None:
+    def replace_configuration(
+        self, candidate: StoreData, *, save_terminal_preferences: bool = False,
+        import_review: ConnectionImport | None = None,
+    ) -> None:
         self.ensure_writable()
         notes, categories, detached = self.notes_without_orphaned_servers(candidate)
-        notes_changed = bool(detached or categories != candidate.note_categories)
+        notes_changed = bool(
+            detached or categories != candidate.note_categories or (import_review and import_review.imports_notes)
+        )
         candidate = replace(
             candidate, notes=notes, note_categories=categories,
             snippet_categories=normalized_categories(candidate.snippet_categories, candidate.snippets),
         )
         self._commit_configuration(
             candidate, self.master_password, write_notes=notes_changed, write_settings=save_terminal_preferences,
+            import_review=import_review,
         )
 
     def _commit_configuration(
         self, candidate: StoreData, password: str | None, *, write_notes: bool, write_settings: bool,
-        import_review: ConnectionImport | None = None,
+        import_review: ConnectionImport | None = None, changing_protection: bool = False,
     ) -> None:
-        revision = None
-        if import_review is not None:
+        # Include serialization and encryption in the protected time window.
+        replacing_notes = import_review is not None and import_review.imports_notes
+        if changing_protection or replacing_notes:
+            # Even a notes-only import relies on the loaded profile's SSH
+            # identities and protection mode, which can change before review.
+            revision = self._protection_revision(include_settings=True)
+        else:
             revision = self.import_revision()
-            if import_review.revision is not None and revision != import_review.revision:
-                raise ImportTargetChanged
+        if import_review is not None and import_review.revision is not None and revision != import_review.revision:
+            self.block_stale_profile()
+            raise ImportTargetChanged
         storage_mode = candidate.app.connection_storage_mode
-        updates = {
-            self.path: storage_json_bytes(connections_payload(
+        updates = {}
+        if import_review is None or import_review.imports_connections_data:
+            updates[self.path] = storage_json_bytes(connections_payload(
                 candidate.groups, candidate.servers, candidate.local_terminals,
                 storage_mode, password, candidate.workspaces,
                 candidate.snippets, candidate.snippet_categories,
                 candidate.terminal_appearances,
-            )),
-        }
+            ))
         if write_notes:
             updates[self.notes_file_store.path] = self.notes_file_store.prepare_replacement(
-                candidate.notes, candidate.note_categories, storage_mode, password,
+                candidate.notes, candidate.note_categories, storage_mode, password, backup=replacing_notes,
             )
-        if import_review is None:
-            keybindings = self.connection_keybindings(candidate)
-            if keybindings != candidate.app.keybindings:
-                candidate.app = replace(candidate.app, keybindings=keybindings)
-                write_settings = True
+        keybindings = self.connection_keybindings(candidate)
+        if keybindings != candidate.app.keybindings:
+            candidate.app = replace(candidate.app, keybindings=keybindings)
+            write_settings = True
         if write_settings:
             updates[self.settings_store.path] = self.settings_store.serialize(candidate.app, candidate.terminal)
 
         def check_destination(path: Path, snapshot: bytes | None) -> None:
-            if path != self.path or import_review is None:
-                raise ImportTargetChanged
+            check_revision()
+            if path == self.settings_store.path:
+                self.check_saved_preferences()
+                return
+            if path == self.notes_file_store.path:
+                self.check_saved_notes(snapshot)
+                return
             import_review.verify_destination(snapshot, password)
+            if write_notes:
+                return
             try:
                 saved_links = self.notes_file_store.saved_server_ids(password)
             except StorageLimitError:
@@ -1056,16 +1319,16 @@ class ConnectionStore:
                 raise ImportTargetChanged
 
         try:
-            if import_review is None:
-                self.configuration_change.apply(updates)
-            else:
-                self.configuration_change.apply(
-                    updates, check_snapshot=check_destination, check_revision=check_revision,
-                )
-        except ProfileRecoveryError:
-            self._profile_recovery_blocked = True
+            written = self.configuration_change.apply(
+                updates, check_snapshot=check_destination if import_review is not None else None,
+                check_revision=check_revision,
+                on_rollback=self._remember_writes if changing_protection else None,
+            )
+        except (ProfileRecoveryError, ImportTargetChanged) as error:
+            self.block_stale_profile(recovery=isinstance(error, ProfileRecoveryError))
             raise
 
+        self._remember_writes(written)
         self.data = candidate
         self.master_password = password
         self._connection_load_failed = False
@@ -1355,6 +1618,17 @@ class ConnectionStore:
             self._restore_notes(snapshot)
             raise
 
+    def _persist_loaded_settings(self) -> None:
+        # Unlock may also save embedded preferences during load. Never
+        # recreate a deleted file or replace someone else's edit in either path.
+        if self.read_only:
+            return
+        try:
+            self.check_saved_preferences()
+            self.settings_store.save(before_replace=self.check_saved_preferences)
+        except ImportTargetChanged:
+            self.block_stale_profile()
+
     def save_settings(self) -> None:
         if self.read_only:
             return
@@ -1416,7 +1690,9 @@ class ConnectionStore:
 
         # Stage all three files before publishing the new mode or password in memory.
         candidate = replace(self.data, app=replace(self.data.app, connection_storage_mode=storage_mode))
-        self._commit_configuration(candidate, password, write_notes=True, write_settings=True)
+        self._commit_configuration(
+            candidate, password, write_notes=True, write_settings=True, changing_protection=True,
+        )
 
     def change_master_password(
         self, current_password: str, new_password: str,
@@ -1425,8 +1701,16 @@ class ConnectionStore:
         self.ensure_writable()
         if self.data.app.connection_storage_mode != CONNECTION_STORAGE_ENCRYPTED:
             raise ValueError("The connection store is not encrypted.")
+        if self.connection_data_incomplete or self.notes_file_store.recovery_messages:
+            raise ValueError("Cannot change protection for an incomplete profile.")
         if len(new_password) < 8:
             raise ValueError("Master passwords must contain at least 8 characters.")
+
+        revision = self._protection_revision(include_settings=False)
+
+        def check_revision() -> None:
+            if self.import_revision(include_settings=False) != revision:
+                raise ImportTargetChanged
 
         raw_connections = read_raw_connections_payload(self.path)
         if connection_storage_mode_from_payload(raw_connections) != CONNECTION_STORAGE_ENCRYPTED:
@@ -1475,12 +1759,15 @@ class ConnectionStore:
         if notes_bytes is not None:
             updates[notes_path] = notes_bytes
         try:
-            self.password_change.apply(updates)
-        except ProfileRecoveryError as error:
-            self._profile_recovery_blocked = True
+            written = self.password_change.apply(
+                updates, check_revision=check_revision, on_rollback=self._remember_writes,
+            )
+        except (ProfileRecoveryError, ImportTargetChanged) as error:
+            self.block_stale_profile(recovery=isinstance(error, ProfileRecoveryError))
             raise MasterPasswordRollbackError(
                 "Master password change could not be confirmed or rolled back."
             ) from error
+        self._remember_writes(written)
         self.master_password = new_password
 
     def add_group(self, name: str, parent_id: str | None = None) -> Group:
@@ -1945,7 +2232,9 @@ class ConnectionStore:
                 save_terminal_preferences=True,
             )
             return
-        atomic_write(self.settings_store.path.resolve(), self.settings_store.serialize(app, terminal))
+        contents = self.settings_store.serialize(app, terminal)
+        atomic_write(self.settings_store.path.resolve(), contents)
+        self.settings_store.revision = saved_file_revision(self.settings_store.path, contents)
         self.data.app = self.settings_store.app = app
         self.data.terminal = self.settings_store.terminal = terminal
 

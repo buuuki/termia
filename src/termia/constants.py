@@ -20,7 +20,8 @@ PLUGINS_DIR = Path(
     or Path(GLib.get_user_data_dir()) / "termia" / "plugins"
 ).expanduser().resolve()
 PLUGIN_SETTINGS_DIR = CONFIG_DIR / "plugins"
-DATA_FILE = CONFIG_DIR / "connections.json"
+DATA_FILE = CONFIG_DIR / "data.json"
+LEGACY_DATA_FILE = CONFIG_DIR / "connections.json"
 NOTES_FILE = CONFIG_DIR / "notes.json"
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 RETRON_PROFILE_FILE = CONFIG_DIR / "themes" / "retron.json"

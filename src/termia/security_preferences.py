@@ -21,7 +21,7 @@ from .config_io import (
 )
 from .dialog_actions import add_dialog_action_button
 from .dialog_window import DialogWindow
-from .profile_transaction import ProfileRecoveryError
+from .profile_transaction import ImportTargetChanged, ProfileRecoveryError
 from .stores import (
     MasterPasswordRollbackError,
     ReadOnlyStoreError,
@@ -161,16 +161,19 @@ class SecurityPreferencesMixin:
 
         try:
             self.store.change_master_password(current_password, new_password)
+        except (ImportTargetChanged, MasterPasswordRollbackError):
+            for entry in (current_entry, new_entry, confirm_entry):
+                entry.set_text("")
+            dialog.destroy()
+            self.refresh_translated_chrome()
+            key = "profile_recovery_failed" if self.store.recovery_pending else "profile_changed_on_disk"
+            self.toast_label.set_error(self.t(key))
+            return
         except InvalidMasterPasswordError:
             error.set_label(self.t("change_master_credential_wrong_current"))
             for entry in (current_entry, new_entry, confirm_entry):
                 entry.set_text("")
             current_entry.grab_focus()
-            return
-        except MasterPasswordRollbackError:
-            error.set_label(self.t("change_master_credential_rollback_failed"))
-            for entry in (current_entry, new_entry, confirm_entry):
-                entry.set_text("")
             return
         except UnchangedMasterPasswordError:
             error.set_label(self.t("change_master_credential_same"))
@@ -272,6 +275,8 @@ class SecurityPreferencesMixin:
                                     password_entry: Gtk.PasswordEntry, confirm_entry: Gtk.PasswordEntry,
                                     error: Gtk.Label) -> None:
         if response != Gtk.ResponseType.OK:
+            password_entry.set_text("")
+            confirm_entry.set_text("")
             dialog.destroy()
             return
         password = password_entry.get_text()
@@ -284,6 +289,8 @@ class SecurityPreferencesMixin:
             confirm_entry.set_text("")
             confirm_entry.grab_focus()
             return
+        password_entry.set_text("")
+        confirm_entry.set_text("")
         self._save_storage_mode(CONNECTION_STORAGE_ENCRYPTED, password)
         dialog.destroy()
 
@@ -292,8 +299,12 @@ class SecurityPreferencesMixin:
             self.store.update_connection_storage_mode(mode, password)
         except ReadOnlyStoreError:
             self.toast_label.set_label(self.t("read_only_mode_enabled"))
+        except ImportTargetChanged:
+            self.refresh_translated_chrome()
+            self.toast_label.set_error(self.t("profile_changed_on_disk"))
         except ProfileRecoveryError:
-            self.toast_label.set_error(self.t("security_recovery_required"))
+            self.refresh_translated_chrome()
+            self.toast_label.set_error(self.t("profile_recovery_failed"))
         except (OSError, ValueError):
             self.toast_label.set_error(self.t("security_settings_failed"))
         else:

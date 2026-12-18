@@ -52,10 +52,19 @@ buttons. Save as and Rename reuse `DialogWindow` with `Gtk.Entry`; unsaved-switc
 and delete confirmations use `Gtk.AlertDialog`. Termia owns name validation,
 selection IDs, atomic persistence and cancellation of pending dialogs on close.
 
-Encrypted connection import uses the shared modal `DialogWindow` with
-`Gtk.PasswordEntry` and native response buttons in `src/termia/config_actions.py`.
-GTK owns dialog presentation; Termia validates the password, handles retry and
-cancellation, and rechecks storage limits and write permission before import.
+`config_actions.py` opens a native `Gtk.FileDialog` after export selection
+or before import review. For encrypted imports, a modal `DialogWindow` with
+`Gtk.PasswordEntry` handles password retries and cancellation. Termia rechecks
+limits and write access before import.
+
+The shared `DialogWindow` in `import_dialog.py` presents category choices with
+`Gtk.CheckButton` controls and wrapped warnings inside a `Gtk.ScrolledWindow`.
+Export starts with no selection. Import selects the available categories and
+shows current and incoming counts for lists. Both dialogs focus Cancel by
+default and disable confirmation for an empty selection. Blocking conflicts
+found during preview disable confirmation. Shortcut collisions are detected
+at confirmation, before any section is written. The existing notification
+explains the conflict without displaying untrusted shortcut text.
 
 Issue #335 migrates existing forms from deprecated `Gtk.Dialog` to the shared
 `Gtk.Window` composition in `dialog_window.py`, retaining their content and
@@ -98,7 +107,7 @@ a standard GTK control does not justify crossing those boundaries.
 | — | Multiline terminal paste confirmation | Existing `DialogWindow`, editable `Gtk.TextView`, `Gtk.ScrolledWindow` and native buttons | `src/termia/terminal_sessions.py`; Paste receives initial focus and is the default; native editor Enter inserts a newline and Tab navigates to actions. Termia sends the edited buffer once after validating the original pane/process, preserves clipboard contents and intercepts middle-button primary pastes while protection is enabled |
 | — | Update dependency review | Selectable `Gtk.Label`, `Gtk.ScrolledWindow`, native `Gtk.Button`, `Gtk.Expander` and read-only `Gtk.TextView` | `src/termia/update_view.py`; installation type, requirements, assisted installation, recheck dispatch and bounded copyable diagnostics; shared content/action insets without nested padding |
 | — | Main menu | `Gtk.PopoverMenu` with `Gio.Menu` and native nested submenus | `src/termia/main_menu.py`; actions, submenu reset, delayed leave-to-close on the submenu row/panel, and initial-highlight clearing without removing keyboard focus |
-| — | Notes Import/Export menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; scope and write guards |
+| — | Notes transfer | `Gtk.CheckButton` | `import_dialog.py` uses the shared configuration dialogs for notes and categories. Installation controls export visibility and file contents control import visibility. |
 | 1 | Terminal context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/terminal_menus.py`; scoped actions |
 | 2 | Terminal Split submenu | Nested GTK menu model | `src/termia/terminal_menus.py`; submenu leave handling |
 | 3 | Terminal Tab submenu | Nested GTK menu model | `src/termia/terminal_menus.py`; session-dependent actions and leave handling |

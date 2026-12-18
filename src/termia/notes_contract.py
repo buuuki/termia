@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .i18n import translate_key
 from .models import Note, NoteCategory
 from .notes_io import export_notes_file, import_notes_file
 
@@ -104,7 +105,18 @@ class NotesData:
         self._store.delete_note_category(name, server_id)
 
     def export_notes(self, path: Path, password: str | None) -> None:
-        export_notes_file(path, self._store.data.notes, self._store.data.note_categories, password)
+        store = self._store
+        language = store.data.app.language
+        if store.notes_file_store.recovery_messages:
+            raise ValueError(translate_key("profile_recovery_failed", language))
+        try:
+            store.checked_export_destination(path)
+        except FileExistsError as error:
+            raise FileExistsError(translate_key("export_exists", language)) from error
+        except ValueError as error:
+            raise ValueError(translate_key("export_config_incomplete", language)) from error
+        # Preserve the Notes writer's atomic replacement of the chosen directory entry.
+        export_notes_file(path, store.data.notes, store.data.note_categories, password)
 
     @staticmethod
     def read_import(path: Path, password: str | None) -> tuple[list[Note], list[NoteCategory]]:

@@ -309,12 +309,16 @@ class TabsMixin:
 
     def sync_window_title_with_visible_session(self) -> None:
         visible_sessions = [session for session in self.session_registry.sessions() if session.detached_window is None]
+        title = "Termia"
         if len(visible_sessions) == 1:
             session = visible_sessions[0]
             if session.server_id is None and session.title_locked:
-                self.set_title(session.title)
-                return
-        self.set_title("Termia")
+                title = session.title
+        if self.store.read_only:
+            suffix = f" ({self.t('read_only_badge')})"
+            if not title.endswith(suffix):
+                title += suffix
+        self.set_title(title)
 
     def focus_available_session_after_close(
         self,

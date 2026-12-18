@@ -8,7 +8,6 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from termia.models import AppSettings
-from termia.plugin_preferences import read_preference, saved_plugin_ids
 from termia.plugin_runtime import PluginRuntime
 from termia.stores import ConnectionStore
 
@@ -87,18 +86,16 @@ Controller.on_session_event = record
         runtime.publish_session_event("duration_finished", 3.0)
         self.assertEqual(instance.last_event, ("connection_started", "sample-server"))
 
-    def test_explicit_choices_without_loading_plugins(self):
-        self.assertIsNone(read_preference(self.state))
-        self.assertFalse(self.profile.exists())
+    def test_saved_choices_are_read_without_loading_disabled_or_missing_plugins(self):
         self.saved("")
-        missing = self.profile / "absent-addon.disabled"
-        missing.write_text("enabled\n")
+        (self.profile / "absent-addon.disabled").write_text("enabled\n")
         (self.profile / "bad.id-addon.disabled").touch()
-        (self.profile / "catalog.json").touch()
-        self.assertEqual(list(saved_plugin_ids(self.profile)), ["absent", "sample"])
-        self.assertIs(read_preference(self.state), False)
-        self.assertIs(read_preference(missing), True)
-        self.assertNotIn("termia_plugin_sample", sys.modules)
+        with closing(self.runtime()) as runtime:
+            self.assertEqual(set(runtime.plugins), {"absent", "sample"})
+            self.assertFalse(runtime.plugins["sample"].requested_enabled)
+            self.assertTrue(runtime.plugins["absent"].requested_enabled)
+            self.assertIsNone(runtime.plugins["sample"].instance)
+            self.assertIsNone(runtime.plugins["absent"].instance)
 
     def test_bad_marker_only_blocks_its_own_plugin(self):
         self.saved("invalid")

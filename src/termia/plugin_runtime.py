@@ -10,12 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .plugin_installer import PluginInstaller
-from .plugin_preferences import (
-    PLUGIN_ID,
-    PREFERENCE_SUFFIX,
-    read_preference,
-    saved_plugin_ids,
-)
 
 logger = logging.getLogger(__name__)
 API_VERSION = 2
@@ -85,8 +79,9 @@ class PluginRuntime:
                     plugin.problem = "addon_load_failed"
                     logger.exception("Cannot start plugin %s", plugin.id)
         # Retain saved choices even when a previously configured plugin is removed.
-        for identifier in saved_plugin_ids(self.profile):
-            if identifier in self.plugins:
+        for state in sorted(self.profile.glob("*-addon.disabled")):
+            identifier = state.name.removesuffix("-addon.disabled")
+            if identifier in self.plugins or not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
                 continue
             plugin = Plugin(identifier, self.root / identifier, {"en": identifier},
                             problem="addon_missing")
@@ -102,7 +97,7 @@ class PluginRuntime:
             plugin = Plugin(manifest.parent.name, manifest.parent, {"en": manifest.parent.name})
         data = json.loads(manifest.read_text(encoding="utf-8"))
         identifier = data["id"]
-        if not isinstance(identifier, str) or not PLUGIN_ID.fullmatch(identifier):
+        if not isinstance(identifier, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*", identifier):
             raise ValueError("Invalid plugin identifier")
         if identifier != manifest.parent.name:
             raise ValueError("Plugin identifier must match its directory")
@@ -146,12 +141,16 @@ class PluginRuntime:
         self.changed()
 
     def _state_path(self, plugin):
-        return self.profile / f"{plugin.id}{PREFERENCE_SUFFIX}"
+        return self.profile / f"{plugin.id}-addon.disabled"
 
     def _enabled(self, plugin):
-        choice = read_preference(self._state_path(plugin))
-        if choice is not None:
-            return choice
+        path = self._state_path(plugin)
+        if path.exists():
+            # Existing empty markers mean disabled.
+            value = path.read_text(encoding="utf-8").strip()
+            if value not in {"", "enabled", "disabled"}:
+                raise ValueError("Invalid saved plugin preference")
+            return value == "enabled"
         return self.legacy_defaults.get(plugin.id, plugin.default_enabled)
 
     def _save(self, plugin, enabled):

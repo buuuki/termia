@@ -115,9 +115,9 @@ class LegacyObfuscationTests(unittest.TestCase):
                 journal = store.configuration_change.path
                 failed = False
 
-                def write(path, *chunks, target=store.path.parent / component, failure=error):
+                def write(path, *chunks, target=store.path.parent / component, failure=error, **kwargs):
                     nonlocal failed
-                    config_io.atomic_write(path, *chunks)
+                    config_io.atomic_write(path, *chunks, **kwargs)
                     if path == target and not failed:
                         failed = True
                         raise failure("synthetic write failure")

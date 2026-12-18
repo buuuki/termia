@@ -82,8 +82,9 @@
 
 ## Local saved passwords
 
-- Before upgrading a real profile, close Termia and back up connections.json;
-  see the schema 4 downgrade instructions in STORAGE_MIGRATIONS.md.
+- Before upgrading a real profile, close Termia and keep an offline copy of
+  its configuration and state directories. See
+  [data file migration and downgrade](STORAGE_MIGRATIONS.md#data-file-migration-and-downgrade).
 - Launch `scripts/run_test_instance.sh --fresh`. Create and edit a local profile
   with a synthetic password, check native visibility controls and the storage
   warning, save/reopen, clear the password, and cancel an edit. Check EN/ES/CA.
@@ -135,6 +136,91 @@
   boundary tests substitute small budgets or mock derivation.
 
 This document lists Termia behaviors that should be preserved during code changes. A change may intentionally modify one of these behaviors, but the impact must be explicit, reviewed, and documented.
+
+## Configuration transfer and recovery
+
+Use separate synthetic source and destination profiles, including a populated
+destination with overlapping IDs. Keep their master passwords distinct.
+Never connect to a real server or run an imported startup command.
+
+- In English, Spanish and Catalan, open **Import/Export → Export configuration**.
+  Check six choices without Notes and seven with Notes installed, enabled or
+  disabled. Start with an empty selection. Confirm stays disabled
+  until a category is selected. Test SSH connections and groups, local terminals,
+  workspaces, snippets and categories, terminal appearances and preferences,
+  individually and together. Check the file contains only selected data.
+- Export from plain, legacy obfuscated, encrypted and healthy read-only
+  profiles. Verify that only encrypted exports require the source master
+  password. Cancel the file chooser, simulate write failure and try a protected
+  profile path. Preserve the existing file. Check successful exports use `0600`.
+- Open **Import configuration**. Check available categories start selected,
+  list counts show current and incoming values, and Cancel has focus. Cancel
+  and reopen to verify no change. Import into each storage mode. Preserve
+  destination protection and apply changes without an automatic restart.
+- Import older connection JSON and a standalone preferences file. Omitted
+  and unchecked lists must survive. Selected lists replace existing records,
+  including when explicitly empty. Verify persistence after reopening.
+  Import standalone plain and encrypted legacy Notes exports with the add-on
+  enabled, disabled and absent. Reject unrelated JSON without changing data.
+- Import current and legacy preferences with different saved-password
+  shortcuts. Preserve the destination key combination, enabled state and
+  automatic Enter option. Test both initial states and shortcut conflicts.
+  At confirmation, a duplicate shortcut must produce a specific warning in
+  EN/ES/CA and leave every selected category unchanged. Malformed shortcut
+  data must still produce an invalid-file warning.
+  Verify snippet shortcuts transfer only with snippets and preferences.
+- Import only a workspace or server-scoped snippet pointing to a local SSH
+  connection. Match the ID, host, user and port against the file, allowing a
+  display-name change. Vary each endpoint field and omit the source record.
+  Block unverified reuse. Reject a connection-only import that would reconnect
+  an orphaned workspace by ID. With per-server statistics, reject replacing a
+  counted server with a different endpoint under the same ID.
+- Check warnings for unavailable workspace panes, missing appearance profiles
+  and notes that will become personal. Verify missing snippet targets block
+  import. Test Notes enabled, disabled and absent. Preserve note text and
+  detach notes and categories when their server is removed.
+- Check read-only, locked and incomplete destinations, a visible snippet
+  manager and affected open terminals or editors. Block unsafe imports.
+  Change a destination file after preview and confirm the edit survives.
+- In isolated profiles, replace valid connections, notes or settings after
+  loading and before changing storage mode. Repeat with connections and
+  notes before changing the master password. Include missing files and a
+  dangling link. Keep external edits intact, create no journal and reject
+  writes until reopening. A password change alone must leave settings intact.
+  Retry after a verified rollback and after the application's own saves.
+- Distinguish stale data, pending recovery and a second instance through
+  the read-only badge, tooltips and notifications. Check password entries
+  are cleared when the blocked operation closes the form.
+- Simulate an unreadable notes file and failed rescue copy during unlock.
+  Restore access and try rotating the password. Keep the original encrypted
+  notes and connection files. Edit settings before unlock and verify the
+  edit survives. Check the warning, badge, window title and an already-open
+  shortcuts window. Inspect both activation fields after a blocked save.
+- Reject non-string shortcut values before applying any selected list.
+  Remove a counted server, reopen and try importing its ID with a new host.
+  Reject the second import. Keep the counters unchanged.
+- Try exporting to recovery markers, journals of either generation and
+  migration snapshots, including through links. Verify a normal restart.
+  Test the profile copy helper with synthetic data, an existing destination,
+  conflicting data files, links and pending recovery.
+- Interrupt a multi-file change. Verify rollback and startup recovery skip
+  originals and undo matching writes. Edit, remove or redirect an already
+  written file before rollback. Preserve the external change and recovery
+  journal and block further writes. Check the recovery warning on restart.
+  Edit the first file during a successful last write. Verify that Termia
+  detects the mismatch before committing. Recover at the original paths. Check
+  recovery of older `TERMTXN1` and `TERMROT1` journals separately.
+- Start with only `connections.json`. Check the first writer recovers legacy
+  journals before saving the available originals in `.before-data-<id>/`
+  and migrating to `data.json`. Check `0700` for the directory, `0600` for the
+  copies and the `COMPLETE` marker. Compare original bytes in all storage modes.
+  A secondary instance must neither migrate nor create a snapshot. Keep an
+  existing `data.json` intact. Simulate a failed snapshot, a failed hard link
+  and an interruption before removing the old name. Preserve the original.
+  With both names present, including two links to one file, or mixed data
+  and journals from both generations, verify startup stops without choosing
+  between them. Never use an incomplete snapshot. Rehearse a downgrade on
+  an isolated compatible copy.
 
 ## Change Policy
 
@@ -905,8 +991,10 @@ Long measurements and release-platform checks remain separate validation work.
 
 ### Configuration and Data
 
-- Existing combined `connections.json` files must remain loadable and migrate app/terminal settings into `settings.json` without losing groups, servers, or preferences.
-- New plain `connections.json` writes must contain only groups and servers; app and terminal preferences must be written to `settings.json`.
+- Existing combined `connections.json` files must migrate application and
+  terminal settings into `settings.json` without losing data. New plain
+  `data.json` writes contain connection data, local terminals, workspaces,
+  snippets and terminal appearances. Keep preferences in `settings.json`.
 - Open Security on plain and encrypted profiles. Only plain text and encryption
   should appear, with encryption recommended and the current mode selected.
 - Reopen a synthetic obfuscated profile. Verify the legacy option is selected,
@@ -943,11 +1031,9 @@ Long measurements and release-platform checks remain separate validation work.
 - Importing Asbru configuration must not add unwanted suffixes such as `- copy`.
 - Launching a second Termia process must open a separate window and leave the new instance in read-only mode instead of writing shared config files concurrently.
 - On writable startup, unfinished history records from an earlier Termia process must be finalized as interrupted; a read-only secondary instance must leave them unchanged.
-- A read-only instance must keep connect and export flows available while preventing edits, imports, clears, preference saves, and statistics writes.
-- With an isolated profile, try importing preferences and plain and encrypted
-  Notes exports as connections. Verify rejection and unchanged data after
-  restart. Simulate a failed export replacement and check the old backup is
-  intact. A successful export must have mode `0600`.
+- A healthy read-only instance must allow connections and configuration
+  export while blocking edits, imports, clears, preference saves and
+  statistics writes.
 - In English, Spanish and Catalan, verify that clearing configuration names
   appearance profiles, snippets and their categories and defaults to Cancel.
   Cancel must preserve the data. Confirming must remove even unassigned
@@ -1070,7 +1156,7 @@ Long measurements and release-platform checks remain separate validation work.
   preserved literally.
 
 - Notes and categories must persist in `notes.json`, separately from
-  `connections.json`; changing connection storage mode must protect notes using
+  `data.json`. Changing connection storage mode must protect notes using
   the same selected mode and master password.
 - The notes workspace must be modeless and reusable: keep it open while
   switching focus to and typing in an embedded or detached terminal.
@@ -1082,7 +1168,7 @@ Long measurements and release-platform checks remain separate validation work.
   preference. A completely empty draft must not be persisted. If an existing
   note is emptied, its prior saved content must remain intact until an explicit
   non-empty edit is saved or the note is deleted.
-- Keep the notes-list toggle, New note button, and Import/Export overflow menu,
+- Keep the notes-list toggle and New note button,
   in that order, on the left side of the notes window title bar. Hiding the
   list must remove the pane and category button, while New note remains
   available; align the tab and editor left edges. Restoring the list must
@@ -1095,7 +1181,7 @@ Long measurements and release-platform checks remain separate validation work.
   Search must span all categories, and there must be no category filter
   dropdown. Keep search at a stable vertical position when toggling the toolbar,
   and keep the same 6 px inset on both sides of the list divider at the default
-  and resized sidebar widths. Hide Import/Export for server-scoped notes.
+  and resized sidebar widths. Check both scopes omit transfer actions.
   Selecting the Servers root or expanding a category must not automatically
   select a note or populate the editor. Disable category/note creation at the
   Servers root with no server selected, and enable both when a server branch is
@@ -1144,8 +1230,8 @@ Long measurements and release-platform checks remain separate validation work.
   when the persisted note list is empty must keep the newly selected editor
   visible without requiring a second click.
 - Main-menu notes management must show the complete tree, with a search field
-  wide enough for roughly 30 letters and import/export actions. Opening notes
-  from a server must expand its tree branch and hide Import/Export. In the
+  wide enough for roughly 30 letters. Opening notes
+  from a server must expand its tree branch. In the
   general view, omit servers without notes or saved categories; when opening a
   specific server with no notes, include that server and its active draft.
   Opening the hidden notes window must focus a new empty draft for the selected
@@ -1153,8 +1239,7 @@ Long measurements and release-platform checks remain separate validation work.
   Re-presenting an already visible window must not add a draft; read-only
   instances must not create drafts. Empty drafts must remain unpersisted.
   Search belongs above the note tree in the sidebar, below the category button.
-  The Import/Export overflow menu stays in the title bar and is
-  visible only while Personal is the active creation scope. New-note numbering
+  New-note numbering
   must be independent in Personal and each server scope. Empty
   views must show a useful message instead of a disabled editor. Single-clicking
   a note must only select it; double-clicking opens its editor in a tab,
@@ -1186,7 +1271,7 @@ Long measurements and release-platform checks remain separate validation work.
   Clone a note and verify the copy
   has a new identity, a “(copy)” title suffix, the same content/category/server
   association, and is saved immediately.
-- Verify the note, category, tab, and Import/Export context menus use the same
+- Verify the note, category and tab context menus use the same
   theme-aware popover surface and button treatment as the main menu.
 - Rename an open note tab and confirm the current title is selected in the
   rename field so typing replaces it immediately.
@@ -1243,19 +1328,15 @@ Long measurements and release-platform checks remain separate validation work.
 - Delete a server, delete a group containing servers, clear connection
   configuration, and replace connections through import. Notes must be kept;
   associations to removed servers become personal notes.
-- Export notes without protection and with a separate password. Import both,
-  reject wrong passwords and malformed/future schemas without changing local
-  notes, and verify orphaned server associations are detached.
-  The export choice must explain that no password means readable, unencrypted
-  JSON, while an export password encrypts the file and is required for import.
-  Confirm this password is independent of the local master password.
-  Choosing password protection must open a masked password prompt and then the
-  file-save chooser; importing a protected file must show the same password
-  prompt without a GTK error.
-- When notes already exist, cancel import or choose Keep existing and confirm
-  the current notes remain unchanged. Choose Back up and replace and confirm a
-  protected backup exists before replacement; an unwritable backup location
-  must leave the current file unchanged.
+- Export notes and categories alone and with SSH connections through Export
+  configuration. Check source profile protection. Import without the add-on,
+  then reopen with Notes enabled. Verify content and category hierarchy.
+  Keep verified SSH links only. Exercise missing source records and a reused
+  ID pointing to another endpoint. Unverified links must become personal.
+- Reject wrong legacy export passwords, malformed data and future schemas
+  without changing local files. Cancel or deselect Notes to preserve content.
+  Before replacement check the backup retains the original protection.
+  Simulate backup failure and confirm all selected categories stay unchanged.
 - Test notes in plain, obfuscated, encrypted, and read-only configurations;
   do not expose note text in logs or terminal input.
 - `scripts/run_test_instance.sh --copy-current-config <profile>` must copy
@@ -1465,10 +1546,11 @@ Long measurements and release-platform checks remain separate validation work.
   Existing connections retain their assignments. Cancel discards the contextual draft.
 - Opening Terminal from the main menu selects Default. The contextual editor
   keeps the split separator and Bash prompt controls disabled.
-- Restart and reconnect to check that assignments persist. Export and import
-  a profile and verify that appearances and assignments round-trip in plain,
-  obfuscated and encrypted storage. Repeat from a read-only second instance
-  and include an unassigned appearance. Schema 4 profiles start with Default.
+- Restart and reconnect to check that assignments persist. Export terminal
+  appearances together with connections and local terminals, including an
+  unassigned appearance. Repeat export from a read-only second instance.
+  Import into writable profiles in each storage mode. Check assignments
+  survive and schema 4 profiles start with Default.
 
 - Each application theme saves its own terminal text/background colors.
   Retron starts with Solarized text on the sidebar surface (`#839496` on

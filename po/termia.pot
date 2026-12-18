@@ -787,7 +787,7 @@ msgid "New host: answer the fingerprint prompt in this terminal. Then enter the 
 msgstr ""
 
 #: src/termia/i18n.py:credential_warning
-msgid "Termia saves this password in connections.json. We recommend enabling encryption with a master password in Security. Legacy obfuscation does not protect passwords."
+msgid "Termia saves this password in data.json. Enable encryption with a master password in Security. Legacy obfuscation does not protect passwords."
 msgstr ""
 
 #: src/termia/i18n.py:server_required_fields
@@ -1943,7 +1943,7 @@ msgid "Config directory"
 msgstr ""
 
 #: src/termia/i18n.py:connections_file_path
-msgid "Connections file"
+msgid "Data file"
 msgstr ""
 
 #: src/termia/i18n.py:notes_file_path
@@ -1987,7 +1987,7 @@ msgid "Export configuration"
 msgstr ""
 
 #: src/termia/i18n.py:export_config_incomplete
-msgid "Export blocked because the connection data is incomplete. No files were written."
+msgid "Export blocked because the profile data is incomplete. No files were written."
 msgstr ""
 
 #: src/termia/i18n.py:import_config
@@ -1995,7 +1995,7 @@ msgid "Import configuration"
 msgstr ""
 
 #: src/termia/i18n.py:import_config_unlock_title
-msgid "Password for this configuration file"
+msgid "Password for this file"
 msgstr ""
 
 #: src/termia/i18n.py:import_config_unlock_detail
@@ -2521,7 +2521,7 @@ msgid "Save a workspace to reopen its terminal layout later. Closing a tab or pa
 msgstr ""
 
 #: src/termia/i18n.py:help_notes_body
-msgid "Open Notes from the main menu for personal or server-associated notes. Organize them in categories and subcategories, search them and open several editor tabs. Changes are saved automatically; empty notes are not saved. Import and export are separate from connection configuration. Notes are never executed in terminals."
+msgid "Open Notes from the main menu to organize personal and server-linked notes in categories, search them or edit several tabs. Termia saves nonempty notes automatically and never runs them in a terminal. With Notes installed, you can export notes with your configuration even if the add-on is disabled. You can import notes without the add-on, including files exported from the Notes editor."
 msgstr ""
 
 #: src/termia/i18n.py:help_snippets_body
@@ -2533,7 +2533,7 @@ msgid "Install, enable or disable add-ons in Add-ons. Save applies activation ch
 msgstr ""
 
 #: src/termia/i18n.py:help_security_body
-msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Connection exports may contain credentials. Keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
+msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Configuration exports use the current profile protection and may include credentials and private notes. Keep the files private. Exports from the Notes editor can use a separate password. Importing notes replaces existing notes."
 msgstr ""
 
 #: src/termia/i18n.py:help_updates_body

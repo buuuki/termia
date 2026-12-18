@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .config_io import (
     CONNECTION_STORAGE_ENCRYPTED,
+    CONNECTION_STORAGE_OBFUSCATED,
+    CONNECTION_STORAGE_PLAIN,
     InvalidMasterPasswordError,
     MissingMasterPasswordError,
     StorageLimitError,
@@ -18,6 +20,9 @@ from .models import Note, NoteCategory
 from .notes import normalized_note_categories
 from .notes_io import (
     CURRENT_NOTES_SCHEMA_VERSION,
+    NOTES_ENCRYPTED_FORMAT,
+    NOTES_EXPORT_ENCRYPTED_FORMAT,
+    NOTES_OBFUSCATED_FORMAT,
     atomic_write,
     decode_notes_payload,
     notes_from_payload,
@@ -25,6 +30,7 @@ from .notes_io import (
     stored_notes_bytes,
     write_notes_file,
 )
+from .profile_transaction import saved_file_revision
 
 
 class NotesFileStore:
@@ -38,15 +44,17 @@ class NotesFileStore:
         self.encryption_error = ""
         self._backup_before_save = False
         self.resource_limit_error = False
+        self.revision = ()
 
-    def load(self, storage_mode: str, password: str | None = None) -> None:
+    def load(self, storage_mode: str, password: str | None = None) -> str:
         if self.resource_limit_error:
-            return  # A fresh instance is required after an explicit recovery.
+            return storage_mode  # A fresh instance is required after an explicit recovery.
         self.encryption_locked = False
         self.encryption_error = ""
+        self.revision = saved_file_revision(self.path)
         if not self.path.exists():
             self.notes, self.categories = [], []
-            return
+            return storage_mode
         try:
             raw = read_storage_json(self.path)
             payload = decode_notes_payload(raw, password, validate=False)
@@ -54,25 +62,31 @@ class NotesFileStore:
             self._backup_before_save = payload.get("schema_version", 0) < CURRENT_NOTES_SCHEMA_VERSION
         except StorageLimitError:
             self.resource_limit_error = True
-            return
+            return storage_mode
         except MissingMasterPasswordError:
             self.encryption_locked = True
-            return
+            return storage_mode
         except InvalidMasterPasswordError as exc:
             self.encryption_locked = True
             self.encryption_error = str(exc)
-            return
+            return storage_mode
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             backup = self.backup_invalid_file()
             self.recovery_messages.append(str(backup or self.path))
             self.notes, self.categories = [], []
-            return
+            return storage_mode
         self.notes, self.categories = notes, categories
-        format_name = raw.get("format")
-        actual_mode = (CONNECTION_STORAGE_ENCRYPTED if format_name == "termia-notes-encrypted-v1"
-                       else "obfuscated" if format_name == "termia-notes-obfuscated-v1" else "plain")
-        if not self.read_only and actual_mode != storage_mode:
+        # Never lower the protection of existing notes during startup.
+        if raw.get("format") in (NOTES_ENCRYPTED_FORMAT, NOTES_EXPORT_ENCRYPTED_FORMAT):
+            return CONNECTION_STORAGE_ENCRYPTED
+        if raw.get("format") == NOTES_OBFUSCATED_FORMAT:
+            if storage_mode != CONNECTION_STORAGE_ENCRYPTED:
+                return CONNECTION_STORAGE_OBFUSCATED
+        elif storage_mode == CONNECTION_STORAGE_PLAIN:
+            return storage_mode
+        if not self.read_only:
             self.save(storage_mode, password)
+        return storage_mode
 
     def save(self, storage_mode: str, password: str | None = None) -> None:
         if self.read_only or self.resource_limit_error:
@@ -80,13 +94,14 @@ class NotesFileStore:
         if self._backup_before_save:
             self.backup_current_file()
             self._backup_before_save = False
-        write_notes_file(
+        contents = write_notes_file(
             self.path,
             self.notes,
             self.categories,
             storage_mode,
             password,
         )
+        self.revision = saved_file_revision(self.path, contents)
 
     def saved_server_ids(self, password: str | None) -> set[str]:
         """Read associations without reloading, migrating or saving the notes file."""
@@ -98,9 +113,10 @@ class NotesFileStore:
 
     def prepare_replacement(
         self, notes: list[Note], categories: list[NoteCategory], storage_mode: str, password: str | None,
+        *, backup: bool = False,
     ) -> bytes:
         contents = stored_notes_bytes(notes, categories, storage_mode, password)
-        if self._backup_before_save:
+        if backup or self._backup_before_save:
             self.backup_current_file()
         return contents
 

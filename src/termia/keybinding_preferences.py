@@ -188,6 +188,11 @@ class KeybindingPreferencesMixin:
                 row.set_accelerator(DEFAULT_KEYBINDINGS.get(action, ""))
             return
         if response == Gtk.ResponseType.OK:
+            # This independent window can stay open after the profile is blocked.
+            if self.store.read_only:
+                self.ensure_writable()
+                dialog.destroy()
+                return
             keybindings = {action: row.get_accelerator() for action, row in rows}
             conflict = self.duplicate_keybinding(keybindings)
             if conflict:
@@ -199,7 +204,7 @@ class KeybindingPreferencesMixin:
                 self.toast_label.set_warning(self.t(str(exc)).format(shortcut=exc.shortcut))
                 return
             except ReadOnlyStoreError:
-                self.toast_label.set_label(self.t("read_only_mode_enabled"))
+                self.ensure_writable()
                 dialog.destroy()
                 return
             self.toast_label.set_label(self.t("keybindings_settings_saved"))

@@ -29,7 +29,7 @@ Most mixins expect the window to provide some combination of these services:
 - `t(key)`: translation using the language stored in `store`.
 - `toast_label`: grouped shared status and error feedback; repeated calls to
   `set_label()` append messages to the current visible notification group.
-- `ensure_writable()`: write-lock and encrypted-store guard.
+- `ensure_writable()`: write-lock, stale profile, recovery and encrypted-store guard.
 - `configure_write_action(widget)`: sensitivity and tooltip configuration for
   actions that require writable storage.
 - `add_dialog_action_button()` and `add_dialog_action_buttons()`: common dialog
@@ -84,10 +84,19 @@ Some mixins add transient state after construction:
 
 ### `ConfigActionsMixin`
 
-- Reads: `store`, `toast_label`.
-- Writes: clears `selected` when configuration is reset or imported.
-- Window services: translation, writable guard, dialog buttons, theme
-  application, and sidebar refresh.
+- Reads: `store`, `toast_label`, shutdown state, session pane references,
+  open Notes server IDs and snippet manager visibility.
+- Writes: clears `selected` on reset or replacement of connections, local
+  terminals or appearances. Imported preferences update the sidebar width and
+  can change pending session restoration.
+- Window services: translation, writable guard, dialog buttons, theme,
+  terminal settings, session snapshots and sidebar refresh.
+- `import_dialog.present_sections_dialog()` returns the selected categories
+  through a callback. `ConfigActionsMixin` rechecks write permission and
+  open references before passing the reviewed import to the store. A
+  successful import refreshes affected controls and panes in the running window.
+  If a conflict blocks writes, `refresh_translated_chrome()` updates the
+  read-only badge, action sensitivity and tooltips.
 - Cross-mixin dependency: `SidebarMixin.refresh_list()`.
 
 ### `ConnectionDialogsMixin`
@@ -110,6 +119,9 @@ Some mixins add transient state after construction:
   application composition root. The menu builder no longer discovers
   configuration, preference, history, statistics, or notes callbacks on the
   window.
+- `app.py` supplies the Import/Export submenu callbacks for category export,
+  category import, Ásbrú import and clearing the configuration. Both category dialogs
+  handle Notes through the host, including import without the add-on.
 
 ### Preference mixins
 
@@ -123,8 +135,9 @@ Some mixins add transient state after construction:
   to open sessions, and composes the shared Terminal/Prompt dialog.
 - `PromptPreferencesMixin` provides reusable prompt preset and preview helpers
   to the combined Terminal preferences surface.
-- `SecurityPreferencesMixin` reads `store` and `toast_label`; it otherwise
-  needs translation, the writable guard, and dialog helpers.
+- `SecurityPreferencesMixin` reads `store` and `toast_label`. It uses
+  translation, the writable guard, dialog helpers and
+  `refresh_translated_chrome()` when a protection change blocks writes.
 - `KeybindingPreferencesMixin` reads `store` and `toast_label`; it otherwise
   needs translation, the writable guard, and dialog helpers.
 
@@ -188,7 +201,7 @@ keybinding dialogs have comparatively small contracts.
   and notification callbacks to the external controller.
 - The sidebar defers server Notes until its native popover closes, then
   dispatches the selected server ID through the host's Notes action.
-- The external editor owns its modeless window and import/export dialogs.
+- The external editor owns its modeless editing window.
   Termia owns storage, backups, and the activation lifecycle.
 
 ### `TerminalMenusMixin`
@@ -255,6 +268,9 @@ keybinding dialogs have comparatively small contracts.
   tab's original connection identity.
 
 ### `TabsMixin`
+
+- Keep the read-only indicator when updating the window title for a local
+  terminal. Preserve a user-defined title and avoid duplicate indicators.
 
 - A single native `Gtk.PopoverMenu` owns the overflow actions; callbacks hold
   weak host/popover references. Its `show` callback refreshes the model only

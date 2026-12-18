@@ -18,8 +18,13 @@ from termia.config_io import (
 from termia.dialog_actions import add_dialog_action_button
 from termia.dialog_window import DialogWindow
 from termia.i18n import translate_key
+from termia.profile_transaction import ImportTargetChanged, ProfileRecoveryError
 from termia.security_preferences import SecurityPreferencesMixin
-from termia.stores import ReadOnlyStoreError, UnchangedMasterPasswordError
+from termia.stores import (
+    MasterPasswordRollbackError,
+    ReadOnlyStoreError,
+    UnchangedMasterPasswordError,
+)
 
 
 class SecurityPreferencesTests(unittest.TestCase):
@@ -31,6 +36,7 @@ class SecurityPreferencesTests(unittest.TestCase):
         new="new master",
         confirm="new master",
         store_error=None,
+        recovery=False,
     ):
         dialog = Mock()
         entries = [Mock() for _ in range(3)]
@@ -39,11 +45,13 @@ class SecurityPreferencesTests(unittest.TestCase):
         error = Mock()
         store = Mock()
         store.change_master_password.side_effect = store_error
+        store.recovery_pending = recovery
         toast = Mock()
         host = SimpleNamespace(
             store=store,
             toast_label=toast,
             t=lambda key: key,
+            refresh_translated_chrome=Mock(),
         )
 
         SecurityPreferencesMixin.on_change_master_password_response(
@@ -58,6 +66,35 @@ class SecurityPreferencesTests(unittest.TestCase):
         dialog.destroy.assert_called_once()
         for entry in entries:
             entry.set_text.assert_called_once_with("")
+
+    def test_blocked_password_change_clears_and_closes_the_form(self):
+        for failure, recovery, message in (
+            (ImportTargetChanged(), False, "profile_changed_on_disk"),
+            (MasterPasswordRollbackError(), False, "profile_changed_on_disk"),
+            (MasterPasswordRollbackError(), True, "profile_recovery_failed"),
+        ):
+            with self.subTest(message=message, failure=type(failure)):
+                _, toast, dialog, entries, _ = self.response(
+                    Gtk.ResponseType.OK, store_error=failure, recovery=recovery,
+                )
+                dialog.destroy.assert_called_once()
+                for entry in entries:
+                    entry.set_text.assert_called_once_with("")
+                toast.set_error.assert_called_once_with(message)
+
+    def test_storage_change_refreshes_write_actions_and_reports_the_cause(self):
+        for failure, message in (
+            (ImportTargetChanged(), "profile_changed_on_disk"),
+            (ProfileRecoveryError(), "profile_recovery_failed"),
+        ):
+            with self.subTest(message=message):
+                host = SimpleNamespace(
+                    store=SimpleNamespace(update_connection_storage_mode=Mock(side_effect=failure)),
+                    toast_label=Mock(), t=str, refresh_translated_chrome=Mock(),
+                )
+                SecurityPreferencesMixin._save_storage_mode(host, CONNECTION_STORAGE_PLAIN)
+                host.refresh_translated_chrome.assert_called_once_with()
+                host.toast_label.set_error.assert_called_once_with(message)
 
     def test_wrong_current_password_is_reported_and_fields_are_cleared(self):
         store, _toast, dialog, entries, error = self.response(

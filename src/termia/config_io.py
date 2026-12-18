@@ -23,11 +23,14 @@ from .models import (
     CommandSnippet,
     Group,
     LocalTerminalProfile,
+    Note,
+    NoteCategory,
     Server,
     StoreData,
     TerminalAppearance,
     Workspace,
 )
+from .notes import normalized_note_categories
 from .snippets import (
     SnippetError,
     normalize_snippet,
@@ -129,10 +132,10 @@ def encrypted_fields(payload: dict) -> tuple[bytes, bytes, bytes]:
     if not all(isinstance(value, str) for value in fields):
         raise ValueError("Encrypted storage fields are missing.")
     salt, nonce, encoded = fields
-    # Check before decoding/deriving, including when no password was supplied.
     if len(salt) > 24 or len(nonce) > 16 or len(encoded) > 4 * ((MAX_DECODED_BYTES + 18) // 3):
         raise StorageLimitError()
-    salt_bytes, nonce_bytes, ciphertext = [base64.b64decode(value, validate=True) for value in fields]
+    decoded = [base64.b64decode(value, validate=True) for value in fields]
+    salt_bytes, nonce_bytes, ciphertext = decoded
     check_size(ciphertext, MAX_DECODED_BYTES + 16)  # AES-GCM authentication tag.
     if len(salt_bytes) != 16 or len(nonce_bytes) != 12:
         raise ValueError("Invalid encrypted storage salt or nonce.")
@@ -157,6 +160,9 @@ def connections_payload(
     snippets: list[CommandSnippet] | None = None,
     snippet_categories: list[str] | None = None,
     terminal_appearances: list[TerminalAppearance] | None = None,
+    *,
+    notes: list[Note] | None = None,
+    note_categories: list[NoteCategory] | None = None,
 ) -> dict[str, object]:
     payload = {
         "schema_version": CURRENT_CONNECTIONS_SCHEMA_VERSION,
@@ -171,6 +177,19 @@ def connections_payload(
             for item in terminal_appearances or []
         ],
     }
+    # Only a selective export supplies these fields. The live connection
+    # file never duplicates the contents of notes.json.
+    if notes is not None or note_categories is not None:
+        if notes is None or note_categories is None:
+            raise ValueError("Notes and their categories must be exported together.")
+        payload["notes"] = [asdict(note) for note in notes]
+        payload["note_categories"] = [
+            asdict(item) for item in normalized_note_categories(note_categories, notes)
+        ]
+    return encode_connections_payload(payload, storage_mode, master_password)
+
+
+def encode_connections_payload(payload: dict, storage_mode: str, master_password: str | None) -> dict:
     raw = decoded_json_bytes(payload)
     if storage_mode == CONNECTION_STORAGE_OBFUSCATED:
         encoded = base64.b64encode(zlib.compress(raw)).decode("ascii")
@@ -180,22 +199,25 @@ def connections_payload(
             "payload": encoded,
         }
     if storage_mode == CONNECTION_STORAGE_ENCRYPTED:
-        if not master_password:
-            raise MissingMasterPasswordError("Encrypted connections require a master password.")
-        salt = os.urandom(16)
-        nonce = os.urandom(12)
-        key = derive_connections_key(master_password, salt, ENCRYPTED_CONNECTIONS_ITERATIONS)
-        ciphertext = AESGCM(key).encrypt(nonce, raw, None)
-        return {
-            "format": ENCRYPTED_CONNECTIONS_FORMAT,
-            "cipher": ENCRYPTED_CONNECTIONS_CIPHER,
-            "kdf": ENCRYPTED_CONNECTIONS_KDF,
-            "iterations": ENCRYPTED_CONNECTIONS_ITERATIONS,
-            "salt": base64.b64encode(salt).decode("ascii"),
-            "nonce": base64.b64encode(nonce).decode("ascii"),
-            "payload": base64.b64encode(ciphertext).decode("ascii"),
-        }
+        return encrypted_envelope(raw, master_password, ENCRYPTED_CONNECTIONS_FORMAT)
     return payload
+
+
+def encrypted_envelope(raw: bytes, password: str | None, format_name: str) -> dict:
+    if not password:
+        raise MissingMasterPasswordError("Encrypted storage requires a password.")
+    salt, nonce = os.urandom(16), os.urandom(12)
+    key = derive_connections_key(password, salt, ENCRYPTED_CONNECTIONS_ITERATIONS)
+    ciphertext = AESGCM(key).encrypt(nonce, raw, None)
+    return {
+        "format": format_name,
+        "cipher": ENCRYPTED_CONNECTIONS_CIPHER,
+        "kdf": ENCRYPTED_CONNECTIONS_KDF,
+        "iterations": ENCRYPTED_CONNECTIONS_ITERATIONS,
+        "salt": base64.b64encode(salt).decode("ascii"),
+        "nonce": base64.b64encode(nonce).decode("ascii"),
+        "payload": base64.b64encode(ciphertext).decode("ascii"),
+    }
 
 
 def derive_connections_key(master_password: str, salt: bytes, iterations: int) -> bytes:
@@ -236,33 +258,25 @@ def decoded_connections_payload(
 def decrypted_connections_payload(
     payload: dict[str, object], master_password: str | None, *, unique: bool = False,
 ) -> dict[str, object]:
-    salt_bytes, nonce_bytes, ciphertext = encrypted_fields(payload)
-    if not master_password:
-        raise MissingMasterPasswordError("Encrypted connections require a master password.")
-    if payload.get("cipher") != ENCRYPTED_CONNECTIONS_CIPHER or payload.get("kdf") != ENCRYPTED_CONNECTIONS_KDF:
-        raise ValueError("Encrypted connections payload uses an unsupported format.")
-    salt = payload.get("salt")
-    nonce = payload.get("nonce")
-    encoded = payload.get("payload")
-    iterations = payload.get("iterations")
-    if not isinstance(salt, str) or not isinstance(nonce, str) or not isinstance(encoded, str):
-        raise ValueError("Encrypted connections payload is missing required fields.")
-    if not isinstance(iterations, int) or iterations < 100_000:
-        raise ValueError("Encrypted connections payload uses invalid KDF settings.")
-    try:
-        key = derive_connections_key(master_password, salt_bytes, iterations)
-        raw = AESGCM(key).decrypt(nonce_bytes, ciphertext, None)
-        check_size(raw, MAX_DECODED_BYTES)
-        decoded = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_json_fields if unique else None)
-    except StorageLimitError:
-        raise
-    except InvalidTag as exc:
-        raise InvalidMasterPasswordError("Could not decrypt connections with this master password.") from exc
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        raise ValueError(f"Could not decode encrypted connections: {exc}") from exc
+    raw = decrypt_envelope(payload, master_password)
+    decoded = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_json_fields if unique else None)
     if not isinstance(decoded, dict):
         raise ValueError("Decoded encrypted connections payload is not an object.")
     return decoded
+
+
+def decrypt_envelope(payload: dict, password: str | None) -> bytes:
+    salt, nonce, ciphertext = encrypted_fields(payload)
+    if not password:
+        raise MissingMasterPasswordError("Encrypted storage requires a password.")
+    if payload.get("cipher") != ENCRYPTED_CONNECTIONS_CIPHER or payload.get("kdf") != ENCRYPTED_CONNECTIONS_KDF:
+        raise ValueError("Unsupported encrypted storage format.")
+    key = derive_connections_key(password, salt, payload["iterations"])
+    try:
+        raw = AESGCM(key).decrypt(nonce, ciphertext, None)
+    except InvalidTag as exc:
+        raise InvalidMasterPasswordError("Incorrect password or damaged encrypted data.") from exc
+    return check_size(raw, MAX_DECODED_BYTES)
 
 
 def connection_storage_mode_from_payload(payload: dict[str, object]) -> str:
@@ -317,13 +331,16 @@ def write_connections_file(
     snippets: list[CommandSnippet] | None = None,
     snippet_categories: list[str] | None = None,
     terminal_appearances: list[TerminalAppearance] | None = None,
-) -> None:
+) -> bytes:
+    """Return the exact bytes published, including any randomized envelope."""
     mode = storage_mode if storage_mode in CONNECTION_STORAGE_MODES else CONNECTION_STORAGE_PLAIN
     payload = connections_payload(
         groups, servers, local_terminals, mode, master_password,
         workspaces, snippets, snippet_categories, terminal_appearances,
     )
-    atomic_write(resolve_write_path(path), storage_json_bytes(payload))
+    contents = storage_json_bytes(payload)
+    atomic_write(resolve_write_path(path), contents)
+    return contents
 
 
 def resolve_write_path(path: Path) -> Path:
@@ -334,10 +351,6 @@ def resolve_write_path(path: Path) -> Path:
         return path.resolve()
     except RuntimeError as exc:  # Python < 3.13
         raise OSError(str(exc)) from exc
-
-
-def export_connections_file(source: Path, destination: Path) -> None:
-    atomic_write(resolve_write_path(destination), read_storage_bytes(source))
 
 
 ConnectionRecord = TypeVar("ConnectionRecord", Group, Server, LocalTerminalProfile, TerminalAppearance)
@@ -362,7 +375,7 @@ def _connection_records(items: object, model: type[ConnectionRecord]) -> tuple[l
 
 
 def connection_records(
-    payload: dict[str, object],
+    payload: dict[str, object], *, keep_references: bool = False,
 ) -> tuple[list[Group], list[Server], list[LocalTerminalProfile], list[TerminalAppearance], bool]:
     groups, invalid_groups = _connection_records(payload.get("groups", []), Group)
     servers, invalid_servers = _connection_records(payload.get("servers", []), Server)
@@ -377,6 +390,9 @@ def connection_records(
             continue
         appearances[appearance.id] = appearance
         names.add(name)
+    invalid = invalid_groups or invalid_servers or invalid_profiles or invalid_appearances
+    if keep_references:
+        return groups, servers, profiles, list(appearances.values()), invalid
     servers = [
         item if item.terminal_appearance_id in appearances else replace(item, terminal_appearance_id=None)
         for item in servers
@@ -385,23 +401,12 @@ def connection_records(
         item if item.terminal_appearance_id in appearances else replace(item, terminal_appearance_id=None)
         for item in profiles
     ]
-    invalid = invalid_groups or invalid_servers or invalid_profiles or invalid_appearances
     return groups, servers, profiles, list(appearances.values()), invalid
 
 
 def load_store_data_from_json(path: Path, current: StoreData, master_password: str | None = None) -> StoreData:
     """Compatibility reader for callers replacing the full connections file."""
-    data, _ = read_connection_document(path, master_password, current=current, strict=False)
-    return data
-
-
-def read_connection_document(
-    path: Path, master_password: str | None = None, *, current: StoreData | None = None, strict: bool = True,
-) -> tuple[StoreData, frozenset[str]]:
-    """Return decoded records and the fields actually supplied before migration."""
-    raw = parse_storage_json(read_storage_bytes(path), unique=strict)
-    payload = decoded_connections_payload(raw, master_password, unique=strict)
-    present = frozenset(payload)
+    payload = read_connections_payload(path, master_password)
     # Legacy exports predate local terminals. Some newer files omit groups.
     if (
         "format" in payload
@@ -410,20 +415,22 @@ def read_connection_document(
     ):
         raise ValueError("Expected a Termia connections file.")
     payload, _ = migrate_connections_payload(payload)
-    return connection_section_data(payload, current=current, strict=strict), present
+    return connection_section_data(payload, current=current, strict=False)
 
 
 def connection_section_data(
     payload: dict[str, object], *, current: StoreData | None = None, strict: bool = True,
 ) -> StoreData:
     """Decode only supplied connection sections after validating their document format."""
-    groups, servers, profiles, appearances, invalid = connection_records(payload)
+    # The selective import preview resolves links against the final selection.
+    groups, servers, profiles, appearances, invalid = connection_records(payload, keep_references=strict)
     if invalid:
         raise ValueError("The imported profile contains invalid connection records.")
-    snippets = snippets_from_payload(payload.get("snippets", []), groups, servers)
+    raw_snippets = payload.get("snippets", [])
+    snippets = snippets_from_payload(raw_snippets) if strict else snippets_from_payload(raw_snippets, groups, servers)
     workspaces = workspaces_from_payload(payload.get("workspaces", []))
     if strict:
-        _check_import_sections(payload, snippets, workspaces, servers, profiles)
+        _check_import_sections(payload, snippets, workspaces)
     return replace(
         current if current is not None else StoreData(),
         groups=groups,
@@ -436,13 +443,7 @@ def connection_section_data(
     )
 
 
-def _check_import_sections(payload, snippets, workspaces, servers, profiles) -> None:
-    # The normal startup readers tolerate damage. A review must not describe
-    # filtered items as an empty category or drop a broken appearance link.
-    for field, records in (("servers", servers), ("local_terminals", profiles)):
-        for raw, record in zip(payload.get(field, []), records, strict=True):
-            if raw.get("terminal_appearance_id") != record.terminal_appearance_id:
-                raise ValueError("Invalid appearance reference")
+def _check_import_sections(payload, snippets, workspaces) -> None:
     for field, records in (("snippets", snippets), ("workspaces", workspaces)):
         raw = payload.get(field, [])
         if not isinstance(raw, list) or len(raw) != len(records):

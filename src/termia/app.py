@@ -43,7 +43,7 @@ from .debug import (
 from .diagnostics_contract import DiagnosticContext, ManagedProcess
 from .dialog_actions import configure_action_area
 from .file_transfer import FileTransferController
-from .i18n import normalize_language, translate_key
+from .i18n import detect_system_language, normalize_language, translate_key
 from .keybindings import keybinding_matches
 from .known_hosts import inspect_known_host_async
 from .main_menu import MainMenuMixin
@@ -59,6 +59,7 @@ from .optional_tools_dialog import CatalogActions, OptionalToolsDialog
 from .plugin_runtime import API_VERSION as ADDON_API_VERSION
 from .plugin_runtime import PluginRuntime
 from .preferences import PreferencesMixin
+from .profile_transaction import ProfileRecoveryError
 from .retron_runtime import RetronRuntime
 from .retron_store import RetronStore
 from .session_observer import MetricsSessionObserver
@@ -92,6 +93,14 @@ OFFICIAL_CATALOG_KEY = Ed25519PublicKey.from_public_bytes(
 
 TOAST_VISIBLE_SECONDS = 5
 SHUTDOWN_CLEANUP_DEADLINE_SECONDS = 30
+
+
+def _profile_block_reason(store: ConnectionStore) -> str | None:
+    if getattr(store, "recovery_pending", False):
+        return "profile_recovery_failed"
+    if getattr(store, "profile_stale", False):
+        return "profile_changed_on_disk"
+    return None
 
 
 def gnome_interface_settings() -> Gio.Settings | None:
@@ -149,12 +158,14 @@ class TermiaWindow(
     Gtk.ApplicationWindow,
 ):
     def __init__(self, app: Gtk.Application) -> None:
+        # Recovery must complete before registering a window or loading add-ons.
+        store = ConnectionStore(DATA_FILE)
         super().__init__(application=app, title="Termia")
         self.set_default_size(1000, 620)
         if hasattr(self, "set_handle_menubar_accel"):
             self.set_handle_menubar_accel(False)
 
-        self.store = ConnectionStore(DATA_FILE)
+        self.store = store
         self.connect_system_theme_changes()
         self.session_snapshot_store = SessionSnapshotStore(
             SESSION_SNAPSHOT_FILE,
@@ -216,14 +227,12 @@ class TermiaWindow(
             configure_debug_logging(True)
         log_startup_context(
             lock_path=INSTANCE_LOCK_FILE,
-            data_path=DATA_FILE,
+            data_path=self.store.path,
             settings_path=SETTINGS_FILE,
             state_dir=STATE_DIR,
         )
         log_store_state(self.store)
         log_event("application.window_created", read_only=self.store.read_only)
-        if self.store.read_only:
-            self.set_title(f"Termia ({self.t('read_only_badge')})")
         self.retron_runtime = RetronRuntime(
             RetronStore(RETRON_PROFILE_FILE, lambda: not self.store.read_only and not self.store.encryption_locked),
             self.get_display(), self.retron_style_context, self.refresh_retron_terminal_backgrounds,
@@ -239,6 +248,7 @@ class TermiaWindow(
         self.sidebar_drag_server_id: str | None = None
         self.active_context_popover: Gtk.Popover | None = None
         self.session_registry = SessionRegistry()
+        self.sync_window_title_with_visible_session()
         self.sftp_tool = SFTPTool(
             self.session_registry.contains,
             lambda: self.shutdown_in_progress,
@@ -327,7 +337,9 @@ class TermiaWindow(
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.on_unix_termination_signal)
 
         self._build_ui()
-        if self.store.resource_limit_error:
+        if reason := _profile_block_reason(self.store):
+            self.toast_label.set_error(self.t(reason))
+        elif self.store.resource_limit_error:
             self.toast_label.set_error(self.t("storage_limit_rejected"))
         elif getattr(self.store, "invalid_connection_records", False):
             self.toast_label.set_error(self.t("connection_records_invalid"))
@@ -438,6 +450,9 @@ class TermiaWindow(
         return translate_key(key, self.store.data.app.language)
 
     def ensure_writable(self) -> bool:
+        if reason := _profile_block_reason(self.store):
+            self.toast_label.set_error(self.t(reason))
+            return False
         if getattr(self.store, "resource_limit_error", False):
             self.toast_label.set_error(self.t("storage_limit_rejected"))
             return False
@@ -458,17 +473,18 @@ class TermiaWindow(
     ) -> Gtk.Widget:
         write_blocked = self.store.read_only or self.store.encryption_locked
         widget.set_sensitive(not write_blocked)
-        widget.set_tooltip_text(
-            (
-                self.t("storage_limit_rejected")
-                if getattr(self.store, "resource_limit_error", False)
-                else self.t("connections_locked_tooltip")
-                if self.store.encryption_locked
-                else self.t("read_only_mode_tooltip")
-            )
-            if write_blocked
-            else enabled_tooltip
-        )
+        if write_blocked:
+            reason = _profile_block_reason(self.store)
+            if reason is None:
+                if getattr(self.store, "resource_limit_error", False):
+                    reason = "storage_limit_rejected"
+                elif self.store.encryption_locked:
+                    reason = "connections_locked_tooltip"
+                else:
+                    reason = "read_only_mode_tooltip"
+            widget.set_tooltip_text(self.t(reason))
+        else:
+            widget.set_tooltip_text(enabled_tooltip)
         return widget
 
     def request_unlock_connections(self) -> bool:
@@ -509,6 +525,12 @@ class TermiaWindow(
             self.apply_app_theme()
             self.refresh_translated_chrome()
             self.refresh_list()
+            if reason := _profile_block_reason(self.store):
+                self.unlock_password_entry.set_text("")
+                self.toast_label.set_error(self.t(reason))
+                self.pending_session_snapshot = []
+                self.schedule_startup_local_terminal()
+                return
             if getattr(self.store, "invalid_connection_records", False):
                 self.toast_label.set_error(self.t("connection_records_invalid"))
             else:
@@ -672,6 +694,15 @@ class TermiaWindow(
             logger.exception("Cannot open SCP file selector")
             controller.cancel_active_transfer(close_dialog=True)
             self.toast_label.set_error(self.t("addon_open_failed"))
+
+    @property
+    def notes_installed(self) -> bool:
+        # A saved activation preference can outlive the installed add-on.
+        plugin = self.get_application().plugins.plugins.get("notes")
+        return bool(
+            plugin and "notes_data" in plugin.capabilities
+            and plugin.problem not in {"addon_missing", "addon_metadata_failed", "addon_incompatible"}
+        )
 
     def notes_available(self) -> bool:
         plugin = self.get_application().plugins.plugins.get("notes")
@@ -1305,10 +1336,8 @@ class TermiaWindow(
             )
         )
         self.read_only_badge.set_label(self.t("read_only_badge"))
-        if self.store.read_only:
-            self.set_title(f"Termia ({self.t('read_only_badge')})")
-        else:
-            self.set_title("Termia")
+        self.read_only_badge.set_visible(self.store.read_only)
+        self.sync_window_title_with_visible_session()
         self.configure_write_action(
             self.add_group_button,
             enabled_tooltip=self.t("create_group_tooltip"),
@@ -1543,6 +1572,24 @@ class TermiaApp(Gtk.Application):
         for css_class in roles[role]:
             widget.add_css_class(css_class)
 
+    def prepare_notes_import(self) -> bool:
+        # A hidden editor can still own tabs and autosave callbacks. Close
+        # its workspace without changing activation or unloading the module.
+        editors = [
+            plugin for plugin in self.plugins.plugins.values()
+            if plugin.instance is not None and "notes_data" in plugin.capabilities
+        ]
+        try:
+            if any(plugin.problem or plugin.instance.prepare_close() is not True for plugin in editors):
+                return False
+            for plugin in editors:
+                plugin.instance.close()
+        except Exception:
+            logger.exception("Cannot close Notes before importing data")
+            return False
+        self.editor_server_ids.clear()
+        return True
+
     def refresh_plugin_actions(self):
         if not any(p.instance is not None and "notes_data" in p.capabilities for p in self.plugins.plugins.values()):
             self.editor_server_ids.clear()
@@ -1616,7 +1663,13 @@ class TermiaApp(Gtk.Application):
         window = self.props.active_window
         created = window is None
         if window is None:
-            window = TermiaWindow(self)
+            try:
+                window = TermiaWindow(self)
+            except ProfileRecoveryError:
+                self.hold()
+                alert = Gtk.AlertDialog(message=translate_key("profile_recovery_failed", detect_system_language()))
+                alert.choose(None, None, lambda *_: self.release())
+                return
         log_event("application.activated", window_created=created)
         window.present()
         if created:

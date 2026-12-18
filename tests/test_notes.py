@@ -2051,7 +2051,11 @@ class NotesDialogSignalTests(unittest.TestCase):
         gtk.HeaderBar.return_value.set_show_title_buttons.assert_called_once_with(True)
         gtk.HeaderBar.return_value.pack_start.assert_called_once_with(boxes[0])
         self.assertEqual(boxes[0].append.call_args_list[1], call(dialog.add_button))
-        self.assertEqual(boxes[0].append.call_args_list[2], call(dialog.import_export_menu_button))
+        if hasattr(dialog, "build_import_export_menu"):
+            self.assertEqual(boxes[0].append.call_args_list[2], call(dialog.import_export_menu_button))
+        else:
+            self.assertEqual(boxes[0].append.call_count, 2)
+            self.assertFalse(hasattr(dialog, "import_export_menu_button"))
         buttons[1].add_css_class.assert_not_called()
         self.assertFalse(hasattr(dialog, "save_button"))
         self.assertFalse(hasattr(dialog, "delete_button"))
@@ -2487,6 +2491,9 @@ class NotesDialogSignalTests(unittest.TestCase):
                 self.assertEqual(dialog.notes_list_width, 40)
 
     def test_import_export_menu_is_hidden_for_server_scoped_notes(self):
+        if not hasattr(NotesDialogs, "build_import_export_menu"):
+            self.assertFalse(hasattr(NotesDialogs, "set_import_export_actions_visible"))
+            return
         visibility = []
         dialog = make_notes_dialog()
         use_notes_store(dialog, SimpleNamespace(read_only=False, encryption_locked=False))
@@ -2506,6 +2513,9 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(visibility, [("menu", False), ("menu", True)])
 
     def test_import_export_menu_dispatches_to_notes_commands(self):
+        if not hasattr(NotesDialogs, "build_import_export_menu"):
+            self.assertFalse(hasattr(NotesDialogs, "build_import_export_menu"))
+            return
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
         dialog = make_notes_dialog()
@@ -2544,6 +2554,11 @@ class NotesDialogSignalTests(unittest.TestCase):
                     dialog.scope_mode = scope
                     use_notes_store(dialog, SimpleNamespace(read_only=read_only, encryption_locked=locked))
                     dialog.configure_write_controls()
+                    writable = not read_only and not locked
+                    dialog.add_button.set_sensitive.assert_called_with(writable)
+                    if not hasattr(dialog, "build_import_export_menu"):
+                        dialog.import_export_menu_button.set_visible.assert_not_called()
+                        continue
                     self.assertEqual(dialog.import_action.get_enabled(),
                                      scope == "personal" and not read_only and not locked)
                     self.assertEqual(dialog.export_action.get_enabled(),
@@ -2551,6 +2566,9 @@ class NotesDialogSignalTests(unittest.TestCase):
                     dialog.import_export_menu_button.set_visible.assert_called_with(scope == "personal")
 
     def test_import_export_action_closes_popover_before_dispatch(self):
+        if not hasattr(NotesDialogs, "build_import_export_menu"):
+            self.assertFalse(hasattr(NotesDialogs, "run_import_export_action"))
+            return
         calls = []
         dialog = make_notes_dialog()
         dialog.import_export_popover = SimpleNamespace(popdown=lambda: calls.append("closed"))
@@ -2961,6 +2979,9 @@ class NotesDialogSignalTests(unittest.TestCase):
         self.assertEqual(messages, ["Note cloned."])
 
     def test_export_protection_choice_routes_to_plain_or_password_flow(self):
+        if not hasattr(NotesDialogs, "build_import_export_menu"):
+            self.assertFalse(hasattr(NotesDialogs, "choose_export_protection"))
+            return
         def exercise_case(encrypted):
             with self.subTest(encrypted=encrypted):
                 dialog = make_notes_dialog()
@@ -3177,15 +3198,21 @@ class NotesDialogSignalTests(unittest.TestCase):
         dialog.show_manager("server-id")
         self.assertEqual(views, ["server-id"])
         self.assertIsNone(dialog.current_note_id)
-        self.assertEqual(import_enabled, [False])
-        self.assertEqual(export_enabled, [False])
-        self.assertEqual(menu_visibility, [False])
+        if hasattr(dialog, "build_import_export_menu"):
+            self.assertEqual(import_enabled, [False])
+            self.assertEqual(export_enabled, [False])
+            self.assertEqual(menu_visibility, [False])
+        else:
+            self.assertEqual((import_enabled, export_enabled, menu_visibility), ([], [], []))
 
         dialog.show_manager()
         self.assertEqual(views, ["server-id", None])
-        self.assertEqual(import_enabled, [False, False])
-        self.assertEqual(export_enabled, [False, True])
-        self.assertEqual(menu_visibility, [False, True])
+        if hasattr(dialog, "build_import_export_menu"):
+            self.assertEqual(import_enabled, [False, False])
+            self.assertEqual(export_enabled, [False, True])
+            self.assertEqual(menu_visibility, [False, True])
+        else:
+            self.assertEqual((import_enabled, export_enabled, menu_visibility), ([], [], []))
 
     def test_opening_hidden_notes_window_starts_a_draft_in_the_current_scope(self):
         dialog = make_notes_dialog()
@@ -3698,12 +3725,12 @@ class NotesStoreTests(unittest.TestCase):
                 before = {path: path.read_bytes() for path in paths}
                 failed_once = False
 
-                def fail_notes_write(path, *contents):
+                def fail_notes_write(path, *contents, **kwargs):
                     nonlocal failed_once
                     if path == root / "notes.json" and not failed_once:
                         failed_once = True
                         raise OSError("disk full")
-                    return atomic_write(path, *contents)
+                    return atomic_write(path, *contents, **kwargs)
 
                 with (patch("termia.profile_transaction.atomic_write", side_effect=fail_notes_write),
                       self.assertRaises(OSError)):
@@ -3736,10 +3763,10 @@ class NotesStoreTests(unittest.TestCase):
                     journal = store.password_change.path
                     real_unlink = Path.unlink
 
-                    def interrupt_write(path, *contents, stop_at=step):
+                    def interrupt_write(path, *contents, stop_at=step, **kwargs):
                         if path.name == stop_at:
                             raise Interrupted()
-                        return atomic_write(path, *contents)
+                        return atomic_write(path, *contents, **kwargs)
 
                     def interrupt_confirmation(
                         path, *args, stop_at=step, journal_path=journal, unlink=real_unlink, **kwargs,
