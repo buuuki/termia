@@ -43,10 +43,10 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   En las preferencias de **Terminal**, la papelera elimina el perfil seleccionado
   y devuelve sus asignaciones a **Por defecto** al guardar. Con **Por defecto**
   seleccionado, puedes restablecer la fuente y los colores de terminal del tema activo.
-  Al exportar las conexiones se incluyen los perfiles de apariencia y sus
-  asignaciones, incluso desde una ventana de solo lectura. Al borrar la
-  configuración también se eliminan todos los perfiles de apariencia, los
-  snippets y sus categorías. Las notas se conservan.
+  Para transferir estos perfiles, marca **Apariencias de terminal** junto con
+  las conexiones o terminales locales que los usan. Al borrar la configuración
+  se eliminan todos los perfiles de apariencia, los snippets y sus categorías.
+  Las notas se conservan.
 - Eliminar un perfil de terminal local guardado requiere confirmación.
 - Contraseña opcional en los perfiles de terminal local. Activa el atajo de envío
   en las preferencias y pulsa `Ctrl+P` (predeterminado) cuando `sudo` la solicite;
@@ -93,9 +93,8 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   El cursor de inserción sigue el color del texto del editor. Cambia los colores
   con los selectores de la barra; arrastrar un color sobre la nota no lo inserta.
 - Datos de conexión locales con cifrado opcional mediante contraseña maestra.
-- Importación/exportación de Termia e importación de conexiones desde Ásbrú YAML.
-  La importación de conexiones rechaza las exportaciones de Notas y los archivos
-  de preferencias. Si falla la escritura al exportar, se conserva la copia anterior.
+- [Transferencia selectiva de configuración](#transferencia-de-configuración)
+  entre perfiles de Termia e importación independiente desde Ásbrú YAML.
 - Historial de conexiones y complementos opcionales de Estadísticas y SFTP.
 - Apariencia y atajos configurables; interfaz en castellano, catalán e inglés.
   Atajos se abre en una ventana independiente para seguir usando los terminales;
@@ -318,6 +317,11 @@ Para probar un checkout con un perfil vacío o una copia separada de algunos dat
 ./scripts/run_test_instance.sh --fresh --copy-current-config review
 ```
 
+Al copiar, el lanzador siempre crea un destino privado nuevo, incluso sin
+`--fresh`. Ignora `TERMIA_TEST_DATA_DIR` y rechaza enlaces, archivos de datos
+de ambas generaciones a la vez y recuperaciones pendientes. Evita editar
+el perfil de origen durante la copia.
+
 Ambos comandos crean un perfil aislado nuevo y mantienen intacto el habitual.
 El segundo copia conexiones, notas, preferencias, historial de conexiones,
 estadísticas y registro de depuración desde las ubicaciones XDG habituales.
@@ -330,6 +334,71 @@ permanecen después de cerrar Termia; elimina el perfil de prueba cuando no lo n
 Consulta
 [CONTRIBUTING.md](../CONTRIBUTING.md) para las comprobaciones y el diagnóstico.
 
+## Transferencia de configuración
+
+En la rama de desarrollo 0.6.7, abre **Importar/Exportar → Exportar configuración**.
+Elige una o varias categorías para guardarlas en un único archivo JSON. Puedes
+seleccionar conexiones SSH y grupos, terminales locales, espacios de trabajo,
+snippets y sus categorías, apariencias de terminal y preferencias de aplicación
+y terminal. Un perfil completo y desbloqueado permite exportar incluso desde una
+ventana de solo lectura. Si el perfil está cifrado, el archivo usa la contraseña
+maestra actual del origen. El texto plano y la ofuscación heredada permiten
+leer los datos sin contraseña.
+
+En un destino con permiso de escritura, elige **Importar/Exportar → Importar configuración**.
+Introduce la contraseña de origen si se solicita. Todas las categorías disponibles
+aparecen marcadas. Revisa las cantidades y los avisos y desmarca lo que quieras
+conservar. **Cada lista marcada sustituye a la local. Una lista vacía la borra.**
+Por ejemplo, si importas dos conexiones y tenías diez, te quedarán dos.
+El destino conserva su modo de almacenamiento, su contraseña maestra y los
+ajustes del atajo de envío de contraseña. Se mantienen la combinación de
+teclas, su activación y el envío automático de Enter.
+
+Exporta fuera del perfil y de sus copias de migración. Si las preferencias
+cambian mientras Termia pide la contraseña, vuelve a abrir el perfil antes
+de editarlo. Si falló la carga de notas, recupera el acceso y vuelve a abrir
+el perfil antes de cambiar la contraseña. Al importar preferencias, los
+atajos deben ser texto. Si quedan estadísticas de un servidor eliminado,
+se bloquea reutilizar su identificador cuando no se puede verificar su identidad.
+
+Si transfieres un espacio de trabajo o un snippet vinculado a una conexión SSH,
+exporta también la conexión. Al importar puedes desmarcar las conexiones para
+usar una local si coinciden el identificador, el servidor, el usuario y el
+puerto. Si Termia no puede comprobarlo, vuelve a exportar con las conexiones
+originales. Si falta un perfil de apariencia, Termia avisa y puede usar
+**Por defecto**.
+
+Al instalar Notas aparece una séptima opción para las notas y sus categorías,
+incluso si desactivas el complemento. Puedes seleccionarla sola o junto con
+otras. Incluye las conexiones SSH originales para verificar los vínculos.
+Las notas y categorías sin vínculo verificable pasan a ser personales.
+
+Al exportar Notas, Termia guarda los borradores pendientes y mantiene abierto
+el editor. Si no puede guardar algún borrador, cancela toda la exportación.
+
+Guarda los borradores antes de importar Notas. Si Termia detecta un cambio
+externo en el perfil de destino antes de guardar un borrador, bloquea la
+escritura y mantiene abierto el editor. Si la propia aplicación guarda un
+borrador al confirmar la importación, la vista previa queda desactualizada.
+Vuelve a abrir **Importar configuración** para revisar las cantidades
+actualizadas sin reiniciar Termia.
+
+**Importar configuración** también admite exportaciones antiguas de Notas,
+incluso sin el complemento. Si están cifradas, usa su contraseña original.
+Termia guarda una copia de las notas existentes antes de reemplazarlas.
+Omite Notas para conservar el contenido local.
+Las notas y categorías de
+servidores eliminados pasan a ser personales. La exportación de configuración
+omite el historial, las estadísticas, la última sesión, los preajustes de Retron,
+la activación y el código de los complementos y los archivos de claves privadas.
+Para recuperar el perfil completo, cierra Termia y guarda una copia aparte de
+los [directorios de configuración y estado](STORAGE_MIGRATIONS.md#configuration-transfer).
+
+Antes de migrar `connections.json` a `data.json`, Termia guarda copias locales
+de los archivos originales disponibles. Conservan su protección original aunque
+actives el cifrado después. Consulta la [guía de migración](STORAGE_MIGRATIONS.md#data-file-migration-and-downgrade)
+antes de abrir el mismo perfil con una versión anterior.
+
 ## Datos y seguridad
 
 La configuración y las notas se guardan en `~/.config/termia/`; el historial y
@@ -338,6 +407,11 @@ Las credenciales y exportaciones pueden contener contraseñas legibles si no se
 cifran. En **Seguridad** puedes elegir entre texto plano y cifrado.
 Recomendamos cifrar las conexiones y las notas. Guarda bien la contraseña
 maestra porque Termia no puede recuperarla.
+
+Antes de cambiar la protección, Termia comprueba los archivos que va a
+reescribir. Si el perfil ha cambiado en disco, la ventana pasa a solo lectura.
+Vuelve a abrir el perfil y revisa los cambios antes de intentarlo de nuevo.
+Si hay una recuperación pendiente, [conserva el perfil y el diario](STORAGE_MIGRATIONS.md#configuration-replacement-recovery).
 
 La opción de ofuscación heredada solo aparece en los perfiles que ya la usan.
 Los datos ofuscados se pueden leer sin contraseña. Si guardas otro modo, no

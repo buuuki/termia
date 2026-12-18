@@ -4,6 +4,9 @@
 
 ### Added
 
+- Transfer notes and categories through configuration import and export.
+  Read legacy Notes exports and back up existing notes before replacement (#629).
+
 - Add reusable terminal profiles with inherited colors, font, status bar and
   local prompt settings for saved SSH connections and local terminals.
   The preview explains that split separator settings apply to all profiles.
@@ -25,6 +28,10 @@
 
 ### Changed
 
+- Preview the sections replaced by a connections import, including local
+  password protection and notes that will become personal. Protect open
+  editors and cancel if the saved profile changes during review (#629).
+
 - Recommend encryption in Security and show legacy obfuscation only while
   active. Preserve support for obfuscated imports and recover interrupted
   storage mode changes across connections, notes and settings (#636).
@@ -40,6 +47,20 @@
 
 ### Fixed
 
+- Preserve external edits before saving Notes drafts during import. Request
+  a fresh review after local saves and keep existing exports intact when
+  pending notes cannot be saved (#629).
+
+- Protect notes, external preferences, migration copies and recovery files.
+  Reject non-text shortcuts and unverified reuse of server counters. Keep
+  read-only feedback consistent and isolate test profile copies (#629).
+- Stop protection changes on stale profile files. Explain shortcut conflicts
+  and read-only states. Cover retries and external edits in regression tests
+  and simplify the related validation and test code (#629).
+- Keep password shortcuts and automatic Enter local. Block unverified SSH
+  links in workspaces and snippets. Preserve the originals before migrating
+  to `data.json` and stop recovery on conflicting edits. Add regression tests
+  for these cases (#629).
 - Prevent incomplete connection exports from overwriting backups after a failed
   load or pending profile recovery. Healthy read-only instances can still export (#634).
 - Keep SSH and SCP passwords out of process environments and arguments (#632).

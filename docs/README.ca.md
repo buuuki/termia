@@ -43,10 +43,10 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   A les preferències de **Terminal**, la paperera elimina el perfil seleccionat
   i retorna les assignacions a **Per defecte** quan deses. Amb **Per defecte**
   seleccionat, pots restablir el tipus de lletra i els colors del terminal del tema actiu.
-  En exportar les connexions s’inclouen els perfils d’aparença i les seves
-  assignacions, fins i tot des d’una finestra de només lectura. En esborrar
-  la configuració també s’eliminen tots els perfils d’aparença, els snippets
-  i les seves categories. Les notes es conserven.
+  Per transferir aquests perfils, marca **Aparences de terminal** juntament amb
+  les connexions o els terminals locals que els fan servir. En esborrar la
+  configuració s’eliminen tots els perfils d’aparença, els snippets i les seves
+  categories. Les notes es conserven.
 - Eliminar un perfil de terminal local desat requereix confirmació.
 - Contrasenya opcional als perfils de terminal local. Activa la drecera d'enviament
   a les preferències i prem `Ctrl+P` (per defecte) quan `sudo` la demani;
@@ -94,9 +94,8 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   El cursor d’inserció segueix el color del text de l’editor. Canvia els colors
   amb els selectors de la barra; arrossegar un color sobre la nota no l’insereix.
 - Dades de connexió locals amb xifratge opcional mitjançant contrasenya mestra.
-- Importació/exportació de Termia i importació de connexions des d'Ásbrú YAML.
-  La importació de connexions rebutja les exportacions de Notes i els fitxers
-  de preferències. Si falla l’escriptura en exportar, es conserva la còpia anterior.
+- [Transferència selectiva de configuració](#transferència-de-configuració)
+  entre perfils de Termia i importació independent des d’Ásbrú YAML.
 - Historial de connexions i complements opcionals d'Estadístiques i SFTP.
 - Aparença i dreceres configurables; interfície en català, castellà i anglès.
   Dreceres s’obre en una finestra independent per continuar fent servir els terminals;
@@ -318,6 +317,11 @@ Per provar un checkout amb un perfil buit o una còpia separada d'algunes dades:
 ./scripts/run_test_instance.sh --fresh --copy-current-config review
 ```
 
+En copiar, el llançador sempre crea una destinació privada nova, fins i tot
+sense `--fresh`. Ignora `TERMIA_TEST_DATA_DIR` i rebutja enllaços, fitxers de
+dades de totes dues generacions alhora i recuperacions pendents. Evita editar
+el perfil d’origen durant la còpia.
+
 Totes dues ordres creen un perfil aïllat nou i mantenen intacte l'habitual.
 La segona copia connexions, notes, preferències, historial de connexions,
 estadístiques i registre de depuració des de les ubicacions XDG habituals.
@@ -330,6 +334,71 @@ romanen després de tancar Termia; elimina el perfil de prova quan no el necessi
 Consulta
 [CONTRIBUTING.md](../CONTRIBUTING.md) per a les comprovacions i el diagnòstic.
 
+## Transferència de configuració
+
+A la branca de desenvolupament 0.6.7, obre **Importar/Exportar → Exportar configuració**.
+Tria una o més categories per desar-les en un sol fitxer JSON. Pots seleccionar
+connexions SSH i grups, terminals locals, espais de treball, snippets i les
+seves categories, aparences de terminal i preferències de l’aplicació i el
+terminal. Un perfil complet i desbloquejat permet exportar fins i tot des d’una
+finestra de només lectura. Si el perfil està xifrat, el fitxer fa servir la
+contrasenya mestra actual de l’origen. El text pla i l’ofuscació heretada
+permeten llegir les dades sense contrasenya.
+
+En una destinació amb permís d’escriptura, tria **Importar/Exportar → Importar configuració**.
+Introdueix la contrasenya d’origen si se’t demana. Totes les categories disponibles
+apareixen marcades. Revisa les quantitats i els avisos i desmarca el que vulguis
+conservar. **Cada llista marcada substitueix la local. Una llista buida l’esborra.**
+Per exemple, si importes dues connexions i en tenies deu, te’n quedaran dues.
+La destinació conserva el mode d’emmagatzematge, la contrasenya mestra i els
+ajustos de la drecera per enviar la contrasenya desada. Es mantenen la combinació
+de tecles, l’activació i l’enviament automàtic de Retorn.
+
+Exporta fora del perfil i de les còpies de migració. Si les preferències
+canvien mentre el Termia demana la contrasenya, torna a obrir el perfil abans
+d’editar-lo. Si ha fallat la càrrega de notes, recupera l’accés i torna a obrir
+el perfil abans de canviar la contrasenya. En importar preferències, les
+dreceres han de ser text. Si queden estadístiques d’un servidor suprimit,
+no se’n pot reutilitzar l’identificador quan no se’n pot verificar la identitat.
+
+Si transfereixes un espai de treball o un snippet vinculat a una connexió SSH,
+exporta també la connexió. En importar pots desmarcar les connexions per fer
+servir una de local si coincideixen l’identificador, el servidor, l’usuari i el
+port. Si el Termia no ho pot comprovar, torna a exportar amb les connexions
+originals. Si falta un perfil d’aparença, el Termia t’avisa i pot fer servir
+**Per defecte**.
+
+Quan instal·les Notes apareix una setena opció per a les notes i les seves
+categories, fins i tot si desactives el complement. Pots seleccionar-la sola
+o amb altres opcions. Inclou les connexions SSH originals per verificar els
+vincles. Les notes i categories sense un vincle verificable passen a ser personals.
+
+En exportar Notes, el Termia desa els esborranys pendents i manté obert
+l’editor. Si no pot desar algun esborrany, cancel·la tota l’exportació.
+
+Desa els esborranys abans d’importar Notes. Si el Termia detecta un canvi
+extern al perfil de destinació abans de desar un esborrany, bloqueja
+l’escriptura i manté obert l’editor. Si l’aplicació mateixa desa un esborrany
+en confirmar la importació, la previsualització queda desactualitzada.
+Torna a obrir **Importar configuració** per revisar les quantitats actualitzades
+sense reiniciar el Termia.
+
+**Importar configuració** també admet exportacions antigues de Notes, fins
+i tot sense el complement. Si estan xifrades, fes servir la contrasenya
+original. Termia desa una còpia de les notes existents abans de reemplaçar-les.
+Omet Notes per conservar el contingut local.
+Les notes i categories dels
+servidors eliminats passen a ser personals. L’exportació de configuració
+omet l’historial, les estadístiques, l’última sessió, els preajustos de Retron,
+l’activació i el codi dels complements i els fitxers de claus privades.
+Per recuperar el perfil complet, tanca el Termia i desa una còpia a part dels
+[directoris de configuració i estat](STORAGE_MIGRATIONS.md#configuration-transfer).
+
+Abans de migrar `connections.json` a `data.json`, el Termia desa còpies locals
+dels fitxers originals disponibles. Conserven la protecció original encara que
+activis el xifratge més endavant. Consulta la [guia de migració](STORAGE_MIGRATIONS.md#data-file-migration-and-downgrade)
+abans d’obrir el mateix perfil amb una versió anterior.
+
 ## Dades i seguretat
 
 La configuració i les notes es desen a `~/.config/termia/`; l'historial i les
@@ -338,6 +407,11 @@ Les credencials i exportacions poden contenir contrasenyes llegibles si no es
 xifren. A **Seguretat** pots triar entre text pla i xifratge.
 Recomanem xifrar les connexions i les notes. Desa la contrasenya mestra en
 un lloc segur perquè Termia no la pot recuperar.
+
+Abans de canviar la protecció, el Termia comprova els fitxers que ha de
+reescriure. Si el perfil ha canviat al disc, la finestra passa al mode de només
+lectura. Torna a obrir el perfil i revisa els canvis abans de tornar-ho a provar.
+Si hi ha una recuperació pendent, [conserva el perfil i el diari](STORAGE_MIGRATIONS.md#configuration-replacement-recovery).
 
 L’opció d’ofuscació heretada només apareix als perfils que ja la fan servir.
 Les dades ofuscades es poden llegir sense contrasenya. Si deses un altre mode,

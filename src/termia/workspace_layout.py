@@ -6,14 +6,12 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import gi
+if TYPE_CHECKING:
+    from gi.repository import Gtk
 
-gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
-
-from .ui_state import TerminalPane, TerminalSession
+    from .ui_state import TerminalPane, TerminalSession
 
 WorkspaceNode = dict[str, Any]
 MAX_WORKSPACE_PANES = 32
@@ -92,6 +90,12 @@ def capture_workspace_node(
     *,
     include_local_context: bool = True,
 ) -> WorkspaceNode | None:
+    # Only capturing a live layout needs the toolkit. Reading saved tabs does not.
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk
+
     if isinstance(widget, Gtk.Paned):
         start = widget.get_start_child()
         end = widget.get_end_child()

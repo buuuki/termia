@@ -21,7 +21,7 @@ class TermiaPathOverrideTests(unittest.TestCase):
                 [
                     sys.executable,
                     "-c",
-                    "from termia import constants; print('\\n'.join(map(str, (constants.CONFIG_DIR, constants.DATA_FILE, constants.NOTES_FILE, constants.SETTINGS_FILE, constants.INSTANCE_LOCK_FILE, constants.STATE_DIR, constants.STATISTICS_FILE, constants.SESSION_SNAPSHOT_FILE))))",
+                    "from termia import constants; print('\\n'.join(map(str, (constants.CONFIG_DIR, constants.DATA_FILE, constants.LEGACY_DATA_FILE, constants.NOTES_FILE, constants.SETTINGS_FILE, constants.INSTANCE_LOCK_FILE, constants.STATE_DIR, constants.STATISTICS_FILE, constants.SESSION_SNAPSHOT_FILE))))",
                 ],
                 check=True,
                 capture_output=True,
@@ -33,6 +33,7 @@ class TermiaPathOverrideTests(unittest.TestCase):
                 result.stdout.splitlines(),
                 [
                     str(config_dir),
+                    str(config_dir / "data.json"),
                     str(config_dir / "connections.json"),
                     str(config_dir / "notes.json"),
                     str(config_dir / "settings.json"),

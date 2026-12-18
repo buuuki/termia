@@ -86,6 +86,29 @@ Controller.on_session_event = record
         runtime.publish_session_event("duration_finished", 3.0)
         self.assertEqual(instance.last_event, ("connection_started", "sample-server"))
 
+    def test_saved_choices_are_read_without_loading_disabled_or_missing_plugins(self):
+        self.saved("")
+        (self.profile / "absent-addon.disabled").write_text("enabled\n")
+        (self.profile / "bad.id-addon.disabled").touch()
+        with closing(self.runtime()) as runtime:
+            self.assertEqual(set(runtime.plugins), {"absent", "sample"})
+            self.assertFalse(runtime.plugins["sample"].requested_enabled)
+            self.assertTrue(runtime.plugins["absent"].requested_enabled)
+            self.assertIsNone(runtime.plugins["sample"].instance)
+            self.assertIsNone(runtime.plugins["absent"].instance)
+
+    def test_bad_marker_only_blocks_its_own_plugin(self):
+        self.saved("invalid")
+        (self.profile / "absent-addon.disabled").write_text("enabled")
+        with (
+            self.assertLogs("termia.plugin_runtime", level="ERROR"),
+            closing(self.runtime(legacy_defaults={"sample": True})) as runtime,
+        ):
+            self.assertEqual(runtime.plugins["sample"].problem, "addon_state_failed")
+            self.assertIsNone(runtime.plugins["sample"].instance)
+            self.assertTrue(runtime.plugins["absent"].requested_enabled)
+        self.assertEqual(self.state.read_text(), "invalid")
+
     def test_saved_disable_overrides_previous_profile_choice(self):
         self.assertTrue(self.runtime(legacy_defaults={"sample": True}).plugins["sample"].requested_enabled)
         self.saved("disabled")

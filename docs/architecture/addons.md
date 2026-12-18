@@ -117,7 +117,9 @@ checks, trust limits and lifecycle requirements are defined in ADR-0002.
 Termia owns Notes profile storage, protection, backups, and import/export.
 The Notes interface receives `NotesData` from `app.py`. It returns note
 snapshots, category lists, and server identifiers and names. It delegates
-edits, preference saves, and import replacement to the host. The external
+edits and preference saves to the host. Configuration dialogs handle transfer
+independently of the editor. Installation controls the export choice even
+when Notes is disabled. Import works without loading the add-on. The external
 editor owns its GTK window and dialogs. Termia supplies the writable guard and
 notification callbacks. Personal and server menu actions are available whenever
 Notes is active. The add-on's `prepare_close()` keeps pending work available if

@@ -15,13 +15,10 @@ from .config_io import (
     InvalidMasterPasswordError,
     MissingMasterPasswordError,
     StorageLimitError,
-    export_connections_file,
-    load_store_data_from_json,
-    write_connections_file,
 )
+from .connection_import import ConnectionImport, ImportRevision, ImportTargetChanged
 from .constants import (
     CONFIG_DIR,
-    DATA_FILE,
     HISTORY_FILE,
     INSTANCE_LOCK_FILE,
     NOTES_FILE,
@@ -30,6 +27,9 @@ from .constants import (
     STATISTICS_FILE,
 )
 from .dialog_window import DialogWindow
+from .import_dialog import present_sections_dialog
+from .keybindings import KeybindingError
+from .profile_transaction import ProfileRecoveryError
 
 
 class ConfigActionsMixin:
@@ -90,7 +90,7 @@ class ConfigActionsMixin:
     def data_location_paths(self) -> list[tuple[str, Path]]:
         return [
             ("config_directory", CONFIG_DIR),
-            ("connections_file_path", DATA_FILE),
+            ("connections_file_path", self.store.path),
             ("notes_file_path", NOTES_FILE),
             ("settings_file_path", SETTINGS_FILE),
             ("instance_lock_file_path", INSTANCE_LOCK_FILE),
@@ -129,11 +129,26 @@ class ConfigActionsMixin:
         if self.store.connection_data_incomplete:
             self.toast_label.set_error(self.t("export_config_incomplete"))
             return
-        dialog = Gtk.FileDialog(title=self.t("export_config"))
-        dialog.set_initial_name("termia.json")
-        dialog.save(self, None, self.on_export_config_selected)
+        if self.store.encryption_locked:
+            self.toast_label.set_label(self.t("connections_locked"))
+            return
+        mode = self.store.data.app.connection_storage_mode
 
-    def on_export_config_selected(self, dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
+        def choose_path(categories: set[str]):
+            dialog = Gtk.FileDialog(title=self.t("export_config"))
+            name = next(iter(categories)) if len(categories) == 1 else "export"
+            dialog.set_initial_name(f"termia-{name}.json")
+            dialog.save(
+                self, None, lambda source, result: self.on_export_config_selected(source, result, categories, mode),
+            )
+
+        present_sections_dialog(
+            self, self.t, mode, choose_path, notes_installed=getattr(self, "notes_installed", False),
+        )
+
+    def on_export_config_selected(
+        self, dialog: Gtk.FileDialog, result: Gio.AsyncResult, categories: set[str], mode: str,
+    ) -> None:
         try:
             file = dialog.save_finish(result)
         except GLib.Error:
@@ -143,33 +158,39 @@ class ConfigActionsMixin:
         if self.store.encryption_locked:
             self.toast_label.set_label(self.t("connections_locked"))
             return
-        if self.store.connection_limit_error:
+        if self.store.resource_limit_error:
             self.toast_label.set_error(self.t("storage_limit_rejected"))
             return
         # Recovery can become blocked while the file chooser is open.
         if self.store.connection_data_incomplete:
             self.toast_label.set_error(self.t("export_config_incomplete"))
             return
-        destination = Path(file.get_path())
+        if mode != self.store.data.app.connection_storage_mode:
+            self.toast_label.set_error(self.t("import_changed"))
+            return
+        if "notes" in categories and not getattr(self, "notes_installed", False):
+            self.toast_label.set_error(self.t("export_notes_unavailable"))
+            return
         try:
-            if self.store.read_only or not self.store.path.exists():
-                write_connections_file(
-                    destination,
-                    self.store.data.groups,
-                    self.store.data.servers,
-                    self.store.data.local_terminals,
-                    self.store.data.app.connection_storage_mode,
-                    self.store.master_password,
-                    self.store.data.workspaces,
-                    self.store.data.snippets,
-                    self.store.data.snippet_categories,
-                    terminal_appearances=self.store.data.terminal_appearances,
-                )
-            else:
-                self.store.save_connections()
-                export_connections_file(self.store.path, destination)
+            if "notes" in categories:
+                if not self.store.read_only:
+                    self.store.verified_profile_revision(include_settings=True)
+                if not self.get_application().prepare_notes_transfer():
+                    self.toast_label.set_error(self.t("export_notes_unsaved"))
+                    return
+            self.store.export_sections(Path(file.get_path()), categories)
+        except ImportTargetChanged:
+            self.refresh_translated_chrome()
+            self.toast_label.set_error(self.t("profile_changed_on_disk"))
+            return
+        except FileExistsError:
+            self.toast_label.set_error(self.t("export_exists"))
+            return
         except StorageLimitError:
             self.toast_label.set_error(self.t("storage_limit_rejected"))
+            return
+        except (ValueError, TypeError, RecursionError):
+            self.toast_label.set_error(self.t("export_config_incomplete"))
             return
         except OSError as exc:
             self.toast_label.set_error(f"{self.t('export_config')}: {exc.strerror or exc}")
@@ -192,27 +213,134 @@ class ConfigActionsMixin:
                 self.import_connection_file(Path(file.get_path()))
             except MissingMasterPasswordError:
                 self.present_connection_import_password(Path(file.get_path()))
-            except (OSError, ValueError, TypeError) as exc:
-                self.toast_label.set_error(self.t("import_config_failed").format(error=exc))
+            except StorageLimitError:
+                self.toast_label.set_error(self.t("storage_limit_rejected"))
+            except (OSError, ValueError, TypeError, RecursionError):
+                self.toast_label.set_error(self.t("import_config_failed").format(error=self.t("import_invalid_file")))
 
-    def import_connection_file(self, path: Path, password: str | None = None) -> bool:
-        if not self.ensure_writable():
-            return False
-        imported = load_store_data_from_json(path, self.store.data, password)
-        if not self.ensure_writable():
-            return False
-        self.store.replace_configuration(imported)
-        self.apply_app_theme()
-        self.refresh_pane_appearances()
-        self.refresh_list()
-        self.toast_label.set_label(self.t("import_config_success"))
-        return True
+    def import_connection_file(
+        self, path: Path, password: str | None = None, *, unlock: DialogWindow | None = None,
+    ) -> None:
+        def writable():
+            if getattr(self, "shutdown_in_progress", False):
+                return False
+            manager = getattr(getattr(self, "snippet_dialogs", None), "manager_state", None)
+            if manager is not None and manager.window.get_visible():
+                self.toast_label.set_error(self.t("import_in_use"))
+                return False
+            if self.store.connection_data_incomplete:
+                self.toast_label.set_error(self.t("import_incomplete"))
+                return False
+            return self.ensure_writable()
+
+        if not writable():
+            if unlock is not None:
+                unlock.destroy()
+            return
+
+        def open_references():
+            app = self.get_application()
+            references = {("servers", key) for key in getattr(app, "editor_server_ids", ())}
+            registry = getattr(self, "session_registry", None)
+            if registry is None:
+                return frozenset(references)
+            for session in registry.sessions():
+                for pane in session.panes.values():
+                    if pane.retired:
+                        continue
+                    if pane.server_id:
+                        references.add(("servers", pane.server_id))
+                    if pane.local_profile_id:
+                        references.add(("local_terminals", pane.local_profile_id))
+                    if pane.appearance_profile_id:
+                        references.add(("terminal_appearances", pane.appearance_profile_id))
+            return frozenset(references)
+
+        revision = self.store.import_revision()
+        in_use = open_references()
+        review = ConnectionImport(path, password, self.store.data, in_use=in_use, revision=revision)
+        if unlock is not None:
+            unlock.destroy()
+
+        def apply(categories: set[str]):
+            if not writable():
+                return
+            try:
+                if not open_references().issubset(in_use):
+                    raise ImportTargetChanged
+                app = self.get_application()
+                if app is not None and (review.imports_notes or review.orphan_notes):
+                    # A draft or sidebar preference can be saved during preparation.
+                    # Check against the loaded profile before allowing either write.
+                    if self.store.verified_profile_revision(include_settings=True) != revision:
+                        self.toast_label.set_error(self.t("import_review_again"))
+                        return
+                    if not app.prepare_notes_transfer():
+                        self.toast_label.set_error(self.t("import_notes_in_use"))
+                        return
+                    if self.store.verified_profile_revision(include_settings=True) != revision:
+                        self.toast_label.set_error(self.t("import_review_again"))
+                        return
+                    if not app.close_notes_editors():
+                        self.toast_label.set_error(self.t("import_notes_in_use"))
+                        return
+                previous = self.store.data.app
+                self.store.import_connections(review)
+            except StorageLimitError:
+                self.toast_label.set_error(self.t("storage_limit_rejected"))
+                return
+            except ImportTargetChanged:
+                if self.store.read_only:
+                    self.refresh_translated_chrome()
+                self.toast_label.set_error(self.t("import_changed"))
+                return
+            except ProfileRecoveryError:
+                self.refresh_translated_chrome()
+                self.toast_label.set_error(self.t("profile_recovery_failed"))
+                return
+            except KeybindingError as error:
+                # The shortcut string may contain arbitrary text from an external file.
+                if str(error) == "snippet_shortcut_modifier_required":
+                    self.toast_label.set_error(self.t("snippet_shortcut_modifier_required"))
+                else:
+                    self.toast_label.set_error(self.t("import_shortcut_conflict"))
+                return
+            except (ValueError, TypeError, RecursionError):
+                self.toast_label.set_error(self.t("import_config_failed").format(error=self.t("import_invalid_file")))
+                return
+            except OSError:
+                self.toast_label.set_error(self.t("import_write_failed"))
+                return
+            if "settings" in categories:
+                app = self.store.data.app
+                if previous.restore_sessions_on_startup != app.restore_sessions_on_startup:
+                    self.pending_session_snapshot = (
+                        self.session_snapshot_store.load() if app.restore_sessions_on_startup else []
+                    )
+                    if not app.restore_sessions_on_startup:
+                        self.session_snapshot_store.clear()
+                self.sidebar_width = app.connection_sidebar_width
+                self.queue_sidebar_width_update(layout_changed=True)
+                self.apply_app_theme()
+                self.apply_terminal_settings_to_open_tabs()
+                self.install_tree_styles()
+                self.refresh_translated_chrome()
+            if categories & {"connections", "local_terminals", "appearances"}:
+                self.selected = None
+                self.refresh_pane_appearances()
+            self.refresh_list()
+            self.toast_label.set_label(self.t("import_config_success"))
+
+        present_sections_dialog(
+            self, self.t, review.storage_mode, apply, review=review,
+            notes_installed=getattr(self, "notes_installed", False),
+        )
 
     def present_connection_import_password(self, path: Path) -> None:
         dialog = DialogWindow(title=self.t("import_config_unlock_title"), transient_for=self, modal=True)
         dialog.set_resizable(False)
         dialog.set_default_size(460, -1)
-        self.add_dialog_action_buttons(dialog, self.t("import_config"))
+        self.add_dialog_action_buttons(dialog, self.t("continue"))
         content = dialog.get_content_area()
         content.set_spacing(12)
         for side in ("top", "bottom", "start", "end"):
@@ -224,13 +352,19 @@ class ConfigActionsMixin:
         content.append(entry)
         error = Gtk.Label(wrap=True, xalign=0)
         content.append(error)
-        dialog.connect("response", self.on_connection_import_password_response, path, entry, error)
+        try:
+            revision = self.store.import_revision()
+        except OSError:
+            dialog.destroy()
+            self.toast_label.set_error(self.t("import_changed"))
+            return
+        dialog.connect("response", self.on_connection_import_password_response, path, entry, error, revision)
         dialog.present()
         entry.grab_focus()
 
     def on_connection_import_password_response(
         self, dialog: DialogWindow, response: Gtk.ResponseType, path: Path,
-        entry: Gtk.PasswordEntry, error: Gtk.Label,
+        entry: Gtk.PasswordEntry, error: Gtk.Label, revision: ImportRevision,
     ) -> None:
         if response != Gtk.ResponseType.OK or not self.ensure_writable():
             entry.set_text("")
@@ -243,13 +377,22 @@ class ConfigActionsMixin:
             entry.grab_focus()
             return
         try:
-            self.import_connection_file(path, password)
+            if self.store.import_revision() != revision:
+                # A local autosave is safe here. No preview has been shown yet.
+                self.store.verified_profile_revision(include_settings=True)
+            self.import_connection_file(path, password, unlock=dialog)
+            return
+        except ImportTargetChanged:
+            self.refresh_translated_chrome()
+            self.toast_label.set_error(self.t("import_changed"))
         except InvalidMasterPasswordError:
             error.set_label(self.t("import_config_unlock_wrong"))
             entry.grab_focus()
             return
-        except (OSError, ValueError, TypeError) as exc:
-            self.toast_label.set_error(self.t("import_config_failed").format(error=exc))
+        except StorageLimitError:
+            self.toast_label.set_error(self.t("storage_limit_rejected"))
+        except (OSError, ValueError, TypeError, RecursionError):
+            self.toast_label.set_error(self.t("import_config_failed").format(error=self.t("import_invalid_file")))
         dialog.destroy()
 
     def on_import_asbru_config(self) -> None:

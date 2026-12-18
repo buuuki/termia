@@ -5,36 +5,26 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import zlib
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
-
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .config_io import (
     CONNECTION_STORAGE_ENCRYPTED,
     CONNECTION_STORAGE_MODES,
     CONNECTION_STORAGE_OBFUSCATED,
     CONNECTION_STORAGE_PLAIN,
-    ENCRYPTED_CONNECTIONS_CIPHER,
-    ENCRYPTED_CONNECTIONS_ITERATIONS,
-    ENCRYPTED_CONNECTIONS_KDF,
-    MAX_DECODED_BYTES,
     MAX_STORAGE_BYTES,
-    InvalidMasterPasswordError,
-    MissingMasterPasswordError,
     StorageLimitError,
     atomic_write,
     bounded_decompress,
-    check_size,
     decoded_json_bytes,
-    derive_connections_key,
-    encrypted_fields,
+    decrypt_envelope,
+    encrypted_envelope,
     read_storage_json,
     storage_json_bytes,
+    unique_json_fields,
 )
 from .models import Note, NoteCategory
 from .notes import (
@@ -48,6 +38,9 @@ NOTES_OBFUSCATED_FORMAT = "termia-notes-obfuscated-v1"
 NOTES_ENCRYPTED_FORMAT = "termia-notes-encrypted-v1"
 NOTES_EXPORT_FORMAT = "termia-notes-export-v1"
 NOTES_EXPORT_ENCRYPTED_FORMAT = "termia-notes-export-encrypted-v1"
+NOTES_TRANSFER_FORMATS = (
+    NOTES_EXPORT_FORMAT, NOTES_EXPORT_ENCRYPTED_FORMAT, NOTES_ENCRYPTED_FORMAT, NOTES_OBFUSCATED_FORMAT,
+)
 
 
 def notes_payload(
@@ -75,7 +68,7 @@ def encode_notes_payload(
             "payload": base64.b64encode(zlib.compress(raw)).decode("ascii"),
         }
     if mode == CONNECTION_STORAGE_ENCRYPTED:
-        return _encrypted_envelope(raw, password, NOTES_ENCRYPTED_FORMAT)
+        return encrypted_envelope(raw, password, NOTES_ENCRYPTED_FORMAT)
     return payload
 
 
@@ -85,35 +78,21 @@ def encode_notes_export(
     payload = notes_payload(notes, categories)
     raw = decoded_json_bytes(payload)
     if password:
-        return _encrypted_envelope(raw, password, NOTES_EXPORT_ENCRYPTED_FORMAT)
+        return encrypted_envelope(raw, password, NOTES_EXPORT_ENCRYPTED_FORMAT)
     return {"format": NOTES_EXPORT_FORMAT, **payload}
-
-
-def _encrypted_envelope(raw: bytes, password: str | None, format_name: str) -> dict[str, Any]:
-    if not password:
-        raise MissingMasterPasswordError("Encrypted notes require a password.")
-    salt, nonce = os.urandom(16), os.urandom(12)
-    key = derive_connections_key(password, salt, ENCRYPTED_CONNECTIONS_ITERATIONS)
-    ciphertext = AESGCM(key).encrypt(nonce, raw, None)
-    return {
-        "format": format_name,
-        "cipher": ENCRYPTED_CONNECTIONS_CIPHER,
-        "kdf": ENCRYPTED_CONNECTIONS_KDF,
-        "iterations": ENCRYPTED_CONNECTIONS_ITERATIONS,
-        "salt": base64.b64encode(salt).decode("ascii"),
-        "nonce": base64.b64encode(nonce).decode("ascii"),
-        "payload": base64.b64encode(ciphertext).decode("ascii"),
-    }
 
 
 def decode_notes_payload(
     raw_payload: dict[str, Any], password: str | None = None, *, validate: bool = True,
+    unique: bool = False,
 ) -> dict[str, Any]:
     if not isinstance(raw_payload, dict):
         raise ValueError("Notes payload must contain a JSON object.")
     format_name = raw_payload.get("format")
+    hook = unique_json_fields if unique else None
     if format_name in {NOTES_ENCRYPTED_FORMAT, NOTES_EXPORT_ENCRYPTED_FORMAT}:
-        payload = _decrypt_envelope(raw_payload, password)
+        raw = decrypt_envelope(raw_payload, password)
+        payload = json.loads(raw.decode("utf-8"), object_pairs_hook=hook)
     elif format_name == NOTES_OBFUSCATED_FORMAT:
         encoded = raw_payload.get("payload")
         if not isinstance(encoded, str):
@@ -121,7 +100,8 @@ def decode_notes_payload(
         try:
             if len(encoded) > MAX_STORAGE_BYTES:
                 raise StorageLimitError()
-            payload = json.loads(bounded_decompress(base64.b64decode(encoded, validate=True)).decode("utf-8"))
+            raw = bounded_decompress(base64.b64decode(encoded, validate=True))
+            payload = json.loads(raw.decode("utf-8"), object_pairs_hook=hook)
         except StorageLimitError:
             raise
         except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -137,36 +117,6 @@ def decode_notes_payload(
         raise ValueError("Notes payload must contain a JSON object.")
     decoded_json_bytes(payload)
     return validate_notes_payload(payload) if validate else payload
-
-
-def _decrypt_envelope(payload: dict[str, Any], password: str | None) -> dict[str, Any]:
-    salt_bytes, nonce_bytes, ciphertext = encrypted_fields(payload)
-    if not password:
-        raise MissingMasterPasswordError("Encrypted notes require a password.")
-    if payload.get("cipher") != ENCRYPTED_CONNECTIONS_CIPHER or payload.get("kdf") != ENCRYPTED_CONNECTIONS_KDF:
-        raise ValueError("Encrypted notes use an unsupported format.")
-    salt, nonce, encoded = payload.get("salt"), payload.get("nonce"), payload.get("payload")
-    iterations = payload.get("iterations")
-    if not all(isinstance(item, str) for item in (salt, nonce, encoded)):
-        raise ValueError("Encrypted notes payload is incomplete.")
-    if not isinstance(iterations, int) or iterations < 100_000:
-        raise ValueError("Encrypted notes use invalid KDF settings.")
-    try:
-        key = derive_connections_key(
-            password, salt_bytes, iterations,
-        )
-        raw = AESGCM(key).decrypt(nonce_bytes, ciphertext, None)
-        check_size(raw, MAX_DECODED_BYTES)
-        decoded = json.loads(raw.decode("utf-8"))
-    except StorageLimitError:
-        raise
-    except InvalidTag as exc:
-        raise InvalidMasterPasswordError("Could not decrypt notes with this password.") from exc
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        raise ValueError("Could not decode encrypted notes.") from exc
-    if not isinstance(decoded, dict):
-        raise ValueError("Decrypted notes payload must be a JSON object.")
-    return decoded
 
 
 def validate_notes_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -262,6 +212,35 @@ def notes_from_payload(
     return notes, [NoteCategory(**item) for item in validated["categories"]]
 
 
+def transfer_notes_from_payload(payload: dict) -> tuple[list[Note], list[NoteCategory]]:
+    """Reject malformed fields before the compatibility reader can coerce or omit them."""
+    version = payload.get("schema_version", 0)
+    if type(version) is not int or not 0 <= version <= CURRENT_NOTES_SCHEMA_VERSION:
+        raise ValueError("Unsupported notes schema.")
+    if payload.keys() - {"schema_version", "notes", "categories"}:
+        raise ValueError("Unexpected notes fields.")
+    notes, categories = payload.get("notes"), payload.get("categories")
+    if not isinstance(notes, list) or not isinstance(categories, list):
+        raise TypeError("Notes and categories must both be present.")
+    for model, records in ((Note, notes), (NoteCategory, categories if version >= 2 else [])):
+        for item in records:
+            if not isinstance(item, dict) or item.keys() - model.__dataclass_fields__.keys():
+                raise ValueError("Invalid note or category record.")
+            for key, value in item.items():
+                if key in ("server_id", "parent") and value is None:
+                    continue
+                if not isinstance(value, str):
+                    raise TypeError("Invalid note or category field.")
+                if key in ("id", "server_id") and (not value or value != value.strip()):
+                    raise ValueError("Invalid note or server identifier.")
+                if key == "parent" and version < 3:
+                    raise ValueError("Legacy categories cannot have a parent.")
+    records, groups = notes_from_payload(payload)
+    if version >= 2 and len(groups) != len(categories):
+        raise ValueError("A note refers to a missing category.")
+    return records, groups
+
+
 def read_notes_file(
     path: Path, password: str | None = None,
 ) -> tuple[list[Note], list[NoteCategory]]:
@@ -277,8 +256,10 @@ def write_notes_file(
     categories: list[NoteCategory],
     storage_mode: str,
     password: str | None = None,
-) -> None:
-    atomic_write(path, stored_notes_bytes(notes, categories, storage_mode, password))
+) -> bytes:
+    contents = stored_notes_bytes(notes, categories, storage_mode, password)
+    atomic_write(path, contents)
+    return contents
 
 
 def stored_notes_bytes(

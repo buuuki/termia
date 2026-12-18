@@ -393,8 +393,8 @@ msgstr "Fes clic dret en un terminal per copiar, enganxar, accedir a les accions
 msgid "Save a workspace to reopen its terminal layout later. Closing a tab or pane ends its managed terminal processes; closing Termia also stops its managed processes. Restoring a layout starts sessions again, rather than preserving running processes."
 msgstr "Desa un espai de treball per tornar a obrir-ne la distribució de terminals. Tancar una pestanya o panell finalitza els processos de terminal gestionats; tancar Termia també atura els processos que gestiona. Restaurar una distribució inicia sessions noves, no conserva els processos en execució."
 
-msgid "Open Notes from the main menu for personal or server-associated notes. Organize them in categories and subcategories, search them and open several editor tabs. Changes are saved automatically; empty notes are not saved. Import and export are separate from connection configuration. Notes are never executed in terminals."
-msgstr "Obre Notes des del menú principal per gestionar notes personals o associades a servidors. Organitza-les en categories i subcategories, cerca-les i obre diverses pestanyes d'edició. Els canvis es desen automàticament; les notes buides no es desen. La importació i exportació són independents de la configuració de connexions. Les notes no s'executen mai als terminals."
+msgid "Open Notes from the main menu to organize personal and server-linked notes in categories, search them or edit several tabs. Termia saves nonempty notes automatically and never runs them in a terminal. With Notes installed, you can export notes with your configuration even if the add-on is disabled. You can import notes without the add-on, including files exported from the Notes editor."
+msgstr "Obre Notes des del menú principal per organitzar en categories les notes personals i les vinculades a servidors, cercar-les o editar-les en diverses pestanyes. El Termia desa automàticament les notes amb contingut i mai no les executa en un terminal. Si tens Notes instal·lat, pots exportar les notes amb la configuració encara que el complement estigui desactivat. Pots importar notes sense el complement, inclosos els fitxers exportats des de l’editor de Notes."
 
 msgid "Save reusable command snippets, organize them in categories and restrict their scope where needed. Review commands and variables before execution. Snippet shortcuts can be assigned in preferences; they apply to eligible active terminal panes."
 msgstr "Desa fragments de comandes reutilitzables, organitza'ls en categories i restringeix-ne l'àmbit quan calgui. Revisa les comandes i les variables abans d'executar-les. Pots assignar dreceres als fragments a les preferències; s'apliquen als panells de terminal actius que corresponguin al seu àmbit."
@@ -402,8 +402,8 @@ msgstr "Desa fragments de comandes reutilitzables, organitza'ls en categories i 
 msgid "Install, enable or disable add-ons in Add-ons. Save applies activation changes. Reinstalling an add-on requires restarting Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled."
 msgstr "Instal·la, activa o desactiva complements des de Complements. Desa aplica els canvis d’activació. Reinstal·lar un complement requereix reiniciar Termia. Desactivar un complement no n’elimina les dades. Estadístiques registra quantitats i durades de connexions, no ordres de terminal. SFTP permet explorar i transferir fitxers quan està activat."
 
-msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Connection exports may contain credentials. Keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
-msgstr "A Seguretat pots triar text pla o xifratge per a les connexions i les notes. Recomanem el xifratge. Desa la contrasenya mestra en un lloc segur perquè el Termia no la pot recuperar. Només els perfils que ja fan servir l’ofuscació poden conservar-la. Les exportacions de connexions poden contenir credencials. Mantén-les privades. Les notes es poden exportar amb una contrasenya independent. En importar notes se substitueixen les existents després de validar-les i crear una còpia de seguretat."
+msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Configuration exports use the current profile protection and may include credentials and private notes. Keep the files private. Exports from the Notes editor can use a separate password. Importing notes replaces existing notes."
+msgstr "A Seguretat pots triar text pla o xifratge per a les connexions i les notes. Recomanem el xifratge. Desa la contrasenya mestra en un lloc segur perquè el Termia no la pot recuperar. Només els perfils que ja fan servir l’ofuscació poden conservar-la. Les exportacions de configuració fan servir la protecció del perfil actual i poden incloure credencials i notes privades. Mantén els fitxers en privat. En exportar des de l’editor de Notes pots triar una altra contrasenya. En importar notes se substitueixen les existents."
 
 msgid "Open About and choose Check for updates to consult official releases. Automatic installation depends on the installation type and compatible release assets; development checkouts or local changes may require a manual update. Installation can request administrator authorization. Restart Termia after a successful update."
 msgstr "Obre Quant a i tria Cerca actualitzacions per consultar les versions oficials. La instal·lació automàtica depèn del tipus d'instal·lació i dels fitxers compatibles publicats; les branques de desenvolupament o els canvis locals poden requerir una actualització manual. La instal·lació pot demanar autorització d'administrador. Reinicia Termia després d'actualitzar correctament."
@@ -787,8 +787,8 @@ msgid "New host: answer the fingerprint prompt in this terminal. Then enter the 
 msgstr "Host nou: respon al fingerprint en aquest terminal. Després introdueix la contrasenya manualment o amb Ctrl+P."
 
 #: src/termia/i18n.py:credential_warning
-msgid "Termia saves this password in connections.json. We recommend enabling encryption with a master password in Security. Legacy obfuscation does not protect passwords."
-msgstr "El Termia desa aquesta contrasenya a connections.json. Recomanem activar el xifratge amb contrasenya mestra a Seguretat. L’ofuscació heretada no protegeix les contrasenyes."
+msgid "Termia saves this password in data.json. Enable encryption with a master password in Security. Legacy obfuscation does not protect passwords."
+msgstr "El Termia desa aquesta contrasenya a data.json. Activa el xifratge amb contrasenya mestra a Seguretat. L’ofuscació antiga no protegeix les contrasenyes."
 
 #: src/termia/i18n.py:server_required_fields
 msgid "Name, host, and SSH user are required."
@@ -1476,8 +1476,8 @@ msgid "Config directory"
 msgstr "Directori de configuració"
 
 #: src/termia/i18n.py:connections_file_path
-msgid "Connections file"
-msgstr "Fitxer de connexions"
+msgid "Data file"
+msgstr "Fitxer de dades"
 
 #: src/termia/i18n.py:settings_file_path
 msgid "Settings file"
@@ -1516,8 +1516,8 @@ msgid "Export configuration"
 msgstr "Exportar configuració"
 
 #: src/termia/i18n.py:export_config_incomplete
-msgid "Export blocked because the connection data is incomplete. No files were written."
-msgstr "S’ha bloquejat l’exportació perquè les dades de les connexions són incompletes. No s’ha escrit cap fitxer."
+msgid "Export blocked because the profile data is incomplete. No files were written."
+msgstr "S’ha bloquejat l’exportació perquè les dades del perfil són incompletes. No s’ha escrit cap fitxer."
 
 #: src/termia/i18n.py:import_config
 msgid "Import configuration"
@@ -2634,8 +2634,8 @@ msgstr "Mostra o amaga els números de línia"
 msgid "A storage safety limit was exceeded. Original files are unchanged and editing is disabled. See docs/STORAGE_MIGRATIONS.md for recovery, then restart Termia."
 msgstr "S'ha superat un límit de seguretat de l'emmagatzematge. Els fitxers originals no s'han modificat i l'edició està desactivada. Consulta docs/STORAGE_MIGRATIONS.md per recuperar-los i després reinicia Termia."
 
-msgid "Password for this configuration file"
-msgstr "Contrasenya d'aquest fitxer de configuració"
+msgid "Password for this file"
+msgstr "Contrasenya d’aquest fitxer"
 
 msgid "Enter the password used to encrypt this file. Your current profile password will not change."
 msgstr "Introdueix la contrasenya utilitzada per xifrar aquest fitxer. La contrasenya del perfil actual no canviarà."

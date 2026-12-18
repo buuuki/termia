@@ -42,9 +42,9 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   In **Terminal** preferences, the trash button removes the selected profile
   and returns its assignments to **Default** when you save. With **Default**
   selected, you can reset the font and the active theme's terminal colors.
-  Connection exports include appearance profiles and their assignments,
-  even from a read-only window. Clearing the configuration also removes
-  all appearance profiles, snippets and snippet categories. Notes are kept.
+  To transfer these profiles, select **Terminal appearances** along with
+  the connections or local terminals that use them. Clearing the configuration
+  removes all appearance profiles, snippets and snippet categories. Notes are kept.
 - Deleting a saved local terminal profile requires confirmation.
 - Optional saved passwords for local terminal profiles. Enable the saved-password
   shortcut in preferences and press `Ctrl+P` (default) when `sudo` requests it;
@@ -91,9 +91,8 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   The insertion cursor follows the editor text color. Use the toolbar color
   choosers to change colors; dragging a color onto note text does not insert it.
 - Local connection storage with optional master-password encryption.
-- Termia configuration import/export and connection import from Ásbrú YAML.
-  Connection import rejects Notes exports and preferences files. If an export
-  cannot be written, the previous backup stays intact.
+- [Selective configuration transfer](#configuration-transfer) between Termia
+  profiles and a separate option to import connections from Ásbrú YAML.
 - Connection history and optional Statistics and SFTP add-ons.
 - Configurable appearance, keybindings, and English, Spanish, and Catalan UI.
   Keyboard Shortcuts opens independently so terminals remain usable; changes
@@ -301,6 +300,10 @@ To try a checkout with an empty profile, or a separate copy of selected data:
 ./scripts/run_test_instance.sh --fresh --copy-current-config review
 ```
 
+Copying always creates a fresh private destination, even without `--fresh`.
+It ignores `TERMIA_TEST_DATA_DIR` and refuses linked files, conflicting
+data generations and pending recovery. Avoid editing the source during copying.
+
 Both commands create a new isolated profile and leave your usual profile unchanged.
 The second copies connections, notes, settings, connection history, statistics
 and the debug log from the standard XDG locations. It does not copy saved Retron
@@ -313,6 +316,64 @@ remain after closing Termia; remove the disposable profile when no longer needed
 Read
 [CONTRIBUTING.md](CONTRIBUTING.md) for development checks and diagnostics.
 
+## Configuration transfer
+
+On the 0.6.7 development branch, open **Import/Export → Export configuration**.
+Select one or more categories for a single JSON file. You can select SSH
+connections and groups, local terminals, workspaces, snippets and their
+categories, terminal appearances, and application and terminal preferences.
+An unlocked, complete profile can export even in a read-only window.
+Encrypted exports use the source profile’s current master password.
+Plain text and legacy obfuscation leave the contents readable without a key.
+
+In a writable destination, choose **Import/Export → Import configuration**.
+Enter the source password if prompted. All available categories start selected.
+Review the counts and warnings, then uncheck anything you want to keep.
+**Each selected list replaces the local list. An empty list clears it.**
+For example, importing two connections over ten leaves two. The destination
+keeps its storage mode, master password and saved-password shortcut settings,
+including the key combination, enabled state and automatic Enter.
+
+When transferring a workspace or snippet linked to an SSH connection, export
+the connection too. You can uncheck connections on import to reuse a local
+one if its ID, host, user and port match. If Termia cannot verify that match,
+export again with the original connections included. Missing appearance
+profiles can fall back to **Default** after a warning.
+
+Export outside the profile and its migration copies. If preferences change
+while Termia waits for the password, reopen the profile before editing.
+If notes failed to load, restore access and reopen before rotating the password.
+When importing preferences, shortcut values must be text. Retained statistics
+prevent reusing a removed server's ID if its identity cannot be verified.
+
+Installing Notes adds a seventh choice for notes and categories, even when
+the add-on is disabled. Select it alone or with other categories. Include
+the original SSH connections to verify server links. Notes and categories
+without a verifiable link become personal.
+
+When exporting Notes, Termia saves pending drafts and keeps the editor open.
+If a draft cannot be saved, Termia cancels the entire export.
+
+Save drafts before importing Notes. If Termia detects an external change to
+the destination profile before saving a draft, it blocks writes and keeps
+the editor open. If Termia itself saves a draft during confirmation, the
+preview is out of date. Open **Import configuration** again to review the
+updated counts. You can do this without restarting Termia.
+
+**Import configuration** also accepts older standalone Notes exports with
+their original password if encrypted, even without the add-on. Termia backs
+up existing notes before replacing them. Omit Notes to keep local content.
+Notes and categories linked to removed
+servers become personal. A configuration export omits history, statistics,
+the last session, Retron presets, add-on activation choices, add-on code and
+private key files. For full recovery, close Termia and keep a separate copy of
+the [configuration and state directories](docs/STORAGE_MIGRATIONS.md#configuration-transfer).
+
+Before migrating `connections.json` to `data.json`, Termia saves local copies
+of the available original files. These keep their original protection, even
+if you enable encryption later. See [migration and downgrade](docs/STORAGE_MIGRATIONS.md#data-file-migration-and-downgrade)
+before opening the same profile with an older release.
+
 ## Data and security
 
 Configuration and notes are stored under `~/.config/termia/`; history and
@@ -321,6 +382,11 @@ Saved credentials and exports may contain readable passwords unless encrypted.
 In **Security**, choose plain text or encryption. We recommend encryption
 for connections and notes. Keep your master password safe because Termia
 cannot recover it.
+
+Before changing protection, Termia checks the files it would rewrite.
+If the profile has changed on disk, the window becomes read-only. Reopen
+the profile and check the changes before trying again. For a pending
+recovery, [preserve the profile and journal](docs/STORAGE_MIGRATIONS.md#configuration-replacement-recovery).
 
 Only profiles already using obfuscation show that legacy option. Obfuscated
 data remains readable without a password. Once you save a different mode,

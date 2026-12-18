@@ -393,8 +393,8 @@ msgstr "Haz clic derecho en un terminal para copiar, pegar, acceder a las accion
 msgid "Save a workspace to reopen its terminal layout later. Closing a tab or pane ends its managed terminal processes; closing Termia also stops its managed processes. Restoring a layout starts sessions again, rather than preserving running processes."
 msgstr "Guarda un espacio de trabajo para volver a abrir su distribución de terminales. Cerrar una pestaña o panel termina sus procesos de terminal gestionados; cerrar Termia también detiene los procesos que gestiona. Restaurar una distribución inicia nuevas sesiones, no conserva los procesos en ejecución."
 
-msgid "Open Notes from the main menu for personal or server-associated notes. Organize them in categories and subcategories, search them and open several editor tabs. Changes are saved automatically; empty notes are not saved. Import and export are separate from connection configuration. Notes are never executed in terminals."
-msgstr "Abre Notas desde el menú principal para gestionar notas personales o asociadas a servidores. Organízalas en categorías y subcategorías, búscalas y abre varias pestañas de edición. Los cambios se guardan automáticamente; las notas vacías no se guardan. La importación y exportación son independientes de la configuración de conexiones. Las notas nunca se ejecutan en los terminales."
+msgid "Open Notes from the main menu to organize personal and server-linked notes in categories, search them or edit several tabs. Termia saves nonempty notes automatically and never runs them in a terminal. With Notes installed, you can export notes with your configuration even if the add-on is disabled. You can import notes without the add-on, including files exported from the Notes editor."
+msgstr "Abre Notas desde el menú principal para organizar en categorías las notas personales y las vinculadas a servidores, buscarlas o editarlas en varias pestañas. Termia guarda automáticamente las notas con contenido y nunca las ejecuta en un terminal. Si tienes Notas instalado, puedes exportar las notas con la configuración aunque el complemento esté desactivado. Puedes importar notas sin el complemento, incluidos los archivos exportados desde el editor de Notas."
 
 msgid "Save reusable command snippets, organize them in categories and restrict their scope where needed. Review commands and variables before execution. Snippet shortcuts can be assigned in preferences; they apply to eligible active terminal panes."
 msgstr "Guarda fragmentos de comandos reutilizables, organízalos en categorías y restringe su ámbito cuando sea necesario. Revisa los comandos y las variables antes de ejecutarlos. Puedes asignar atajos a los fragmentos en las preferencias; se aplican a los paneles de terminal activos que correspondan a su ámbito."
@@ -402,8 +402,8 @@ msgstr "Guarda fragmentos de comandos reutilizables, organízalos en categorías
 msgid "Install, enable or disable add-ons in Add-ons. Save applies activation changes. Reinstalling an add-on requires restarting Termia. Disabling an add-on does not delete its data. Statistics records connection counts and durations, not terminal commands. SFTP provides file browsing and transfers when enabled."
 msgstr "Instala, activa o desactiva complementos desde Complementos. Guardar aplica los cambios de activación. Reinstalar un complemento requiere reiniciar Termia. Desactivar un complemento no elimina sus datos. Estadísticas registra cantidades y duraciones de conexiones, no comandos de terminal. SFTP permite explorar y transferir archivos cuando está activado."
 
-msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Connection exports may contain credentials. Keep them private. Notes exports can use a separate password. Importing notes replaces existing notes after validation and backup."
-msgstr "En Seguridad puedes elegir texto plano o cifrado para las conexiones y las notas. Recomendamos el cifrado. Guarda bien la contraseña maestra porque Termia no puede recuperarla. Solo los perfiles que ya usan ofuscación pueden conservarla. Las exportaciones de conexiones pueden contener credenciales. Mantenlas privadas. Las notas se pueden exportar con una contraseña independiente. Al importar notas se sustituyen las existentes tras validarlas y crear una copia de seguridad."
+msgid "In Security, choose plain text or encryption for connections and notes. We recommend encryption. Keep the master password safe because Termia cannot recover it. Only profiles already using obfuscation can keep it. Configuration exports use the current profile protection and may include credentials and private notes. Keep the files private. Exports from the Notes editor can use a separate password. Importing notes replaces existing notes."
+msgstr "En Seguridad puedes elegir texto plano o cifrado para las conexiones y las notas. Recomendamos el cifrado. Guarda bien la contraseña maestra porque Termia no puede recuperarla. Solo los perfiles que ya usan ofuscación pueden conservarla. Las exportaciones de configuración usan la protección del perfil actual y pueden incluir credenciales y notas privadas. Mantén los archivos en privado. Al exportar desde el editor de Notas puedes elegir otra contraseña. Al importar notas se sustituyen las existentes."
 
 msgid "Open About and choose Check for updates to consult official releases. Automatic installation depends on the installation type and compatible release assets; development checkouts or local changes may require a manual update. Installation can request administrator authorization. Restart Termia after a successful update."
 msgstr "Abre Acerca de y elige Buscar actualizaciones para consultar las versiones oficiales. La instalación automática depende del tipo de instalación y de los archivos compatibles publicados; las ramas de desarrollo o los cambios locales pueden requerir una actualización manual. La instalación puede solicitar autorización de administrador. Reinicia Termia después de actualizar correctamente."
@@ -787,8 +787,8 @@ msgid "New host: answer the fingerprint prompt in this terminal. Then enter the 
 msgstr "Host nuevo: responde al fingerprint en esta terminal. Después introduce la contraseña manualmente o con Ctrl+P."
 
 #: src/termia/i18n.py:credential_warning
-msgid "Termia saves this password in connections.json. We recommend enabling encryption with a master password in Security. Legacy obfuscation does not protect passwords."
-msgstr "Termia guarda esta contraseña en connections.json. Recomendamos activar el cifrado con contraseña maestra en Seguridad. La ofuscación heredada no protege las contraseñas."
+msgid "Termia saves this password in data.json. Enable encryption with a master password in Security. Legacy obfuscation does not protect passwords."
+msgstr "Termia guarda esta contraseña en data.json. Activa el cifrado con contraseña maestra en Seguridad. La ofuscación antigua no protege las contraseñas."
 
 #: src/termia/i18n.py:server_required_fields
 msgid "Name, host, and SSH user are required."
@@ -1476,8 +1476,8 @@ msgid "Config directory"
 msgstr "Directorio de configuración"
 
 #: src/termia/i18n.py:connections_file_path
-msgid "Connections file"
-msgstr "Fichero de conexiones"
+msgid "Data file"
+msgstr "Archivo de datos"
 
 #: src/termia/i18n.py:settings_file_path
 msgid "Settings file"
@@ -1516,8 +1516,8 @@ msgid "Export configuration"
 msgstr "Exportar configuración"
 
 #: src/termia/i18n.py:export_config_incomplete
-msgid "Export blocked because the connection data is incomplete. No files were written."
-msgstr "Se ha bloqueado la exportación porque los datos de las conexiones están incompletos. No se ha escrito ningún archivo."
+msgid "Export blocked because the profile data is incomplete. No files were written."
+msgstr "Se ha bloqueado la exportación porque los datos del perfil están incompletos. No se ha escrito ningún archivo."
 
 #: src/termia/i18n.py:import_config
 msgid "Import configuration"
@@ -2634,8 +2634,8 @@ msgstr "Mostrar u ocultar los números de línea"
 msgid "A storage safety limit was exceeded. Original files are unchanged and editing is disabled. See docs/STORAGE_MIGRATIONS.md for recovery, then restart Termia."
 msgstr "Se ha superado un límite de seguridad del almacenamiento. Los archivos originales no se han modificado y la edición está desactivada. Consulta docs/STORAGE_MIGRATIONS.md para recuperarlos y después reinicia Termia."
 
-msgid "Password for this configuration file"
-msgstr "Contraseña de este archivo de configuración"
+msgid "Password for this file"
+msgstr "Contraseña de este archivo"
 
 msgid "Enter the password used to encrypt this file. Your current profile password will not change."
 msgstr "Introduce la contraseña utilizada para cifrar este archivo. La contraseña de tu perfil actual no cambiará."

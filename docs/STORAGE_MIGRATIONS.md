@@ -53,9 +53,9 @@ the missing plugin. Reinstalling the same identifier restores that choice.
 
 Installed code is separate from preferences: it lives in the XDG data
 directory's `termia/plugins` subdirectory, overridden by `TERMIA_PLUGINS_DIR`.
-Changing that code directory does not move preferences. Connection exports
-do not include these markers or plugin packages. Back them up separately when
-moving a profile; use compatible, trusted plugin packages on the destination.
+Changing that code directory does not move preferences. Configuration
+transfers exclude both the activation markers and installed code. Install
+compatible, trusted plugin packages separately on the destination.
 
 The laboratory launcher alone copies legacy
 `tools/addon-lab/profile/config/*-addon.disabled` markers into its
@@ -78,7 +78,9 @@ case, and contain no control characters; they are data, never filenames.
 `active_name` is null for an unnamed appearance or names a matching saved preset.
 The file respects `TERMIA_CONFIG_DIR`. Appearance values remain validated colors,
 bounded numbers, enumerated states/styles and up to three shadows per state.
-CSS, selectors, URLs and resources are not accepted; no import/export UI exists.
+CSS, selectors, URLs and resources are not accepted. The Retron library stays
+local. The terminal appearances category contains reusable terminal profiles,
+which are independent of Retron presets.
 Existing settings and their schema do not change.
 
 Legacy schema-1 files retain their 64 KiB limit and load as the current unnamed
@@ -108,30 +110,133 @@ not undo saved names or deletions. Restore defaults changes the draft to the
 immutable original Retron preset, without resetting Terminal/Notes settings or other themes.
 An explicit Retron content background overrides those settings only while active.
 
+### Changes to an open profile
+
+For each file, Termia remembers the directory entry and target metadata on
+load or after a confirmed write. Direct saves compare the published bytes
+with the intended bytes before trusting their revision. A verified rollback
+during a protection change refreshes only the restored paths. The revisions
+live in memory. Journal formats and stored schemas are unchanged.
+
+Changing the master password checks the saved data and notes, including an
+absent notes file. Changing storage mode also checks settings. A stale or
+unknown revision stops the operation before writing and makes the window
+read-only. A replacement with identical contents can also trigger this guard.
+Reopen the profile and inspect the on-disk files before trying again.
+After a failed import, reopen the profile even if the previous contents
+were restored. Restoring a file can change its identity on disk.
+If recovery is pending, follow the journal instructions below.
+
 ### Master password change recovery
 
-Before replacing encrypted profile files, Termia saves their previous bytes in
-a private recovery file. The next writable startup restores an interrupted
-change before loading connections or notes. Unlock the restored profile with
-the previous password. A read-only instance leaves a pending change untouched.
-If recovery fails, the profile stays read-only for that instance. Close Termia,
-resolve the I/O error, and reopen the same profile to retry.
+Termia journals connections and notes before changing the master password.
+After an interruption, close other instances and reopen the same profile.
+Following a successful rollback, unlock with the previous password.
+The [conflict rules](#configuration-replacement-recovery) also apply here.
 
 ### Configuration replacement recovery
 
-Security offers plain text and recommended master-password encryption.
-Existing obfuscated profiles retain their mode until another mode is saved.
-Obfuscation then disappears from the selector. Older obfuscated connection
-imports remain supported and retain the destination profile's protection.
-This change requires no new file format or schema migration.
+A storage mode change, import or configuration reset can update several
+files. The private configuration journal covers data, notes and settings.
+A successful update becomes active after all writes complete. A read-only
+instance leaves interrupted work for the next writable startup.
 
-Storage mode changes use the existing private configuration recovery file
-for connections, notes and settings. JSON connection imports and clearing
-the configuration use the same mechanism for the files they update.
-The new data becomes active after all writes succeed. If the operation is
-interrupted, the next writable startup
-restores the previous files. The recovery file inherits the protection of each
-saved file. Keep the profile directory private.
+New `TERMTXN2` journals retain the original bytes and SHA-256 fingerprints of
+the destination path, original contents and intended contents. Termia rereads
+each changed file before committing. During rollback or startup it skips
+files already in their original state and reverses its own writes only
+when the destination and new contents still match. If another program edits,
+removes or redirects a file in conflict with recovery, Termia preserves the
+journal and blocks further writes. Older `TERMTXN1` and `TERMROT1` journals
+lack these fingerprints and retain their previous recovery behavior.
+These checks detect conflicting edits but cannot prevent other programs
+from writing between a final check and a filesystem operation.
+
+Keep the journals private. They inherit the protection of each original file
+and may contain readable credentials. If recovery is blocked, close Termia
+and preserve the files and journal together before resolving the conflict.
+Resolve pending recovery at the original paths before moving the profile.
+Reopen the same profile after correcting the storage problem. A leftover
+`.profile-restore` from an earlier development build also blocks startup.
+Preserve that profile for recovery with compatible software.
+
+### Configuration transfer
+
+**Import/Export** transfers selected categories in one JSON file. The source
+profile determines whether the export uses plain text, reversible legacy
+obfuscation or encryption with its current master password. Import retains
+the destination's storage mode and master password. An installed Notes add-on adds a
+seventh export category even when disabled. Import accepts notes and their
+categories without the add-on, including legacy standalone exports protected
+by an independent password. Existing notes are backed up before replacement.
+Include source SSH connections to verify links by ID, host, user and port.
+Unverified links become personal. The local notes file remains separate.
+
+History, statistics, the last session, Retron
+presets, add-on activation markers, add-on code and private key files are
+outside the configuration transfer.
+
+- Connections and groups, local terminals, workspaces, snippets and their
+  categories, and terminal appearances use the connection file fields.
+  Preferences use `settings` alongside them or a standalone settings document
+  when exported alone. Older combined files can include embedded preferences.
+- Import offers only categories present in the file. Selected lists replace
+  local records, even when empty. Omitted or unchecked lists retain their
+  records. Notes and categories linked to removed servers become personal.
+  Missing appearance assignments can revert to Default after a warning.
+- To reuse an existing SSH connection for an imported workspace or snippet,
+  include the original connections in the export and deselect them on import.
+  Termia checks the ID, host, user and port. A missing source record or a
+  mismatch blocks reuse. A display name alone can change. Importing only a
+  connection must not reactivate an orphaned workspace by reusing its ID.
+- Preferences retain the destination's saved-password shortcut combination,
+  enablement and automatic Enter setting, including with legacy input.
+  Select both preferences and snippets to transfer snippet shortcuts.
+
+An import cannot reuse an ID with retained server statistics when the old
+endpoint is missing. Shortcut values must be strings. A non-string value
+rejects the selected preferences and the other selected lists together.
+Export outside the active profile to avoid its reserved journals and snapshots.
+
+For full recovery, close all instances and back up the configuration and
+state directories together before updating. Their defaults are
+`~/.config/termia/` and `~/.local/state/termia/`. Check **Data locations**
+for the active paths. Store a protected offline copy separately and restore
+matching directories as a set. Keep private keys separately.
+
+### Data file migration and downgrade
+
+The 0.6.7 development branch uses `CONFIG_DIR/data.json`. Termia stops
+opening a profile if both `connections.json` and `data.json` exist, even if
+their contents match, or if data files or journals from both generations
+coexist. Keep all files, close Termia and make a protected copy of the
+whole profile. Compare the sets offline. Resolve any pending recovery at
+the original paths and choose a single consistent set before reopening.
+
+If only the old file exists, a read-only instance can use it without migrating it.
+Before changing the filename, the writer resolves pending legacy journals
+and saves the available originals of `connections.json`, `notes.json`,
+`settings.json` and `statistics.json` in `CONFIG_DIR/.before-data-<id>/`.
+The directory mode is `0700` and file mode is `0600`. Use only a set marked
+`COMPLETE`. The copies retain their original bytes. Plaintext copies remain
+readable even if you later enable encryption.
+
+The writer creates `data.json` as a hard link to the original, then removes
+the old name. It never replaces an existing `data.json`. If the storage
+cannot safely complete the snapshot or create the link, the original stays
+in place. A file over the storage limit keeps the profile read-only under
+its original name. An interruption between steps can leave both names present.
+Follow the conflict procedure above before reopening the profile.
+
+This snapshot covers only the listed files. Prefer the full offline copy
+for a downgrade. Older versions can start with an empty connection list
+and change note links if they cannot find compatible data. Renaming
+`data.json` back does not convert schema 5 to schema 4. Close Termia,
+preserve newer data separately and restore a compatible set in an isolated
+profile. If recovering the four available originals from a complete snapshot,
+put `connections.json`, `notes.json` and `settings.json` in the configuration
+directory and `statistics.json` in the Termia state directory. Keep their
+original names. Verify the isolated copy with a compatible release before use.
 
 ### Invalid connection records and session snapshots
 
@@ -139,11 +244,10 @@ If a connections file contains invalid group, server or local-terminal records,
 Termia shows the valid records in read-only mode and keeps the original files
 and note associations. Imports with invalid connection records are refused.
 
-Before migration, connection imports check the decoded object for `servers`
-and at least one of `groups` or `local_terminals`. Termia rejects files that
-still contain a `format` field after decoding. Empty connection exports remain
-valid. Ordinary exports use a private temporary file and replace the destination
-atomically.
+Import recognizes legacy plain and encrypted Notes exports separately.
+It rejects unsupported formats and documents with no supported categories.
+An explicit empty list in a supported category is valid. Export uses a
+private temporary file and replaces the destination atomically.
 
 If some tabs in a saved session are invalid, Termia can offer the remaining
 valid tabs for restoration. It preserves the original snapshot instead of
@@ -152,12 +256,9 @@ invalid files before restarting with a corrected profile or session snapshot.
 
 ### Resource limits and recovery
 
-Connection imports from the menu request the imported file's password when
-needed. That password is used only to read the file; the target profile keeps
-its current protection mode and master password. Cancelling or entering an
-incorrect password leaves current data intact. The file is validated again
-when the password is submitted, including its resource budgets; a rejected
-import does not put an otherwise healthy current profile into read-only mode.
+Configuration import requests the file password when needed. Cancelling or
+entering an incorrect password leaves current data intact. Termia validates
+the file and its resource limits again when the password is submitted.
 
 Connection and notes readers accept files up to 48 MiB, decoded UTF-8 JSON up
 to 32 MiB, and PBKDF2 iteration counts from 100,000 to 2,000,000. Writers keep
@@ -171,8 +272,8 @@ original bytes and does not rename it as corrupt. Editing remains disabled for
 that application instance, including after another load or password attempt.
 Imports exceeding a limit are rejected before replacing the current data.
 
-To recover, close Termia, make an offline backup of both `connections.json`
-and `notes.json` in the active profile, and restore a known compatible backup.
+To recover, close Termia, preserve the configuration and state directories
+offline, and restore a known compatible backup.
 For legitimate large files, obtain assistance to reduce or convert a copy
 offline within these limits; do not delete records or edit encrypted envelopes
 in place. Restart Termia after recovery. Do not upload files containing
@@ -180,33 +281,32 @@ credentials or private notes. Isolated test instances use their own profile.
 
 ### Schema inventory
 
-- `connections.json`: object schema `5`; embedded legacy settings and
+- `data.json` (formerly `connections.json`): object schema `5`; embedded legacy settings and
   statistics are extracted into their dedicated files, schema `2` adds
   locally stored command snippets and persistent snippet categories, and
   schema `3` adds an optional per-server startup command. Existing server
   profiles receive an empty command when migrated; empty categories remain
   stored explicitly. Schema `4` adds an optional local-terminal profile password;
   older profiles receive an empty password. Passwords follow the connection
-  storage protection mode and are included in connection exports and clones.
+  storage protection mode. Clones and exports of the corresponding connection
+  or local-terminal category include those passwords.
   Schema `5` adds named terminal appearances and optional appearance IDs for
   saved SSH connections and local terminals. A named profile stores only its
   overrides for text and background colors, font and size, status bar options,
   and the local Bash prompt. Missing assignments and omitted fields inherit
   the settings in `settings.json`. Split separator settings remain global.
-  The appearances and assignments follow the connection protection mode and
-  are included in exports from both writable and read-only instances.
+  The appearances and assignments follow the connection protection mode.
+  Select terminal appearances together with the connections and local
+  terminals that use them. A read-only instance can export both.
   If a schema 4 file fits the size limits but its schema 5 representation
   exceeds them, startup preserves the original and opens the profile in
   read-only mode. A second instance may first detect the limit during
   export. Termia reports the limit and preserves any existing destination.
   Follow [resource limits and recovery](#resource-limits-and-recovery).
-  Before first launch with schema 5 support, close Termia and make an offline
-  backup of connections.json. Writable startup migrates and saves older schemas;
-  read-only loading does not rewrite them. The published `0.6.6-beta` reads
-  schema 4. An older writable checkout may rename a schema 5 file into its
-  invalid-file backup and open an empty connection list. Before downgrading,
-  restore the pre-upgrade backup and keep a separate protected copy of the
-  schema 5 data.
+  Writable startup migrates and saves older schemas. Read-only loading
+  preserves the originals. The published `0.6.6-beta` reads schema 4 and may
+  reject a schema 5 file under the old name. Follow the
+  [downgrade instructions](#data-file-migration-and-downgrade).
 - `settings.json`: object schema `1`; optional `app.connection_sidebar_width`
   and `app.notes_sidebar_width` remember sidebar widths in logical pixels,
   defaulting to 280. Nonnegative integers are retained without a fixed minimum;
@@ -256,8 +356,8 @@ credentials or private notes. Isolated test instances use their own profile.
   Optional `app.copy_on_selection` defaults to `true` for new profiles and
   older settings without this field. An explicitly saved `false` remains
   disabled; invalid non-boolean values remain disabled. Loading the new
-  default does not rewrite settings. It adds no schema migration and is separate from connection
-  exports. Older clients can read settings but discard this field when saving;
+  default does not rewrite settings. Preference exports include this choice.
+  Older clients can read settings but discard this field on save, so
   check the preference after downgrading and upgrading again.
   Optional `app.dark_glow_border_color` defaults to `#55BAC9`. It accepts an
   opaque six-digit hex color; missing or malformed values fall back to the
@@ -281,9 +381,9 @@ credentials or private notes. Isolated test instances use their own profile.
   stable snippet IDs. This extends the existing action dictionary without
   changing object fields or the schema version. Old settings have no snippet
   assignments; this snippet extension does not change ordinary action defaults.
-  These local settings
-  are separate from connection exports. Older versions can still read the
-  file but may discard snippet action keys when normalizing/saving settings;
+  Export includes these assignments only when both preferences and snippets
+  are selected. Older versions can still read the file but may discard snippet
+  action keys when normalizing or saving settings. For compatibility,
   retain a settings backup before downgrading if these assignments are needed.
   Duplicate snippets receive new IDs and no assignment. Removing a snippet or
   its scope target prunes its assignment on the next connection save. Shortcut
@@ -296,7 +396,7 @@ credentials or private notes. Isolated test instances use their own profile.
   an older schema, Termia backs up the original bytes as `notes.json.backup-*`,
   preserving its encryption or obfuscation. Read-only loading does not rewrite
   or back up files. Older Termia versions cannot read schema 3; restore that
-  backup before downgrading, after separately exporting any newer notes.
+  backup before downgrading, after saving any newer notes via configuration export.
   When a removed server's categories become personal, those incoming groups
   are flattened to avoid invalid hierarchies when names collide with personal groups.
   Schema 1 shared category names migrate to each scope that uses them; unused

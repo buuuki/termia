@@ -115,9 +115,9 @@ class LegacyObfuscationTests(unittest.TestCase):
                 journal = store.configuration_change.path
                 failed = False
 
-                def write(path, *chunks, target=store.path.parent / component, failure=error):
+                def write(path, *chunks, target=store.path.parent / component, failure=error, **kwargs):
                     nonlocal failed
-                    config_io.atomic_write(path, *chunks)
+                    config_io.atomic_write(path, *chunks, **kwargs)
                     if path == target and not failed:
                         failed = True
                         raise failure("synthetic write failure")
@@ -335,6 +335,32 @@ class ConfigIOTests(unittest.TestCase):
                     load_store_data_from_json(path, StoreData())
             finally:
                 store.close()
+
+    def test_first_load_preserves_invalid_snippets_before_settings_migration(self) -> None:
+        from termia.stores import ConnectionStore
+
+        valid = {"id": "ok", "name": "Valid", "content": "pwd"}
+        for invalid in ({"scope": "server", "target_id": "missing"}, {"scope": 42}):
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / "connections.json"
+                settings = root / "settings.json"
+                path.write_text(json.dumps({
+                    "schema_version": 2, "groups": [], "servers": [],
+                    "snippets": [valid, {**valid, "id": "broken", **invalid}],
+                }))
+                original = path.read_bytes()
+                for _ in range(2):
+                    store = ConnectionStore(path, settings, root / "statistics", root / "lock", root / "history")
+                    try:
+                        self.assertTrue(store.read_only)
+                        self.assertTrue(store.connection_data_incomplete)
+                        self.assertEqual([s.id for s in store.data.snippets], ["ok"])
+                        store.save()
+                        self.assertEqual(path.read_bytes(), original)
+                        self.assertFalse(settings.exists())
+                    finally:
+                        store.close()
 
     def test_unlocking_encrypted_profile_with_invalid_records_keeps_it_read_only(self) -> None:
         from termia.stores import ConnectionStore
