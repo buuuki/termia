@@ -1,43 +1,40 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+from termia.session_registry import SessionRegistry
 from termia.tab_lifecycle_actions import TabLifecycleActions
+from termia.tabs import TabsMixin
 from termia.terminal_sessions import TerminalSessionsMixin
 
 
 class TabLifecycleActionsTests(unittest.TestCase):
-    def test_each_explicit_action_dispatches_to_its_callback(self) -> None:
-        calls = []
+    def test_connected_tab_waits_for_confirmation_before_disconnect(self) -> None:
+        for server_id, detail in (
+            (None, "close_local_session_confirm"), ("server", "close_ssh_session_confirm"),
+        ):
+            with self.subTest(server_id=server_id):
+                session = SimpleNamespace(id="tab", page=object(), connected=True, server_id=server_id)
+                host = TabsMixin()
+                host.session_registry = SessionRegistry([session])
+                settings = SimpleNamespace(confirm_disconnect=True)
+                host.store = SimpleNamespace(data=SimpleNamespace(app=settings))
+                host.t = str
+                host.close_tab = Mock()
+                confirm = Mock()
+                host.tab_lifecycle_actions = TabLifecycleActions(
+                    duplicate_session=Mock(), disconnect_session=Mock(),
+                    terminate_split_processes=Mock(), confirm_session_action=confirm,
+                )
 
-        def action(name):
-            return lambda *args: calls.append((name, args))
-
-        actions = TabLifecycleActions(
-            duplicate_session=action("duplicate_session"),
-            disconnect_session=action("disconnect_session"),
-            terminate_split_processes=action("terminate_split_processes"),
-            confirm_session_action=action("confirm_session_action"),
-        )
-        session = object()
-        confirmed_action = lambda: None
-
-        actions.duplicate_session(session)
-        actions.disconnect_session(session)
-        actions.terminate_split_processes(session)
-        actions.confirm_session_action(session, "title", "detail", "confirm", confirmed_action)
-
-        self.assertEqual(
-            calls,
-            [
-                ("duplicate_session", (session,)),
-                ("disconnect_session", (session,)),
-                ("terminate_split_processes", (session,)),
-                (
-                    "confirm_session_action",
-                    (session, "title", "detail", "confirm", confirmed_action),
-                ),
-            ],
-        )
+                host.request_close_tab(session.id, session.page)
+                confirm.assert_called_once()
+                *arguments, accept = confirm.call_args.args
+                self.assertEqual(arguments, [session, "close_session_title", detail, "close"])
+                host.close_tab.assert_not_called()
+                host.tab_lifecycle_actions.disconnect_session.assert_not_called()
+                accept()
+                host.close_tab.assert_called_once_with(session.id, session.page, disconnect=True)
 
 
 class DuplicateSessionTests(unittest.TestCase):

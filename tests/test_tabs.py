@@ -921,13 +921,10 @@ class TerminalTabStripTests(unittest.TestCase):
             GLib.MainContext.default().iteration(False)
             time.sleep(0.001)
 
-    def test_scrollbar_overlay_and_private_drag_keep_selected_tab(self):
+    def test_private_drag_keeps_selected_tab(self):
         session = self.add_session("First")
         self.add_session("Second")
         self.drain()
-        self.assertTrue(self.host.session_tab_scroller.get_overlay_scrolling())
-        self.assertEqual(self.host.session_tab_scroller.get_policy(),
-                         (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER))
         self.host.on_tab_drag_begin(MagicMock(), MagicMock(), session.id, session.tab_label)
         self.assertIs(self.host.visible_terminal_page(), session.page)
         self.assertTrue(session.tab_label.has_css_class("dragging"))
@@ -1066,6 +1063,12 @@ class TerminalTabStripApplicationTests(unittest.TestCase):
         from termia.stores import ConnectionStore
         from termia.terminal_processes import terminal_process_is_active
 
+        def assert_stopped(processes):
+            deadline = time.monotonic() + 2
+            while any(terminal_process_is_active(item) for item in processes) and time.monotonic() < deadline:
+                TerminalTabStripTests.drain(self)
+            self.assertFalse(any(terminal_process_is_active(item) for item in processes))
+
         app = TermiaApp()
         app.register(None)
         for enabled in (False, True):
@@ -1081,14 +1084,26 @@ class TerminalTabStripApplicationTests(unittest.TestCase):
                     window = TermiaWindow(app)
                 window.present()
                 try:
+                    self.assertTrue(window.session_tab_scroller.get_overlay_scrolling())
+                    self.assertEqual(window.session_tab_scroller.get_policy(),
+                                     (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER))
                     first = window.open_process_terminal_tab("First", ["/bin/sh"], None)
                     second = window.open_process_terminal_tab("Second", ["/bin/sh"], None)
                     TerminalTabStripTests.drain(self)
-                    processes = [first.child_process, second.child_process]
-                    self.assertTrue(all(terminal_process_is_active(item) for item in processes))
                     pane = window.split_terminal_pane(first, first.terminal, "horizontal")
                     self.assertIsNotNone(pane)
+                    with patch.object(window, "default_local_terminal_shell", return_value="/bin/sh"):
+                        window.start_split_child_terminal(first, pane, first.terminal, None, announce=False)
                     self.assertEqual(len(first.panes), 2)
+                    split = first.pane_for_terminal(pane)
+                    self.assertIsNotNone(split)
+                    first_processes = (first.child_process, split.child_process)
+                    second_process = second.child_process
+                    processes = (*first_processes, second_process)
+                    for process in processes:
+                        self.assertIsNotNone(process)
+                    self.assertTrue(all(terminal_process_is_active(item) for item in processes))
+                    self.assertEqual(len({item.pid for item in processes}), 3)
                     window.set_active_session(first.id)
                     window.move_terminal_tab_focus(first, 1)
                     self.assertIs(window.visible_terminal_page(), second.page)
@@ -1097,6 +1112,7 @@ class TerminalTabStripApplicationTests(unittest.TestCase):
                     self.assertIs(first.page.get_root(), first.detached_window)
                     self.assertEqual(len(first.panes), 2)
                     TerminalTabStripTests.drain(self)
+                    self.assertTrue(all(terminal_process_is_active(item) for item in processes))
                     if shutil.which("xdotool"):
                         import gi
                         gi.require_version("GdkX11", "4.0")
@@ -1132,11 +1148,10 @@ class TerminalTabStripApplicationTests(unittest.TestCase):
                     self.assertTrue(all(terminal_process_is_active(item) for item in processes))
                     self.assertTrue(window.cycle_main_focus(1))
                     window.close_tab(first.id, first.page, disconnect=True)
+                    assert_stopped(first_processes)
+                    self.assertTrue(terminal_process_is_active(second_process))
                     window.close_tab(second.id, second.page, disconnect=True)
-                    deadline = time.monotonic() + 2
-                    while any(terminal_process_is_active(item) for item in processes) and time.monotonic() < deadline:
-                        TerminalTabStripTests.drain(self)
-                    self.assertFalse(any(terminal_process_is_active(item) for item in processes))
+                    assert_stopped(processes)
                     self.assertEqual(window.terminal_stack.get_pages().get_n_items(), 0)
                 finally:
                     if shutil.which("xdotool"):
@@ -1172,14 +1187,23 @@ def exercise_overflow_drag():
         case.window.set_default_size(800, 220)
         sessions = [case.add_session(str(i)) for i in range(12)]
         case.drain()
+        adjustment = case.host.session_tab_scroller.get_hadjustment()
+        case.assertGreater(adjustment.get_upper(), adjustment.get_page_size())
+        dragged = sessions[-1]
+        scroll_positions = set()
         xid = GdkX11.X11Surface.get_xid(case.window.get_surface())
+
         def drain():
             while GLib.MainContext.default().pending():
                 GLib.MainContext.default().iteration(False)
+
         def pointer(x, y):
             subprocess.run(["xdotool", "mousemove", "--window", str(xid), str(x), str(y)], check=True)
             drain()
-        valid, bounds = sessions[-1].tab_label.compute_bounds(case.window)
+            if getattr(case.host, "tab_drag_session_id", None) == dragged.id:
+                scroll_positions.add(adjustment.get_value())
+
+        valid, bounds = dragged.tab_label.compute_bounds(case.window)
         case.assertTrue(valid)
         x, y = int(bounds.get_x() + 20), int(bounds.get_y() + bounds.get_height() / 2)
         pointer(x, y)
@@ -1199,6 +1223,12 @@ def exercise_overflow_drag():
         finally:
             subprocess.run(["xdotool", "mouseup", "1", "mousemove", "0", "0"], check=True)
             case.drain()
+        case.assertTrue(scroll_positions, "GTK never started dragging the target tab")
+        case.assertGreater(len(scroll_positions), 1, "The tab strip never scrolled during the drag")
+        deadline = time.monotonic() + 2
+        while case.host.tab_drag_session_id is not None and time.monotonic() < deadline:
+            case.drain()
+        case.assertIsNone(case.host.tab_drag_session_id)
         case.assertEqual(sorted(item.id for item in case.host.visible_sessions_in_tab_order()),
                          sorted(str(i) for i in range(12)))
     finally:
