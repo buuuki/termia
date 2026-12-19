@@ -1,6 +1,7 @@
 import hashlib
 import io
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -61,19 +62,23 @@ class ReleasePolicyTests(unittest.TestCase):
         items = [draft, release("v0.6.0-beta.3-dev"), release("v0.6.0;evil"), release("v0.6.0-beta.1")]
         self.assertIsNone(select_release(items, "0.6.0-beta.1"))
 
-    def test_missing_digest_prevents_automatic_debian_install(self):
-        item = release()
-        item["assets"] = [{"name": "termia_0.6.0.beta.2-1_all.deb"}]
-        self.assertIsNone(select_release([item], "0.6.0-beta.1").asset)
-
-    def test_asset_url_must_match_official_release(self):
+    def debian_release(self):
         item = release()
         name = "termia_0.6.0.beta.2-1_all.deb"
         asset = {"name": name, "size": 10, "digest": "sha256:" + "a" * 64,
                  "browser_download_url": f"{REPOSITORY}/releases/download/{item['tag_name']}/{name}"}
         item["assets"] = [asset]
         self.assertIsNotNone(select_release([item], "0.6.0-beta.1").asset)
-        asset["browser_download_url"] = "https://example.org/package.deb"
+        return item
+
+    def test_missing_digest_prevents_automatic_debian_install(self):
+        item = self.debian_release()
+        del item["assets"][0]["digest"]
+        self.assertIsNone(select_release([item], "0.6.0-beta.1").asset)
+
+    def test_asset_url_must_match_official_release(self):
+        item = self.debian_release()
+        item["assets"][0]["browser_download_url"] = "https://example.org/package.deb"
         self.assertIsNone(select_release([item], "0.6.0-beta.1").asset)
 
 
@@ -321,7 +326,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_command_does_not_expose_stderr(self):
         with self.assertRaisesRegex(UpdateError, "^update_install_failed$"):
-            command(["/usr/bin/false"], Event())
+            command([sys.executable, "-c", "import sys; sys.exit('synthetic installer detail')"], Event())
 
 
 class ControllerTests(unittest.TestCase):
@@ -378,28 +383,39 @@ class ControllerTests(unittest.TestCase):
 
     def test_application_cannot_be_cancelled_and_retains_temp_until_finished(self):
         entered, proceed = Event(), Event()
+        retained = Event()
         adapter = Mock(kind="update_source")
         adapter.dependencies.return_value = DependencyPlan((), (), (), True)
         adapter.prepare.side_effect = lambda r, directory, c: directory
+
         def apply(path, release):
-            self.assertTrue(path.exists())
             entered.set()
-            proceed.wait(5)
-            self.assertTrue(path.exists())
+            if proceed.wait(5) and path.is_dir():
+                retained.set()
+
         adapter.apply.side_effect = apply
         controller = UpdateController("0.6.0-beta.1", lambda f: None, Mock())
+        self.addCleanup(controller.close)
         result = CheckResult(select_release([release()], "0.6.0-beta.1"), Installation(adapter, ""))
-        controller.prepare_update(result)
-        controller.thread.join(5)
-        self.assertIsNotNone(controller.prepared)
-        controller.install(controller.prepared)
-        self.assertTrue(entered.wait(5))
-        self.assertFalse(controller.stop())
-        controller.close()
-        self.assertFalse(controller.cancel.is_set())
-        proceed.set()
+        self.assertTrue(controller.prepare_update(result))
         controller.thread.join(5)
         self.assertFalse(controller.thread.is_alive())
+        self.assertIsNotNone(controller.prepared)
+        path = controller.prepared.artifact
+        self.assertTrue(path.is_dir())
+        self.assertTrue(controller.install(controller.prepared))
+        try:
+            self.assertTrue(entered.wait(5))
+            self.assertFalse(controller.stop())
+            controller.close()
+            self.assertFalse(controller.cancel.is_set())
+            self.assertTrue(path.is_dir())
+        finally:
+            proceed.set()
+            controller.thread.join(5)
+        self.assertFalse(controller.thread.is_alive())
+        self.assertTrue(retained.is_set())
+        self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":

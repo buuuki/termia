@@ -31,7 +31,8 @@ class BorderColorTests(unittest.TestCase):
             root = Path(directory)
             path = root / "settings.json"
             store = ConnectionStore(root / "connections.json", path,
-                                    root / "statistics.json", root / "instance.lock")
+                                    root / "statistics.json", root / "instance.lock",
+                                    history_path=root / "history.jsonl")
             try:
                 store.update_app_settings(AppSettings(theme="dark_glow"), dark_glow_border_color="#aabbcc")
                 store.update_app_settings(AppSettings(theme="light", language="es"))

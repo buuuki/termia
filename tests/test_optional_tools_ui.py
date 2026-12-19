@@ -42,6 +42,7 @@ class OptionalToolsUITests(unittest.TestCase):
 
         self.assertFalse(dialog.get_modal())
         self.assertTrue(dialog.get_resizable())
+        self.assertFalse(dialog.get_widget_for_response(Gtk.ResponseType.OK).get_sensitive())
         controller.show()
         self.assertIs(controller.window, dialog)
         dialog.response(Gtk.ResponseType.CANCEL)
@@ -303,25 +304,6 @@ class OptionalToolsUITests(unittest.TestCase):
         self.assertIn("statistics", labels())
         actions.statistics = None
         self.assertNotIn("statistics", labels())
-
-    def test_read_only_instance_cannot_save_tool_changes(self) -> None:
-        parent = Gtk.Window()
-        store = SimpleNamespace(
-            read_only=True,
-            encryption_locked=False,
-            data=SimpleNamespace(app=SimpleNamespace(statistics_enabled=False, sftp_enabled=True)),
-            update_optional_tools=Mock(),
-        )
-        OptionalToolsDialog(parent, store, lambda key: key, Mock()).show()
-        dialog = next(
-            window for window in Gtk.Window.list_toplevels()
-            if isinstance(window, DialogWindow) and window.get_title() == "optional_tools"
-        )
-        self.addCleanup(parent.destroy)
-        self.addCleanup(dialog.destroy)
-
-        self.assertFalse(dialog.get_widget_for_response(Gtk.ResponseType.OK).get_sensitive())
-        store.update_optional_tools.assert_not_called()
 
 
 @unittest.skipUnless(

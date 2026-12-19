@@ -299,17 +299,6 @@ class NativeNoteTabsTests(unittest.TestCase):
         self.assertEqual(draft.content, "content for draft")
         self.assertTrue(draft.dirty)
 
-    def test_failed_switch_restores_selected_page(self):
-        first = self.add_tab("one")
-        self.add_tab("two")
-        self.dialog.active_editor_tab_key = "one"
-        self.dialog.activate_editor_tab = MagicMock()
-        self.dialog.editor_notebook.set_current_page(1)
-        while GLib.MainContext.default().pending():
-            GLib.MainContext.default().iteration(False)
-        self.assertEqual(self.dialog.editor_notebook.get_current_page(), 0)
-        self.assertIs(self.dialog.editor_notebook.get_nth_page(0), first.page_widget)
-
     def test_shared_editor_moves_between_pages_and_keeps_each_draft(self):
         first, second = self.add_tab("one"), self.add_tab("two")
         self.dialog.editor_workspace = Gtk.Box()
@@ -349,6 +338,7 @@ class NativeNoteTabsTests(unittest.TestCase):
         self.dialog.save_editor.assert_called_once_with()
         self.assertEqual(self.dialog.active_editor_tab_key, "one")
         self.assertEqual(self.dialog.editor_notebook.get_current_page(), 0)
+        self.assertIs(self.dialog.editor_notebook.get_nth_page(0), first.page_widget)
         self.assertEqual(self.dialog.editor_content(), "edited one")
 
 
@@ -2514,8 +2504,7 @@ class NotesDialogSignalTests(unittest.TestCase):
 
     def test_import_export_menu_dispatches_to_notes_commands(self):
         if not hasattr(NotesDialogs, "build_import_export_menu"):
-            self.assertFalse(hasattr(NotesDialogs, "build_import_export_menu"))
-            return
+            self.skipTest("Installed Notes source has no standalone import/export menu")
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
         dialog = make_notes_dialog()
@@ -3430,7 +3419,7 @@ class NotesIOTests(unittest.TestCase):
         self.assertEqual({note.server_id for note in notes}, {None, "server-a"})
         self.assertEqual(categories, [NoteCategory("Ops"), NoteCategory("Ops", "server-a")])
 
-    def test_schema_two_round_trip_allows_same_category_name_in_scopes(self):
+    def test_schema_two_to_three_preserves_same_category_name_in_scopes(self):
         notes = [
             normalize_note("personal", "Personal", "Body", "Ops"),
             normalize_note("server", "Server", "Body", "Ops", "server-a"),
@@ -3438,7 +3427,20 @@ class NotesIOTests(unittest.TestCase):
         categories = [NoteCategory("Ops"), NoteCategory("Ops", "server-a")]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "notes.json"
-            write_notes_file(path, notes, categories, "plain")
+            path.write_text(json.dumps({
+                "schema_version": 2,
+                "categories": [
+                    {"name": "Ops", "server_id": None},
+                    {"name": "Ops", "server_id": "server-a"},
+                ],
+                "notes": [vars(note) for note in notes],
+            }), encoding="utf-8")
+            legacy_notes, legacy_categories = read_notes_file(path)
+            self.assertEqual(legacy_notes, notes)
+            self.assertEqual(legacy_categories, categories)
+
+            write_notes_file(path, legacy_notes, legacy_categories, "plain")
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["schema_version"], 3)
             restored_notes, restored_categories = read_notes_file(path)
 
         self.assertEqual(restored_notes, notes)

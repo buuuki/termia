@@ -113,19 +113,13 @@ class SnippetDomainTests(unittest.TestCase):
         self.assertEqual([item.id for item in available_snippets(snippets, server)], ["server", "global", "group"])
         self.assertEqual([item.id for item in available_snippets(snippets, server, "restart")], ["group"])
 
-    def test_parent_group_snippet_applies_to_nested_server(self):
-        groups = [Group("parent", "Parent"), Group("child", "Child", "parent")]
-        server = Server("server", "Nested", "host", "user", group_id="child")
-        snippet = CommandSnippet("group", "Restart", "true", scope="group", target_id="parent")
-
-        self.assertEqual(available_snippets([snippet], server, groups=groups), [snippet])
-
     def test_presenter_uses_group_paths_and_filters_by_server(self):
         groups = [Group("parent", "Parent"), Group("child", "Child", "parent")]
         servers = [Server("server", "Nested", "host", "user", group_id="child")]
         snippets = [CommandSnippet("group", "Restart", "true", scope="group", target_id="parent")]
         presenter = SnippetPresenter(lambda: snippets, lambda: groups, lambda: servers)
 
+        self.assertEqual(available_snippets(snippets.copy(), servers[0], groups=groups), snippets)
         self.assertEqual(presenter.targets("group")[1].label, "Parent / Child")
         self.assertEqual([item.id for item in presenter.run_items("server", "")], ["group"])
 

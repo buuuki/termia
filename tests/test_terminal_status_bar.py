@@ -214,7 +214,8 @@ class StatusPreferencesStorageTests(unittest.TestCase):
             self.assertTrue(settings.app.show_session_status_bar)
             self.assertEqual(path.read_text(), original)
             store = ConnectionStore(root / "connections.json", path,
-                                    root / "statistics.json", root / "instance.lock")
+                                    root / "statistics.json", root / "instance.lock",
+                                    history_path=root / "history.jsonl")
             try:
                 store.update_terminal_settings("Monospace", 13, "#eeeeee", "#222222",
                                                show_session_status_bar=False, show_status_bar_button=False)

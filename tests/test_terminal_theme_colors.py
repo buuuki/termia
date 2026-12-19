@@ -31,7 +31,8 @@ class TerminalThemeColorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             store = ConnectionStore(root / "connections.json", root / "settings.json",
-                                    root / "statistics.json", root / "instance.lock")
+                                    root / "statistics.json", root / "instance.lock",
+                                    history_path=root / "history.jsonl")
             try:
                 expected = {}
                 for index, theme in enumerate(APP_THEMES):

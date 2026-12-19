@@ -2,7 +2,6 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from termia.config_io import load_store_data_from_json
 from termia.constants import DEFAULT_TERMINAL_BACKGROUND, DEFAULT_TERMINAL_FOREGROUND
@@ -81,12 +80,16 @@ class MigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             store = ConnectionStore(root / "connections.json", root / "settings.json",
-                                    root / "statistics.json", root / "instance.lock")
+                                    root / "statistics.json", root / "instance.lock",
+                                    history_path=root / "history.jsonl")
             try:
-                store.update_notes_editor({"font": "Monospace", "size": 18,
-                                           "foreground": "#123456", "background": "#abcdef",
-                                           "visible": False, "line_numbers": False})
-                expected = store.data.app.notes_editor.copy()
+                expected = {
+                    "font": "Monospace", "size": 18,
+                    "foreground": "#123456", "background": "#abcdef",
+                    "visible": False, "line_numbers": False,
+                }
+                store.update_notes_editor(expected.copy())
+                self.assertEqual(store.data.app.notes_editor, expected)
                 store.update_app_settings(AppSettings(language="es"))
                 self.assertEqual(store.data.app.notes_editor, expected)
                 self.assertEqual(SettingsStore(root / "settings.json").app.notes_editor, expected)
@@ -167,7 +170,8 @@ class MigrationTests(unittest.TestCase):
             settings_path = root / "settings.json"
             statistics_path = root / "statistics.json"
             lock_path = root / "instance.lock"
-            store = ConnectionStore(connections_path, settings_path, statistics_path, lock_path)
+            store = ConnectionStore(connections_path, settings_path, statistics_path, lock_path,
+                                    history_path=root / "history.jsonl")
             try:
                 store.data.app.debug_enabled = True
                 store.save()
@@ -265,14 +269,14 @@ class MigrationTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            with patch("termia.stores.HISTORY_FILE", root / "history.jsonl"):
-                store = ConnectionStore(connections_path, settings_path, statistics_path, lock_path)
-                try:
-                    self.assertEqual(store.data.app.theme, "light")
-                    self.assertEqual(store.data.terminal.font_size, 18)
-                    self.assertTrue(settings_path.exists())
-                finally:
-                    store.close()
+            store = ConnectionStore(connections_path, settings_path, statistics_path, lock_path,
+                                    history_path=root / "history.jsonl")
+            try:
+                self.assertEqual(store.data.app.theme, "light")
+                self.assertEqual(store.data.terminal.font_size, 18)
+                self.assertTrue(settings_path.exists())
+            finally:
+                store.close()
 
     def test_invalid_settings_are_backed_up_with_recovery_message(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
