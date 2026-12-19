@@ -20,7 +20,6 @@ READY = b"TERMIA_LOCAL_FORWARD_READY"
 
 ASKPASS_HELPER = """#!/usr/bin/python3 -I
 import os
-import shutil
 import socket
 import sys
 from pathlib import Path
@@ -32,7 +31,10 @@ try:
         os.chdir(Path(__file__).parent)
         connection.connect("password.sock")
         with connection.makefile("rb") as response:
-            shutil.copyfileobj(response, sys.stdout.buffer)
+            password = response.read()
+        if not password.endswith(b"\\n"):
+            sys.exit(1)
+        sys.stdout.buffer.write(password)
 except OSError:
     sys.exit(1)
 """
@@ -43,6 +45,7 @@ class TunnelAskpass:
 
     def __init__(self, password: str) -> None:
         self.password: bytes | None = (password + "\n").encode()
+        self.process: Gio.Subprocess | None = None
         self.cancellable = Gio.Cancellable()
         self.service = Gio.SocketService.new()
         self.connection: Gio.SocketConnection | None = None
@@ -64,11 +67,40 @@ class TunnelAskpass:
             raise
         self.handler = self.service.connect("incoming", self.send_password)
 
+    def is_expected_helper(self, connection: Gio.SocketConnection) -> bool:
+        """Only accept the direct askpass child of this tunnel's live SSH process."""
+        process = self.process
+        if process is None:
+            return False
+        try:
+            credentials = connection.get_socket().get_credentials()
+            pid = credentials.get_unix_pid()
+            if pid <= 0 or credentials.get_unix_user() != os.geteuid():
+                return False
+            # The kernel supplies the peer PID. The helper path alone is public
+            # to other processes running as this user and cannot prove ownership.
+            peer = Path(f"/proc/{pid}")
+            expected = b"/usr/bin/python3\0-I\0" + os.fsencode(self.helper) + b"\0"
+            with (peer / "cmdline").open("rb") as command:
+                if command.read(len(expected)) != expected:
+                    return False
+            # The comm field in /proc/PID/stat can itself contain spaces and ')'.
+            _, separator, fields = (peer / "stat").read_bytes().rpartition(b")")
+            values = fields.split()
+            if not separator or len(values) < 2:
+                return False
+            parent = int(values[1])
+            return parent > 0 and process.get_identifier() == str(parent)
+        except (GLib.Error, OSError, ValueError):
+            return False
+
     def send_password(self, _service, connection, _source) -> bool:
         password = self.password
-        if password is None or self.connection is not None:
+        if password is None or self.connection is not None or not self.is_expected_helper(connection):
             connection.close(None)
             return True
+        # Consume the single request before starting the asynchronous write.
+        self.password = None
         self.connection = connection
         connection.get_output_stream().write_all_async(
             password, GLib.PRIORITY_DEFAULT, self.cancellable, self.on_password_sent,
@@ -91,6 +123,7 @@ class TunnelAskpass:
 
     def close(self) -> None:
         self.password = None
+        self.process = None
         self.service.stop()
         if self.handler is not None:
             self.service.disconnect(self.handler)
@@ -194,6 +227,8 @@ class SshTunnels:
             else:
                 command.extend(["-o", "BatchMode=yes"])
             process = launcher.spawnv([*command, "--", endpoint])
+            if askpass is not None:
+                askpass.process = process
         except (GLib.Error, OSError) as exc:
             if askpass is not None:
                 askpass.close()

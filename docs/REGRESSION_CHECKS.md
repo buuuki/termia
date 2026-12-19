@@ -1677,6 +1677,10 @@ already staged and verify that the uninstall cannot be scheduled.
   resources have been released. Repeat with key authentication. Check that bad
   authentication, stopping while connecting, startup timeout, and application
   shutdown leave no temporary authentication helper.
+- Run `python3 scripts/run_sandbox_tests.py tests.test_ssh_tunnels` on Linux
+  with local Unix sockets available. Verify that an unrelated process or an
+  unverifiable request receives no password, the tunnel's own helper can
+  still authenticate once, and a repeat request fails before readiness.
 - Hide and reopen the nonmodal window and close a terminal tab while the
   tunnel is active. The forward should keep working until stopped. Verify
   the port is released on **Stop tunnel** and when quitting Termia.

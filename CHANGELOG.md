@@ -47,6 +47,9 @@
 
 ### Fixed
 
+- Restrict saved SSH tunnel passwords to a single request from the tunnel's
+  own authentication helper (#642).
+
 - Preserve external edits before saving Notes drafts during import. Request
   a fresh review after local saves and keep existing exports intact when
   pending notes cannot be saved (#629).
