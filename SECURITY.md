@@ -78,10 +78,16 @@ earlier plaintext copies readable.
 
 ## SSH tunnel authentication
 
-Termia delivers a saved tunnel password to OpenSSH’s authentication helper
-through a private local socket. The password stays out of the SSH process's
-environment and arguments. Termia removes temporary authentication resources
-when the tunnel becomes active or startup ends.
+Termia delivers a saved tunnel password at most once through a private local
+socket. It checks the peer's Linux credentials and uses `/proc` to verify that
+the expected helper runs as a direct child of the tunnel's live OpenSSH
+process. If verification fails, the request receives no password. A rejected
+request leaves the password available for the intended helper.
+
+The password stays out of process arguments and environment variables.
+Termia removes temporary authentication resources when the tunnel becomes
+active or startup ends. These checks assume that the local account and the
+helper code are trusted. They cannot protect a compromised account.
 
 ## Terminal selection clipboard
 
