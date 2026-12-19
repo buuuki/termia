@@ -28,6 +28,9 @@
 
 ### Changed
 
+- Isolate connection history in tests, strengthen update, Notes and terminal
+  lifecycle checks, and consolidate overlapping regression cases (#644).
+
 - Preview the sections replaced by a connections import, including local
   password protection and notes that will become personal. Protect open
   editors and cancel if the saved profile changes during review (#629).

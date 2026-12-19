@@ -145,7 +145,7 @@ class ClipboardPreferenceTests(unittest.TestCase):
             store = ConnectionStore(root / "connections.json", root / "settings.json",
                                     root / "statistics.json", root / "lock", root / "history")
             self.addCleanup(store.close)
-            for copy, confirm in ((True, True), (True, False), (False, True), (False, False)):
+            for copy, confirm in ((True, False), (True, True), (False, True), (False, False)):
                 with self.subTest(copy=copy, confirm=confirm):
                     store.update_app_settings(replace(store.data.app, copy_on_selection=copy,
                                                       confirm_multiline_paste=confirm))

@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import shutil
 import subprocess
-import tempfile
 import time
 import unittest
-from dataclasses import replace
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -18,7 +15,7 @@ from gi.repository import GLib, Gtk, Vte
 from termia.dialog_actions import add_dialog_action_button
 from termia.i18n import translate_key
 from termia.models import AppSettings
-from termia.stores import ConnectionStore, normalize_app_settings
+from termia.stores import normalize_app_settings
 from termia.terminal_sessions import TerminalSessionsMixin
 
 
@@ -53,21 +50,6 @@ class PasteSettingsTests(unittest.TestCase):
                 settings = AppSettings(confirm_multiline_paste=value)
                 self.assertTrue(normalize_app_settings(settings).confirm_multiline_paste)
         self.assertFalse(normalize_app_settings(AppSettings(confirm_multiline_paste=False)).confirm_multiline_paste)
-
-    def test_preference_survives_settings_save_reload_and_other_updates(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            store = ConnectionStore(
-                root / "connections.json", root / "settings.json",
-                root / "statistics.json", root / "lock", root / "history",
-            )
-            self.addCleanup(store.close)
-            for enabled in (False, True):
-                with self.subTest(enabled=enabled):
-                    store.update_app_settings(replace(store.data.app, confirm_multiline_paste=enabled))
-                    store.update_notes_editor({"size": 14})
-                    store.settings_store.load()
-                    self.assertEqual(store.settings_store.app.confirm_multiline_paste, enabled)
 
 
 @unittest.skipUnless(Gtk.init_check(), "GTK display unavailable")

@@ -214,18 +214,6 @@ class SplitPaneControllerTests(unittest.TestCase):
         self.assertEqual(ancestor.position, 360)
         self.assertEqual(outer_ancestor.position, 520)
 
-    def test_unallocated_split_centers_once_when_gtk_assigns_a_size(self) -> None:
-        paned = FakePaned(orientation=Gtk.Orientation.HORIZONTAL)
-
-        SplitPaneController.initialize_split_position(paned, paned.orientation, 0)
-
-        self.assertEqual(paned.position, 0)
-        self.assertEqual(len(paned.handlers), 1)
-        paned.width = 301
-        paned.emit_max_position_changed()
-        self.assertEqual(paned.position, 150)
-        self.assertEqual(paned.handlers, {})
-
     def test_every_direction_splits_only_the_target_in_half(self) -> None:
         cases = (
             ("left", Gtk.Orientation.HORIZONTAL, 401, 260, 200, True),
@@ -371,17 +359,20 @@ class SplitPaneControllerTests(unittest.TestCase):
 
     def test_unallocated_split_centers_for_both_orientations(self) -> None:
         cases = (
+            (Gtk.Orientation.HORIZONTAL, 301, 99, 150),
             (Gtk.Orientation.HORIZONTAL, 303, 99, 151),
             (Gtk.Orientation.VERTICAL, 99, 305, 152),
         )
 
         for orientation, width, height, expected in cases:
-            with self.subTest(orientation=orientation):
+            with self.subTest(orientation=orientation, width=width, height=height):
                 paned = FakePaned(orientation=orientation)
 
                 SplitPaneController.initialize_split_position(
                     paned, orientation, 0
                 )
+                self.assertEqual(paned.position, 0)
+                self.assertEqual(len(paned.handlers), 1)
                 paned.width = width
                 paned.height = height
                 paned.emit_max_position_changed()
