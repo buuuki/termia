@@ -18,6 +18,20 @@ from .theme_styles import (
 )
 
 
+def build_paste_preview_css(
+    css_class: str, family: str, size: float, foreground: str, background: str,
+) -> str:
+    """Scope the active pane's colors and font to this preview only."""
+    selector = f".termia-terminal-paste-preview.{css_class}"
+    family = " ".join(family.splitlines()).replace("\\", "\\\\").replace('"', '\\"')
+    return (
+        f"{selector}, {selector} textview, {selector} textview > text, "
+        f"{selector} textview > border {{ background: {background}; color: {foreground}; }} "
+        f"{selector} textview {{ font-family: \"{family}\", monospace; font-size: {size:g}pt; "
+        f"caret-color: {foreground}; }}"
+    )
+
+
 def build_pane_status_css(
     css_class: str,
     foreground: str | None,
@@ -145,7 +159,8 @@ def build_application_css(
         ".termia-read-only-badge { font-weight: 600; } "
         "window:not(.termia-dark-glow) frame.termia-notification { "
         "background: alpha(@theme_bg_color, 0.75); } "
-        ".termia-terminal-paste-preview { border: 1px solid #000000; } "
+        ".termia-terminal-paste-preview { border: 1px solid #000000; border-radius: 8px; } "
+        ".termia-terminal-paste-preview textview { padding: 0; } "
         ".termia-tab-label { padding: 7px 10px; margin: 0 2px; border-radius: 8px; "
         "background: transparent; border: 0; box-shadow: none; } "
         "window:not(.termia-dark-glow) .termia-tab-label:not(.active):not(:hover):not(.dragging) "

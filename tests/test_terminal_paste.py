@@ -9,13 +9,15 @@ from unittest.mock import Mock, patch
 import gi
 
 gi.require_version("Gtk", "4.0")
+gi.require_version("Pango", "1.0")
 gi.require_version("Vte", "3.91")
-from gi.repository import GLib, Gtk, Vte
+from gi.repository import GLib, Gtk, Pango, Vte
 
 from termia.dialog_actions import add_dialog_action_button
 from termia.i18n import translate_key
-from termia.models import AppSettings
+from termia.models import AppSettings, TerminalAppearance, TerminalSettings
 from termia.stores import normalize_app_settings
+from termia.styles import build_paste_preview_css
 from termia.terminal_sessions import TerminalSessionsMixin
 
 
@@ -23,7 +25,9 @@ class PasteHost(TerminalSessionsMixin):
     t = staticmethod(lambda key: translate_key(key, "en"))
 
     def __init__(self):
-        self.store = SimpleNamespace(data=SimpleNamespace(app=AppSettings()))
+        self.store = SimpleNamespace(data=SimpleNamespace(
+            app=AppSettings(), terminal=TerminalSettings(), terminal_appearances=[],
+        ))
         self.toast_label = Mock()
 
     def add_dialog_action_buttons(self, dialog, label):
@@ -36,6 +40,12 @@ class PasteHost(TerminalSessionsMixin):
 class PastePane:
     def __init__(self, terminal):
         self.terminal = terminal
+        self.title = "Local demo"
+        self.server_id = None
+        self.local_profile_id = None
+        self.ssh_endpoint = None
+        self.appearance_profile_id = None
+        self.appearance_override = None
         self.child_process = object()
         self.connected = True
         self.retired = False
@@ -58,6 +68,7 @@ class ProtectedPasteTests(unittest.TestCase):
         self.host = PasteHost()
         self.root = Gtk.Window()
         self.terminal = Mock(spec=Vte.Terminal)
+        self.terminal.get_font.return_value = Pango.FontDescription("Monospace 13")
         self.terminal.get_root.return_value = self.root
         self.terminal.get_input_enabled.return_value = True
         self.clipboard = self.terminal.get_clipboard.return_value
@@ -115,8 +126,15 @@ class ProtectedPasteTests(unittest.TestCase):
         self.request("one\ntwo")
         dialog = self.state["dialog"]
         content = dialog.get_content_area()
+        self.assertEqual(tuple(dialog.get_default_size()), (680, 460))
+        labels = content.get_first_child().get_last_child()
+        self.assertEqual(labels.get_first_child().get_label(), "Destination · Local demo")
+        self.assertEqual(labels.get_last_child().get_label(), "Local terminal")
         scroller = content.get_last_child()
         preview = scroller.get_child()
+        self.assertEqual((preview.get_left_margin(), preview.get_right_margin(),
+                          preview.get_top_margin(), preview.get_bottom_margin()), (16, 16, 16, 16))
+        self.assertEqual(preview.get_pixels_below_lines(), 4)
         self.assertTrue(preview.get_editable())
         self.assertTrue(preview.get_cursor_visible())
         self.assertFalse(preview.get_accepts_tab())
@@ -129,6 +147,38 @@ class ProtectedPasteTests(unittest.TestCase):
         self.assertEqual(cancel.get_parent().get_margin_top(), 8)
         buffer = preview.get_buffer()
         self.assertEqual(buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True), "one\ntwo")
+        counter = cancel.get_parent().get_first_child()
+        self.assertEqual(counter.get_label(), "2 lines")
+        for text, expected in (("one", "1 line"), ("", "0 lines"), ("one\n", "2 lines")):
+            buffer.set_text(text)
+            self.assertEqual(counter.get_label(), expected)
+
+    def test_ssh_destination_and_style_follow_the_original_pane(self):
+        self.pane.title = "Example & <test>"
+        self.pane.server_id = "server"
+        self.pane.ssh_endpoint = ("host.example", "alex", 2222)
+        self.session.title = "Different pane"
+        self.host.store.data.terminal_appearances = [
+            TerminalAppearance("night", "Night", foreground="#aabbcc", background="#202020"),
+        ]
+        self.pane.appearance_profile_id = "night"
+        self.pane.appearance_override = TerminalAppearance("", "", background="#123456")
+        self.terminal.get_font.return_value = Pango.FontDescription("Monospace 17")
+        with patch("termia.terminal_sessions.build_paste_preview_css", wraps=build_paste_preview_css) as css:
+            self.request("one\ntwo")
+        labels = self.state["dialog"].get_content_area().get_first_child().get_last_child()
+        self.assertEqual(labels.get_first_child().get_text(), "Destination · Example & <test>")
+        self.assertEqual(labels.get_last_child().get_text(), "alex@host.example · SSH · Port 2222")
+        self.assertEqual(css.call_args.args[1:], ("Monospace", 17, "#aabbcc", "#123456"))
+
+    def test_retron_background_is_opaque_in_preview(self):
+        self.host.retron_runtime = Mock()
+        self.host.retron_runtime.terminal_background.return_value = {
+            "background_color": "#102030", "background_opacity": 0.5,
+        }
+        with patch("termia.terminal_sessions.build_paste_preview_css", wraps=build_paste_preview_css) as css:
+            self.request("one\ntwo")
+        self.assertEqual(css.call_args.args[-1], "#102030")
 
     def test_confirmation_sends_edited_text_once_without_rewriting_clipboards(self):
         for primary in (False, True):

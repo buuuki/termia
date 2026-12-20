@@ -2763,6 +2763,22 @@ msgstr "Confirmar pegado de varias líneas"
 msgid "The text contains line breaks and may execute commands. Review it before pasting."
 msgstr "El texto contiene saltos de línea y puede ejecutar comandos. Revísalo antes de pegarlo."
 
+#: src/termia/i18n.py:terminal_paste_target
+msgid "Destination · {name}"
+msgstr "Destino · {name}"
+
+#: src/termia/i18n.py:terminal_paste_ssh
+msgid "{address} · SSH · Port {port}"
+msgstr "{address} · SSH · Puerto {port}"
+
+#: src/termia/i18n.py:terminal_paste_one_line
+msgid "1 line"
+msgstr "1 línea"
+
+#: src/termia/i18n.py:terminal_paste_lines
+msgid "{count} lines"
+msgstr "{count} líneas"
+
 #: src/termia/i18n.py:terminal_paste_read_failed
 msgid "Could not read text from the clipboard"
 msgstr "No se pudo leer el texto del portapapeles"

@@ -2763,6 +2763,22 @@ msgstr "Confirmar l'enganxada de diverses línies"
 msgid "The text contains line breaks and may execute commands. Review it before pasting."
 msgstr "El text conté salts de línia i pot executar ordres. Revisa'l abans d'enganxar-lo."
 
+#: src/termia/i18n.py:terminal_paste_target
+msgid "Destination · {name}"
+msgstr "Destinació · {name}"
+
+#: src/termia/i18n.py:terminal_paste_ssh
+msgid "{address} · SSH · Port {port}"
+msgstr "{address} · SSH · Port {port}"
+
+#: src/termia/i18n.py:terminal_paste_one_line
+msgid "1 line"
+msgstr "1 línia"
+
+#: src/termia/i18n.py:terminal_paste_lines
+msgid "{count} lines"
+msgstr "{count} línies"
+
 #: src/termia/i18n.py:terminal_paste_read_failed
 msgid "Could not read text from the clipboard"
 msgstr "No s'ha pogut llegir el text del porta-retalls"

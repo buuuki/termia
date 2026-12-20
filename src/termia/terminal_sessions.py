@@ -31,6 +31,7 @@ from .choice_widgets import (
 from .command_completion import COMMAND_COMPLETION_SOCKET, CommandCompletionChannel
 from .connection_utils import find_local_terminal_profile, find_server
 from .debug import log_event
+from .dialog_actions import configure_dialog_content
 from .dialog_window import DialogWindow
 from .keybindings import is_unmodified_function_key, keybinding_matches
 from .known_hosts import inspect_known_host_async
@@ -48,7 +49,7 @@ from .split_connection_search import (
     filter_split_connection_choices,
 )
 from .split_panes import SplitPaneController, directional_pane_neighbor
-from .styles import build_pane_status_css
+from .styles import build_pane_status_css, build_paste_preview_css
 from .terminal_appearances import (
     find_terminal_appearance,
     terminal_appearance_overrides,
@@ -1173,6 +1174,62 @@ class TerminalSessionsMixin:
         terminal.grab_focus()
         self.request_protected_terminal_paste(terminal, session, state, primary=True)
 
+    def paste_destination(self, pane: TerminalPane) -> Gtk.Box:
+        endpoint = pane.ssh_endpoint
+        remote = endpoint is not None or pane.server_id is not None
+        row = Gtk.Box(spacing=12)
+        icon = Gtk.Image.new_from_icon_name("network-server-symbolic" if remote else "utilities-terminal-symbolic")
+        icon.set_pixel_size(24)
+        row.append(icon)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True)
+        title = Gtk.Label(label=self.t("terminal_paste_target").format(name=pane.title),
+                          xalign=0, ellipsize=Pango.EllipsizeMode.END, single_line_mode=True)
+        title.add_css_class("heading")
+        labels.append(title)
+        detail = "SSH" if remote else self.t("local_terminal")
+        if endpoint is not None:
+            host, user, port = endpoint
+            address = f"{user}@{host}" if user else host
+            detail = self.t("terminal_paste_ssh").format(address=address, port=port)
+        subtitle = Gtk.Label(label=detail, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        subtitle.add_css_class("dim-label")
+        labels.append(subtitle)
+        row.append(labels)
+        return row
+
+    def style_paste_preview(self, scroller: Gtk.ScrolledWindow, pane: TerminalPane) -> None:
+        appearance = self.pane_visual_appearance(pane)
+        settings = self.terminal_settings_for_appearance(appearance)
+        defaults = self.store.data.terminal
+        background = settings.background
+        runtime = getattr(self, "retron_runtime", None)
+        if runtime is not None and not (appearance and appearance.background):
+            values = runtime.terminal_background()
+            if values:
+                background = values["background_color"]
+        font = pane.terminal.get_font()
+        family = font.get_family() if font else None
+        size = font.get_size() / Pango.SCALE if font else 0
+        css_class = f"termia-paste-{uuid4().hex}"
+        scroller.add_css_class(css_class)
+        provider = Gtk.CssProvider()
+        provider.load_from_string(build_paste_preview_css(
+            css_class, family or settings.font_family, size or settings.font_size,
+            rgba_to_hex(parse_color(settings.foreground, defaults.foreground)),
+            rgba_to_hex(parse_color(background, defaults.background)),
+        ))
+
+        def install(widget):
+            Gtk.StyleContext.add_provider_for_display(
+                widget.get_display(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 3,
+            )
+
+        def remove(widget):
+            Gtk.StyleContext.remove_provider_for_display(widget.get_display(), provider)
+
+        scroller.connect("realize", install)
+        scroller.connect("unrealize", remove)
+
     def request_protected_terminal_paste(
         self, terminal: Vte.Terminal, session: TerminalSession,
         state: dict[str, Any], *, primary: bool = False,
@@ -1234,22 +1291,38 @@ class TerminalSessionsMixin:
                 title=owner.t("terminal_paste_confirm_title"),
                 transient_for=root_ref(), modal=True, destroy_with_parent=True,
             )
-            dialog.set_default_size(600, 400)
+            dialog.set_default_size(680, 460)
             cancel, paste = owner.add_dialog_action_buttons(dialog, owner.t("paste"))
-            cancel.get_parent().set_margin_top(8)
+            actions = cancel.get_parent()
+            actions.set_margin_top(8)
+            actions.set_halign(Gtk.Align.FILL)
+            count = Gtk.Label(xalign=0, hexpand=True)
+            count.add_css_class("dim-label")
+            actions.prepend(count)
             dialog.set_default_response(Gtk.ResponseType.OK)
             content = dialog.get_content_area()
-            content.set_spacing(12)
-            for margin in ("top", "bottom", "start", "end"):
-                getattr(content, f"set_margin_{margin}")(16)
-            content.set_margin_bottom(0)
+            configure_dialog_content(content, spacing=12)
+            content.append(owner.paste_destination(current))
             content.append(Gtk.Label(label=owner.t("terminal_paste_confirm_body"), wrap=True, xalign=0))
             preview = Gtk.TextView(
                 editable=True, cursor_visible=True, monospace=True, accepts_tab=False,
+                left_margin=16, right_margin=16, top_margin=16, bottom_margin=16,
+                pixels_below_lines=4,
             )
-            preview.get_buffer().set_text(text)
+            one_line = owner.t("terminal_paste_one_line")
+            many_lines = owner.t("terminal_paste_lines")
+
+            def update_count(buffer):
+                lines = buffer.get_line_count() if buffer.get_char_count() else 0
+                count.set_label(one_line if lines == 1 else many_lines.format(count=lines))
+
+            buffer = preview.get_buffer()
+            buffer.set_text(text)
+            update_count(buffer)
+            buffer.connect("changed", update_count)
             scroller = Gtk.ScrolledWindow()
             scroller.add_css_class("termia-terminal-paste-preview")
+            owner.style_paste_preview(scroller, current)
             scroller.set_vexpand(True)
             scroller.set_child(preview)
             content.append(scroller)

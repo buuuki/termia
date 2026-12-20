@@ -280,10 +280,7 @@ def build_interaction_css(
          f"background-color: {selected}; color: {foreground}; border-color: {accent};")
 
     preview = ".termia-terminal-paste-preview"
-    rule(f"{preview},{preview} textview,{preview} textview > text,{preview} textview > border",
-         f"background-color: {surface}; color: {foreground};")
     rule(preview, f"border: {retron.BORDER_WIDTH:g}px solid alpha({accent}, {retron.FRAME_OPACITY:.2f}); border-radius: 8px;")
-    rule(f"{preview} textview", "padding: 8px 10px;")
     rule(f"{preview} textview > text > selection",
          f"background-color: {selection_background}; color: {selection_foreground};")
     rule(f"{preview} scrollbar slider", f"background-image: none; background-color: alpha({accent}, {retron.FRAME_OPACITY:.2f});")

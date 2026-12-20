@@ -607,7 +607,7 @@ top/right/bottom/left; two-value padding is vertical/horizontal.
 | `.termia-pane-status.active` | Base background mixes terminal background with 4% foreground; Retron retains its saved terminal background |
 | Pane status labels; status bar inside a split | Label minimum width `0`; standard padding `4px 8px`, no outer margins |
 | `.termia-read-only-badge` | Font weight `600` |
-| `.termia-terminal-paste-preview` | Base border `1px solid #000000`; Retron alone overrides surface, selection, border, radius and padding as specified below |
+| `.termia-terminal-paste-preview` | Base border `1px solid #000000`, radius `8px`, TextView CSS padding `0`. Retron retains its accent border, selection and scrollbar styling |
 | `.termia-tab-label` | Padding `7px 10px`, margin `0 2px`, radius `8px`, background transparent, border `0`; Retron reserves a transparent `1px` border and uses radius `10px` |
 | `.termia-tab-title` | Font size `1.05em` |
 | `.termia-tab-close` | Padding `0`, minimum width/height `24px`, base radius `9999px`; base hover black alpha `0.16`, active black alpha `0.24`, hover shadow `none` |
@@ -745,9 +745,7 @@ All numerical CSS dimensions below are logical pixels.
 | Main separator `:focus-visible` | Outline `1px solid A`, offset `-1px` |
 | `.termia-session-tab-controls` | Padding `0`, bottom margin `8px`; no allocation when the controls are hidden |
 | `.termia-session-tabs`; `.termia-tab-label` | Tab-bar padding `0`, border spacing `8px`; individual tab margins `0` |
-| Paste preview scroller, descendant `textview`, direct `text` and `border` nodes | Background `P`, foreground `F` |
 | `.termia-terminal-paste-preview` | Border `1px solid alpha(A, 0.35)`, radius `8px` |
-| Preview `textview` | Padding `8px 10px`, replacing native TextView margin overrides |
 | Preview `textview > text > selection` | Theme-specific selection background and foreground defined above |
 | Preview scrollbar slider | Background image `none`, background `alpha(A, 0.35)`; hover `alpha(A, 0.65)`; pressed `A`; native geometry retained |
 
@@ -780,18 +778,19 @@ maximized/restored windows and native controls require visual inspection.
 The 8px tab-to-stack margin is outside the tab scroller and applies uniformly
 to all sessions/splits. Existing active/inactive tab and pane rules are retained.
 
-Retron CSS gives the preview TextView horizontal padding of 10px and
-vertical padding of 8px; ordinary modes retain native spacing. These presentation
-properties do not insert spaces or newlines. The captured clipboard text fills
-an editable monospace TextView; confirmation reads its current buffer before
-closing and sends it once to the validated original terminal pane. Paste is the
-default action and receives initial focus. Native editor Enter inserts a newline;
-Tab navigates to the action buttons. The existing 560×320 default dialog size,
-warning label, content spacing 12px, content margins 16px (bottom 0), action top
-margin 8px, validity guards and response lifecycle remain unchanged.
-Its controls keep existing GTK/application button styling. No whitespace
-normalization, escaping, truncation, text tags, wrapping change or clipboard
-write is introduced. Long lines retain native horizontal scrolling.
+### Multiline paste in all appearance modes (#646)
+
+The resizable dialog requests 680×460 logical pixels. Above the warning, the
+destination row shows the pane title and identifies a local terminal or an SSH
+connection with its `user@host` and port when available. The editable
+`Gtk.TextView` uses the pane's font, size and colors with an opaque background.
+Native margins leave 16px inside each edge and 4px of extra space follows each
+line. Long lines scroll horizontally. Spacing never changes the text.
+The live line count sits beside the buttons with an 8px gap above the footer.
+
+Paste is the default action and receives initial focus. Enter in the editor
+inserts a newline and Tab moves to the buttons. Confirmation sends the current
+buffer once to the validated original pane and leaves the clipboard unchanged.
 
 Native CSS-node references: [HeaderBar](https://docs.gtk.org/gtk4/class.HeaderBar.html#css-nodes),
 [Paned](https://docs.gtk.org/gtk4/class.Paned.html#css-nodes), and

@@ -474,13 +474,23 @@ Focused automation:
   endings, even if the clipboard changes. Leave an empty buffer: send nothing.
   Cancel, Escape and window close must discard edits and send nothing. Keep
   clipboard/primary contents unchanged and use VTE's bracketed paste handling.
-  Closed, reconnected or reparented panes must not receive a
-  pending paste. Check the black 1px preview border and 8px footer gap.
-  The preview requests an initial size of 600 × 400. Check that its editor
-  expands when resizing and its action buttons remain accessible on small screens.
+  Closed, reconnected or reparented panes must not receive a pending paste.
+  Confirm focus returns to the original pane if it is still valid.
   Disable the option and repeat; native paste must remain available. With
   protection enabled, middle-click is reserved for paste even in applications
   with mouse reporting; review that documented compatibility tradeoff.
+- In a split with distinct pane profiles, check that the preview identifies
+  the target as local or shows the SSH connection name, `user@host` and port.
+  It describes the pane managed by Termia. Shell prompts and further SSH hops
+  inside the shell must not change the label. Check the 680 × 460 initial size
+  request, resize the window and verify the editor expands and the buttons
+  remain accessible on small screens. Add and remove lines and check the
+  footer count, including one line and zero for an empty buffer.
+  In all modes compare the font, size and colors with the target pane. Expect
+  an opaque background even with terminal transparency, 16px inner margins,
+  4px between lines, an 8px corner radius and an 8px gap above the footer.
+  Check the black 1px border in System, Light and Dark. In Retron check the
+  accent border, selection contrast and both scrollbars.
 
 - General preferences: automatic selection copying is enabled by default
   for new profiles and older settings without the option. An explicitly
@@ -1379,7 +1389,7 @@ Focused automation:
   content has 8px horizontal and 6px vertical padding, without changing its
   configured background or foreground. Check selection, scrolling, cursor
   visibility and nested split resizing with dark and light terminal palettes.
-  Paste-preview padding is exclusive to Retron and must not alter text.
+  Paste-preview spacing must stay consistent across modes without altering text.
   Terminal containers have 10px rounded corners with native GTK clipping;
   existing and new panes must restore ordinary overflow when leaving Dark
   Glow. Confirm no character, cursor, status control or scrollbar is cut off,

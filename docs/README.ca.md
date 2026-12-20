@@ -76,12 +76,17 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   activada per defecte i configurable a Preferències generals. L'avís confirma la còpia i
   indica els caràcters, inclosos espais i salts de línia, quan el porta-retalls
   accepta el text. Un clic en una altra zona treu el ressaltat sense perdre la còpia.
-- Confirmació abans d'enganxar text amb salts de línia al terminal, activada
-  per defecte a Preferències generals. Revisa o edita el text i prem Enganxar,
-  que rep el focus inicial. Retorn a l’editor insereix una línia; Tab porta
-  als botons. Cancel·lar o Escapament no envien res. També protegeix el botó
-  central: mentre està activada, Termia el tracta com una enganxada fins i
-  tot en aplicacions del terminal que normalment gestionen el ratolí.
+- Per defecte, Termia demana confirmació en enganxar text amb salts de línia.
+  Pots canviar-ho a Preferències generals. Revisa la destinació abans d'enganxar
+  el text. La vista prèvia identifica el panell local o mostra el nom de la
+  connexió SSH, `usuari@servidor` i el port. Termia no detecta altres connexions
+  SSH que obris des de l'intèrpret d'ordres. Pots canviar la mida de la finestra.
+  L'editor fa servir el tipus de lletra, la mida i els colors del panell.
+  El comptador de línies s'actualitza mentre edites. Per confirmar, prem
+  Enganxar, que rep el focus inicial.
+  A l'editor, Retorn insereix una línia i Tab porta als botons.
+  Cancel·lar o Escapament no envien res. Amb la protecció activada, el botó
+  central enganxa text fins i tot en aplicacions del terminal que gestionen el ratolí.
 - Pujades SCP i explorador SFTP nadiu amb transferències i cancel·lació.
 - Snippets reutilitzables amb categories, àmbit, variables i dreceres;
   les ordres es previsualitzen abans d'enviar-les.

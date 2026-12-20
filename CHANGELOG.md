@@ -4,6 +4,9 @@
 
 ### Added
 
+- Show the destination and a live line count before multiline paste. Use the
+  target pane's font and colors in the editable preview (#646).
+
 - Transfer notes and categories through configuration import and export.
   Read legacy Notes exports and back up existing notes before replacement (#629).
 
