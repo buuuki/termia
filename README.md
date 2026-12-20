@@ -73,12 +73,15 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   and configurable in General preferences. A success notification reports the character
   count, including spaces and line breaks, once the clipboard accepts the text.
   Click elsewhere in the terminal to clear the highlight without losing the copy.
-- Confirmation before pasting terminal text containing line breaks, enabled
-  by default in General preferences. Review or edit the text, then choose Paste,
-  which receives initial focus. Enter in the editor inserts a newline; Tab
-  moves to the buttons. Cancel or Escape sends nothing. Middle-button pastes are also protected;
-  with protection enabled, Termia handles that button as paste even in
-  terminal applications that normally handle mouse events.
+- By default, Termia asks before pasting text with line breaks. You can change
+  this in General preferences. Check the destination before pasting. The preview
+  identifies the local pane or shows the SSH connection name, `user@host` and
+  port. Termia cannot detect further SSH connections opened from the shell.
+  The resizable editor uses the pane's font, size and colors. The line count
+  updates as you edit. Choose Paste to confirm. It has initial focus.
+  Enter in the editor inserts a newline and Tab moves to the buttons.
+  Cancel or Escape sends nothing. With protection enabled, Termia treats
+  middle clicks as paste even in terminal applications that handle mouse events.
 - SCP uploads and a native SFTP file explorer with transfers and cancellation.
 - Reusable command snippets with categories, scope, variables, and shortcuts;
   commands are previewed before sending them.

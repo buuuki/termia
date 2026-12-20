@@ -562,6 +562,22 @@ msgstr ""
 msgid "The text contains line breaks and may execute commands. Review it before pasting."
 msgstr ""
 
+#: src/termia/i18n.py:terminal_paste_target
+msgid "Destination · {name}"
+msgstr ""
+
+#: src/termia/i18n.py:terminal_paste_ssh
+msgid "{address} · SSH · Port {port}"
+msgstr ""
+
+#: src/termia/i18n.py:terminal_paste_one_line
+msgid "1 line"
+msgstr ""
+
+#: src/termia/i18n.py:terminal_paste_lines
+msgid "{count} lines"
+msgstr ""
+
 #: src/termia/i18n.py:terminal_paste_read_failed
 msgid "Could not read text from the clipboard"
 msgstr ""

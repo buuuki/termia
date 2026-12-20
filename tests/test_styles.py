@@ -5,7 +5,21 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
-from termia.styles import build_application_css
+from termia.styles import build_application_css, build_paste_preview_css
+
+
+class PastePreviewStyleTests(unittest.TestCase):
+    def test_preview_scopes_colors_and_escapes_font_names(self):
+        css = build_paste_preview_css("pane-a", 'Test "Mono"\\Family', 13.5, "#abcdef", "#102030")
+        errors = []
+        provider = Gtk.CssProvider()
+        provider.connect("parsing-error", lambda _provider, _section, error: errors.append(str(error)))
+        provider.load_from_string(css)
+        self.assertEqual(errors, [])
+        self.assertIn(".termia-terminal-paste-preview.pane-a textview > text", css)
+        self.assertIn(r'font-family: "Test \"Mono\"\\Family", monospace', css)
+        self.assertIn("font-size: 13.5pt", css)
+        self.assertIn("background: #102030; color: #abcdef", css)
 
 
 class SplitSeparatorStyleTests(unittest.TestCase):

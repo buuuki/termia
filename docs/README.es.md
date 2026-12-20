@@ -75,12 +75,16 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   activada por defecto y configurable en Preferencias generales. El aviso confirma la copia
   e indica los caracteres, incluidos espacios y saltos de línea, cuando el
   portapapeles acepta el texto. Un clic en otra zona quita el resaltado sin perder la copia.
-- Confirmación antes de pegar texto con saltos de línea en el terminal,
-  activada por defecto en Preferencias generales. Revisa o edita el texto y
-  pulsa Pegar, que recibe el foco inicial. Enter en el editor inserta una línea;
-  Tab lleva a los botones. Cancelar o Escape no envían nada. También protege el botón
-  central: mientras está activada, Termia lo trata como pegado incluso en
-  aplicaciones del terminal que normalmente gestionan el ratón.
+- Por defecto, Termia pide confirmación al pegar texto con saltos de línea.
+  Puedes cambiarlo en Preferencias generales. Revisa el destino antes de pegar.
+  La vista previa identifica el panel local o muestra el nombre de la conexión
+  SSH, `usuario@servidor` y el puerto. Termia no detecta otras conexiones SSH
+  que abras desde el intérprete de comandos. El editor se puede redimensionar
+  y usa la fuente, el tamaño y los colores del panel. El contador de líneas
+  se actualiza al editar. Para confirmar, pulsa Pegar, que recibe el foco inicial.
+  En el editor, Enter inserta una línea y Tab lleva a los botones.
+  Cancelar o Escape no envían nada. Con la protección activada, el botón central
+  pega texto incluso en aplicaciones del terminal que gestionan el ratón.
 - Subidas SCP y explorador SFTP nativo con transferencias y cancelación.
 - Snippets reutilizables con categorías, ámbito, variables y atajos;
   los comandos se previsualizan antes de enviarlos.
