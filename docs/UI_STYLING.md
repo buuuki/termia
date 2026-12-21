@@ -513,7 +513,8 @@ layout space, and ancestors may clip outer shadows.
 
 While dragging a tab, the tab strip stays in place. Holding the pointer over
 another tab shows its panes. Over an eligible terminal, a translucent overlay
-with an inset outline highlights the half that will receive the dragged tab.
+highlights the half that will receive the dragged tab. It uses the theme
+selection color at 12% opacity, with a 1px inset outline at 55% opacity.
 
 During a pane-name drag, GTK paints the actual status bar as the drag preview,
 using the same selection tint and opacity as a dragged tab. The eligible target
@@ -659,7 +660,7 @@ Side-by-side panes use `0 -4px` margins and `0 4px` padding; stacked panes use
 line so it cannot intercept lower status-bar buttons. The line is centered
 for side-by-side panes and bottom-aligned for stacked panes.
 On hover only the line becomes
-`alpha(configured color, 0.82)`. Default line color is `#008712`, width `1px`;
+`alpha(configured color, 0.82)`. Default line color is `#535860`, width `1px`;
 preferences bound width to `1–32px`.
 
 Retron overrides `.termia-split-pane > separator` and its `:hover` state
