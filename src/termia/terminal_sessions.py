@@ -200,7 +200,6 @@ class TerminalSessionsMixin:
 
         status_label = Gtk.Label(label=self.t("connecting"))
         status_label.set_xalign(0)
-        status_label.set_hexpand(True)
         status_label.set_size_request(0, -1)
         status_label.set_ellipsize(Pango.EllipsizeMode.END)
         status_label.add_css_class("dim-label")
@@ -287,6 +286,67 @@ class TerminalSessionsMixin:
         overlay.set_hexpand(True)
         overlay.set_vexpand(True)
         overlay.set_child(self.wrap_terminal_in_scroller(terminal))
+        hide_bar_button = toolbar.get_last_child()
+        overlay.bind_property(
+            "visible", hide_bar_button, "sensitive", GObject.BindingFlags.SYNC_CREATE,
+        )
+        options = Gtk.MenuButton(icon_name="view-more-symbolic")
+        options.add_css_class("termia-status-options")
+        options.set_size_request(-1, 18)
+        options.set_tooltip_text("Opciones del terminal")
+        options.update_property(
+            [Gtk.AccessibleProperty.LABEL], ["Opciones del terminal"],
+        )
+        menu = Gio.Menu()
+        menu.append("Ocultar terminal", "pane-options.toggle-terminal")
+        actions = Gio.SimpleActionGroup()
+        toggle = Gio.SimpleAction.new("toggle-terminal", None)
+        pane_ref = pane.weak_ref()
+        lock_button = Gtk.Button()
+        lock_button.add_css_class("termia-status-hide")
+        lock_button.add_css_class("termia-input-lock")
+        lock_button.set_size_request(-1, 18)
+        self.set_status_button_action(
+            lock_button, "Bloquear escritura", "changes-prevent-symbolic",
+        )
+        lock_button.connect(
+            "clicked", TerminalSessionsMixin.on_toggle_terminal_input_lock,
+            weakref.ref(self), terminal.weak_ref(),
+        )
+        fold_button = Gtk.Button(sensitive=False)
+        fold_button.add_css_class("termia-status-hide")
+        fold_button.add_css_class("termia-terminal-fold")
+        fold_button.set_size_request(-1, 18)
+        self.set_status_button_action(
+            fold_button, "Ocultar terminal", "media-skip-forward-symbolic",
+        )
+        toggle.connect(
+            "activate", TerminalSessionsMixin.on_toggle_terminal_body,
+            pane_ref, overlay.weak_ref(), terminal.weak_ref(), menu, fold_button.weak_ref(),
+        )
+
+        def toggle_from_button(_button):
+            TerminalSessionsMixin.update_terminal_fold_action(None, pane_ref, toggle)
+            toggle.activate(None)
+
+        fold_button.connect("clicked", toggle_from_button)
+        pane.connect(
+            "notify::parent",
+            lambda current, _property: fold_button.set_sensitive(
+                isinstance(current.get_parent(), Gtk.Paned),
+            ),
+        )
+        actions.add_action(toggle)
+        popover = Gtk.PopoverMenu.new_from_model(menu)
+        popover.insert_action_group("pane-options", actions)
+        popover.connect(
+            "show", TerminalSessionsMixin.update_terminal_fold_action, pane.weak_ref(), toggle,
+        )
+        options.set_popover(popover)
+        toolbar.insert_child_after(options, toolbar.get_first_child())
+        toolbar.insert_child_after(Gtk.Box(hexpand=True), options)
+        toolbar.insert_child_after(lock_button, hide_bar_button.get_prev_sibling())
+        toolbar.insert_child_after(fold_button, hide_bar_button.get_prev_sibling())
         reveal = Gtk.Button()
         reveal.add_css_class("termia-status-reveal")
         reveal.set_size_request(-1, 18)
@@ -310,6 +370,219 @@ class TerminalSessionsMixin:
         pane.set_hexpand(True)
         pane.set_vexpand(True)
         return pane
+
+    @staticmethod
+    def on_toggle_terminal_input_lock(button, host_ref, terminal_ref) -> None:
+        host, terminal = host_ref(), terminal_ref()
+        if host is None or terminal is None or host.shutdown_in_progress:
+            return
+        for session in host.session_registry.sessions():
+            pane = session.pane_for_terminal(terminal)
+            if pane is None or pane.retired:
+                continue
+            pane.input_locked = not pane.input_locked
+            terminal.set_input_enabled(not pane.input_locked)
+            if pane.input_locked:
+                button.add_css_class("termia-input-locked")
+                label, icon = "Desbloquear escritura", "changes-allow-symbolic"
+            else:
+                button.remove_css_class("termia-input-locked")
+                label, icon = "Bloquear escritura", "changes-prevent-symbolic"
+            TerminalSessionsMixin.set_status_button_action(button, label, icon)
+            return
+
+    @staticmethod
+    def on_toggle_terminal_body(
+        _action, _parameter, pane_ref, overlay_ref, terminal_ref, menu, fold_button_ref,
+    ) -> None:
+        pane, overlay, terminal = pane_ref(), overlay_ref(), terminal_ref()
+        if pane is None or overlay is None or terminal is None:
+            return
+
+        showing = not overlay.get_visible()
+        if showing:
+            pane._termia_terminal_body_hidden = False
+            overlay.set_visible(True)
+            TerminalSessionsMixin.restore_folded_split(pane, center_horizontal=True)
+            terminal.grab_focus()
+        else:
+            parent = TerminalSessionsMixin.pane_fold_split(pane)
+            if parent is None:
+                return
+            pane._termia_terminal_body_hidden = True
+            overlay.set_visible(False)
+            TerminalSessionsMixin.lock_folded_split(parent, pane)
+
+        label = "Ocultar terminal" if showing else "Mostrar terminal"
+        fold_button = fold_button_ref()
+        if fold_button is not None:
+            if showing:
+                fold_button.remove_css_class("termia-terminal-folded")
+            else:
+                fold_button.add_css_class("termia-terminal-folded")
+            TerminalSessionsMixin.set_status_button_action(
+                fold_button, label, "media-skip-forward-symbolic",
+            )
+        menu.remove_all()
+        menu.append(label, "pane-options.toggle-terminal")
+
+    @staticmethod
+    def pane_fold_split(pane: Gtk.Widget) -> Gtk.Paned | None:
+        parent = pane.get_parent()
+        if not isinstance(parent, Gtk.Paned):
+            return None
+        start, end = parent.get_start_child(), parent.get_end_child()
+        sibling = end if start is pane else start if end is pane else None
+        if sibling is None or getattr(sibling, "_termia_terminal_body_hidden", False):
+            return None
+        size = parent.get_width() if parent.get_orientation() == Gtk.Orientation.HORIZONTAL else parent.get_height()
+        return parent if size > 0 else None
+
+    @staticmethod
+    def update_terminal_fold_action(_popover, pane_ref, action) -> None:
+        pane = pane_ref()
+        action.set_enabled(pane is not None and (
+            getattr(pane, "_termia_terminal_body_hidden", False)
+            or TerminalSessionsMixin.pane_fold_split(pane) is not None
+        ))
+
+    @staticmethod
+    def reverse_split_children(paned: Gtk.Paned) -> None:
+        start, end = paned.get_start_child(), paned.get_end_child()
+        TerminalSessionsMixin.clear_split_focus_before_replacement(paned)
+        paned.set_start_child(None)
+        paned.set_end_child(None)
+        paned.set_start_child(end)
+        paned.set_end_child(start)
+
+    def release_split_fold(self, paned: Gtk.Paned) -> None:
+        for child in (paned.get_start_child(), paned.get_end_child()):
+            if isinstance(child, Gtk.Box):
+                self.restore_folded_split(child)
+
+    def reapply_split_fold(self, paned: Gtk.Paned) -> None:
+        for child in (paned.get_start_child(), paned.get_end_child()):
+            if (isinstance(child, Gtk.Box)
+                    and getattr(child, "_termia_terminal_body_hidden", False)
+                    and self.pane_fold_split(child) is paned):
+                self.lock_folded_split(paned, child)
+                return
+
+    @staticmethod
+    def lock_folded_split(paned: Gtk.Paned, pane: Gtk.Box) -> None:
+        paned._termia_pending_split_center = None
+        horizontal = paned.get_orientation() == Gtk.Orientation.HORIZONTAL
+        size = paned.get_width() if horizontal else paned.get_height()
+        start = paned.get_start_child() is pane
+        ratio = paned.get_position() / size
+        if horizontal:
+            paned._termia_horizontal_fold = not start
+            if not start:
+                TerminalSessionsMixin.reverse_split_children(paned)
+            paned.set_orientation(Gtk.Orientation.VERTICAL)
+            start = True
+        if start:
+            resize, shrink = paned.get_resize_start_child(), paned.get_shrink_start_child()
+        else:
+            resize, shrink = paned.get_resize_end_child(), paned.get_shrink_end_child()
+        pane_ref = pane.weak_ref()
+        handlers = tuple(
+            paned.connect(
+                f"notify::{name}", TerminalSessionsMixin.keep_folded_split_position, pane_ref,
+            )
+            for name in ("position", "min-position", "max-position", "start-child", "end-child")
+        )
+        pane._termia_split_before_fold = (paned.weak_ref(), ratio, start, resize, shrink, handlers)
+        paned.add_css_class("termia-split-folded")
+        if start:
+            paned.set_resize_start_child(False)
+            paned.set_shrink_start_child(False)
+        else:
+            paned.set_resize_end_child(False)
+            paned.set_shrink_end_child(False)
+        TerminalSessionsMixin.keep_folded_split_position(paned, None, pane_ref)
+
+    @staticmethod
+    def keep_folded_split_position(paned: Gtk.Paned, _property, pane_ref) -> None:
+        pane = pane_ref()
+        if pane is None:
+            return
+        start = pane._termia_split_before_fold[2]
+        child = paned.get_start_child() if start else paned.get_end_child()
+        sibling = paned.get_end_child() if start else paned.get_start_child()
+        if child is not pane or sibling is None:
+            TerminalSessionsMixin.restore_folded_split(pane, restore_position=False)
+            return
+        position = paned.get_property("min-position" if start else "max-position")
+        if position != paned.get_position():
+            paned.set_position(position)
+
+    @staticmethod
+    def restore_folded_split(
+        pane: Gtk.Box, *, restore_position: bool = True, center_horizontal: bool = False,
+    ) -> None:
+        saved = getattr(pane, "_termia_split_before_fold", None)
+        if saved is None:
+            return
+        pane._termia_split_before_fold = None
+        paned_ref, ratio, start, resize, shrink, handlers = saved
+        paned = paned_ref()
+        if paned is None:
+            return
+        for handler in handlers:
+            paned.disconnect(handler)
+        paned.remove_css_class("termia-split-folded")
+        reverse = getattr(paned, "_termia_horizontal_fold", None)
+        if start:
+            paned.set_resize_start_child(resize)
+            paned.set_shrink_start_child(shrink)
+            child = paned.get_start_child()
+        else:
+            paned.set_resize_end_child(resize)
+            paned.set_shrink_end_child(shrink)
+            child = paned.get_end_child()
+        if reverse is not None:
+            paned._termia_horizontal_fold = None
+            paned.set_orientation(Gtk.Orientation.HORIZONTAL)
+            if reverse and child is pane and paned.get_end_child() is not None:
+                TerminalSessionsMixin.reverse_split_children(paned)
+        size = (paned.get_width() if paned.get_orientation() == Gtk.Orientation.HORIZONTAL
+                else paned.get_height())
+        if restore_position and child is pane and size > 0:
+            if reverse is not None and center_horizontal:
+                TerminalSessionsMixin.center_unfolded_split(paned)
+            else:
+                paned.set_position(round(size * ratio))
+
+    @staticmethod
+    def center_unfolded_split(paned: Gtk.Paned) -> None:
+        start, end = paned.get_start_child(), paned.get_end_child()
+        if start is None or end is None:
+            return
+        token = object()
+        paned._termia_pending_split_center = token
+        start_ref, end_ref = start.weak_ref(), end.weak_ref()
+        first_frame = True
+
+        def center_after_layout(current, _clock):
+            nonlocal first_frame
+            if current._termia_pending_split_center is not token:
+                return GLib.SOURCE_REMOVE
+            if (current.get_orientation() != Gtk.Orientation.HORIZONTAL
+                    or current.get_start_child() is not start_ref()
+                    or current.get_end_child() is not end_ref()):
+                current._termia_pending_split_center = None
+                return GLib.SOURCE_REMOVE
+            if first_frame:
+                first_frame = False
+                return GLib.SOURCE_CONTINUE
+            current._termia_pending_split_center = None
+            minimum = current.get_property("min-position")
+            maximum = current.get_property("max-position")
+            current.set_position(max(minimum, maximum // 2))
+            return GLib.SOURCE_REMOVE
+
+        paned.add_tick_callback(center_after_layout)
 
     @staticmethod
     def on_show_pane_status_bar(_button, host_ref, terminal_ref) -> None:
@@ -472,6 +745,7 @@ class TerminalSessionsMixin:
                 pane.child_process is process
                 and pane.connected
                 and not pane.retired
+                and not pane.input_locked
                 and not pane.disconnect_requested
                 and not getattr(self, "shutdown_in_progress", False)
                 and (observation is None or observation.snapshot is None)
@@ -1104,6 +1378,9 @@ class TerminalSessionsMixin:
         paste_state: dict[str, Any] = {}
         self.connect_pane_action(pane, terminal, "paste-clipboard", self.on_terminal_paste_requested, paste_state)
         pane.ui_signals.connect(terminal, "unrealize", self.on_terminal_paste_unrealize, paste_state)
+        pane.ui_signals.connect(
+            terminal, "notify::input-enabled", self.on_terminal_paste_input_changed, paste_state,
+        )
         middle_click = Gtk.GestureClick.new()
         middle_click.set_button(2)
         middle_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -1148,6 +1425,11 @@ class TerminalSessionsMixin:
         self.update_tab_command_completion(session)
 
     @staticmethod
+    def on_terminal_paste_input_changed(terminal: Vte.Terminal, _property, state: dict[str, Any]) -> None:
+        if not terminal.get_input_enabled():
+            TerminalSessionsMixin.on_terminal_paste_unrealize(terminal, state)
+
+    @staticmethod
     def on_terminal_paste_unrealize(_terminal: Vte.Terminal, state: dict[str, Any]) -> None:
         cancellable = state.pop("cancellable", None)
         if cancellable is not None:
@@ -1159,6 +1441,9 @@ class TerminalSessionsMixin:
     def on_terminal_paste_requested(
         self, terminal: Vte.Terminal, session: TerminalSession, state: dict[str, Any]
     ) -> None:
+        if not terminal.get_input_enabled():
+            terminal.stop_emission_by_name("paste-clipboard")
+            return
         if not self.store.data.app.confirm_multiline_paste:
             return
         terminal.stop_emission_by_name("paste-clipboard")
@@ -1168,6 +1453,9 @@ class TerminalSessionsMixin:
         self, gesture: Gtk.GestureClick, _presses: int, _x: float, _y: float,
         session: TerminalSession, terminal: Vte.Terminal, state: dict[str, Any],
     ) -> None:
+        if not terminal.get_input_enabled():
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            return
         if not self.store.data.app.confirm_multiline_paste:
             return
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
@@ -1412,6 +1700,8 @@ class TerminalSessionsMixin:
         enter_keys = {Gdk.KEY_Return, Gdk.KEY_KP_Enter, getattr(Gdk, "KEY_ISO_Enter", Gdk.KEY_Return)}
         pane = self.pane_state(session, terminal)
         if keyval in enter_keys and pane.pending_reconnect:
+            if pane.input_locked:
+                return True
             if terminal is session.terminal:
                 if session.server_id is None:
                     self.retry_local_terminal_session(session)
@@ -1496,6 +1786,13 @@ class TerminalSessionsMixin:
                 return None
             setter = parent.set_start_child if parent.get_start_child() is child else parent.set_end_child
             slots.append((parent, setter, child, pane.id))
+        first, second = slots[0][2], slots[1][2]
+        replacements = {first: second, second: first}
+        for parent in {slots[0][0], slots[1][0]}:
+            children = (parent.get_start_child(), parent.get_end_child())
+            if all(getattr(replacements.get(child, child), "_termia_terminal_body_hidden", False)
+                   for child in children):
+                return None
         return slots
 
     def swap_split_panes(self, session, source, target, *, method: str) -> bool:
@@ -1510,7 +1807,12 @@ class TerminalSessionsMixin:
             "method": method,
         }
         log_event("split.swap_started", **fields)
-        positions = {parent: parent.get_position() for parent in (parent_a, parent_b)}
+        parents = {parent_a, parent_b}
+        for parent in parents:
+            self.release_split_fold(parent)
+        set_a = parent_a.set_start_child if parent_a.get_start_child() is child_a else parent_a.set_end_child
+        set_b = parent_b.set_start_child if parent_b.get_start_child() is child_b else parent_b.set_end_child
+        positions = {parent: parent.get_position() for parent in parents}
         self.clear_split_focus_before_replacement(parent_a)
         set_a(None)
         set_b(None)
@@ -1518,7 +1820,12 @@ class TerminalSessionsMixin:
         set_b(child_a)
         for parent, position in positions.items():
             parent.set_position(position)
-        source.grab_focus()
+        for parent in parents:
+            self.reapply_split_fold(parent)
+        if source.get_mapped():
+            source.grab_focus()
+        elif target.get_mapped():
+            target.grab_focus()
         log_event("split.swap_finished", **fields)
         return True
 
@@ -1739,6 +2046,9 @@ class TerminalSessionsMixin:
     def set_pane_status_bar_visibility(self, pane: TerminalPane, visible: bool) -> None:
         """Toggle a pane bar without allowing its new width to move a split."""
 
+        if not visible and getattr(pane.container, "_termia_terminal_body_hidden", False):
+            return
+
         if isinstance(pane, TerminalPane) and pane.status_bar_visibility_before_completion is not None:
             pane.status_bar_visibility_before_completion = visible
             visible = True
@@ -1813,6 +2123,9 @@ class TerminalSessionsMixin:
     def send_saved_password(self, session: TerminalSession, terminal: Vte.Terminal | None = None) -> None:
         target = terminal or session.terminal
         pane = self.pane_state(session, target)
+        if pane.input_locked:
+            self.toast_label.set_warning(self.t("send_credential_unavailable"))
+            return
         if pane.server_id is not None:
             connection = find_server(self.store.data.servers, pane.server_id)
             if connection is not None and pane.ssh_endpoint != self.ssh_endpoint(connection):
@@ -2231,13 +2544,16 @@ class TerminalSessionsMixin:
     def replace_terminal_pane(self, old_child: Gtk.Widget, replacement: Gtk.Widget) -> bool:
         parent = old_child.get_parent()
         if isinstance(parent, Gtk.Paned):
+            self.release_split_fold(parent)
             if parent.get_start_child() is old_child:
                 parent.set_start_child(None)
                 parent.set_start_child(replacement)
+                self.reapply_split_fold(parent)
                 return True
             if parent.get_end_child() is old_child:
                 parent.set_end_child(None)
                 parent.set_end_child(replacement)
+                self.reapply_split_fold(parent)
                 return True
             return False
         if isinstance(parent, Gtk.Box):
@@ -2610,7 +2926,8 @@ class TerminalSessionsMixin:
                 widget = widget.get_parent()
         return None
 
-    def clear_split_focus_before_replacement(self, paned: Gtk.Paned) -> None:
+    @staticmethod
+    def clear_split_focus_before_replacement(paned: Gtk.Paned) -> None:
         root = paned.get_root()
         get_focus = getattr(root, "get_focus", None)
         set_focus = getattr(root, "set_focus", None)
@@ -2710,16 +3027,21 @@ class TerminalSessionsMixin:
 
     def replace_split_container(self, paned: Gtk.Paned, replacement: Gtk.Widget) -> bool:
         parent = paned.get_parent()
+        if isinstance(parent, Gtk.Paned):
+            self.release_split_fold(parent)
+        self.release_split_fold(paned)
         paned.set_start_child(None)
         paned.set_end_child(None)
         if isinstance(parent, Gtk.Paned):
             if parent.get_start_child() is paned:
                 parent.set_start_child(None)
                 parent.set_start_child(replacement)
+                self.reapply_split_fold(parent)
                 return True
             if parent.get_end_child() is paned:
                 parent.set_end_child(None)
                 parent.set_end_child(replacement)
+                self.reapply_split_fold(parent)
                 return True
             return False
         if isinstance(parent, Gtk.Box):

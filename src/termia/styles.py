@@ -57,7 +57,11 @@ def build_pane_status_css(
     if background is not None:
         rules.append(f"{bar}:not(.dragging) {{ background-color: {background}; }}")
     if foreground is not None:
-        buttons = (f"{bar} > button", reveal)
+        buttons = (
+            f"{bar} > button",
+            f"{bar} > menubutton.termia-status-options > button",
+            reveal,
+        )
         controls = (f"{bar} > label:not(.termia-command-completion-badge)", *buttons)
         rules.append(f"{', '.join(controls)} {{ color: {foreground}; }}")
         hover = [f"{button}:hover:not(:disabled)" for button in buttons]
@@ -130,18 +134,27 @@ def build_application_css(
         "window:not(.termia-dark-glow) .termia-pane-status > .termia-status-timer { "
         "font-family: monospace; font-size: 0.9em; opacity: 0.85; margin: 0 8px; } "
         "window:not(.termia-dark-glow) .termia-pane-status > button, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button, "
         "window:not(.termia-dark-glow) .termia-status-reveal { "
         "min-height: 20px; padding: 2px 8px; border-radius: 6px; } "
         "window:not(.termia-dark-glow) .termia-pane-status > button, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button, "
         "window:not(.termia-dark-glow) .termia-status-reveal { "
         f"background: transparent; color: {terminal_foreground}; border-color: transparent; box-shadow: none; }} "
         "window:not(.termia-dark-glow) .termia-pane-status > button:hover, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button:hover, "
         "window:not(.termia-dark-glow) .termia-status-reveal:hover, "
         "window:not(.termia-dark-glow) .termia-status-reveal:focus-visible { "
         f"background-color: alpha({terminal_foreground}, 0.08); }} "
         "window:not(.termia-dark-glow) .termia-pane-status > button:active, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button:active, "
         "window:not(.termia-dark-glow) .termia-status-reveal:active { "
         f"background-color: alpha({terminal_foreground}, 0.14); }} "
+        ".termia-pane-status > button.termia-input-lock image { color: #318254; } "
+        ".termia-pane-status > button.termia-input-lock.termia-input-locked image { color: #a37a00; } "
+        ".termia-pane-status > button.termia-terminal-fold image { -gtk-icon-transform: rotate(-90deg); } "
+        ".termia-pane-status > button.termia-terminal-fold.termia-terminal-folded image { "
+        "-gtk-icon-transform: rotate(90deg); } "
         ".termia-split-pane > separator { margin: 0; padding: 0; } "
         "window:not(.termia-dark-glow) .termia-split-pane > separator { "
         "border: 0; background-color: transparent; "
@@ -153,6 +166,8 @@ def build_application_css(
         "window:not(.termia-dark-glow) .termia-split-pane.vertical > separator { "
         f"min-height: {thickness}px; margin: -8px 0 0; padding: 8px 0 0; "
         f"background-size: 100% {thickness}px; background-position: bottom; }} "
+        "window:not(.termia-dark-glow) .termia-split-pane.termia-split-folded > separator { "
+        "margin: 0; padding: 0; } "
         "window:not(.termia-dark-glow) .termia-split-pane > separator:hover { "
         f"background-image: linear-gradient(alpha({split_separator_color}, 0.82), "
         f"alpha({split_separator_color}, 0.82)); }} "
@@ -229,7 +244,8 @@ def build_application_css(
         ".termia-tab-close:active { background: rgba(0, 0, 0, 0.24); } "
         ".termia-tab-overflow-button { padding: 0; min-width: 0; min-height: 24px; margin: 1px 0 6px 0; } "
         ".termia-tab-overflow-button > button { padding-left: 1px; padding-right: 1px; min-width: 16px; } "
-        ".termia-status-hide, .termia-status-reveal { padding: 0 6px; min-height: 18px; font-size: 0.85em; } "
+        ".termia-status-hide, .termia-status-reveal, menubutton.termia-status-options > button { "
+        "padding: 0 6px; min-height: 18px; font-size: 0.85em; } "
         ".termia-disconnect-button { padding: 0 6px; min-height: 18px; font-size: 0.85em; } "
         ".stat-card { padding: 10px 12px; border: 1px solid @borders; border-radius: 6px; "
         "background: alpha(@theme_bg_color, 0.58); } "

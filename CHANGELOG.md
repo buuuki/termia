@@ -4,6 +4,11 @@
 
 ### Added
 
+- Add a launcher option for isolated manual reviews with synthetic data.
+
+- Add an input lock and a separate fold button to the terminal status bar.
+  Unfolding side-by-side panes centers the divider.
+
 - Show the destination and a live line count before multiline paste. Use the
   target pane's font and colors in the editable preview (#646).
 

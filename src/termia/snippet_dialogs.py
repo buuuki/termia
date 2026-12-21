@@ -1263,6 +1263,7 @@ class SnippetDialogs:
             return
         pane = context.target.session.pane_for_terminal(context.target.terminal)
         if (pane is None or not pane.connected
+                or getattr(pane, "input_locked", False) is True
                 or id(context.target.terminal) not in context.target.session.active_terminal_ids
                 or pane.server_id != context.target.server_id
                 or getattr(pane, "child_process", None) is not context.target.child_process
