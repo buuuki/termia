@@ -1430,7 +1430,7 @@ Focused automation:
 - In System/Light/Dark, split pane dividers have two visual parts that must be
   checked separately:
   - The thin visual separator line uses the configured split-separator color
-    (green `#008712` by default) and configured thickness. It must remain
+    (gray `#535860` by default) and configured thickness. It must remain
     distinct from the drag area and must not be replaced by the terminal
     background color.
   - The wider native drag area is transparent and adds no layout gap beyond
@@ -1438,7 +1438,7 @@ Focused automation:
     splits extend it 8px above the line. Dragging must remain usable, while
     clicks at the top of lower status-bar buttons must activate the buttons.
 - In Retron, split separators must have transparent backgrounds and
-  transparent borders, including hover, with no central green line. Pane
+  transparent borders, including hover, with no colored separator line. Pane
   borders must remain distinct and the underlying canvas must show through.
   Use an 8px separator with no border, margin or padding in Retron and
   preserve native mouse/keyboard resizing in nested splits.

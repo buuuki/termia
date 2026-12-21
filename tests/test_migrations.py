@@ -157,7 +157,7 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(store.terminal.foreground, DEFAULT_TERMINAL_FOREGROUND)
         self.assertEqual(store.terminal.background, DEFAULT_TERMINAL_BACKGROUND)
         self.assertEqual(store.terminal.split_separator_thickness, 32)
-        self.assertEqual(store.terminal.split_separator_color, "#008712")
+        self.assertEqual(store.terminal.split_separator_color, "#535860")
 
         store.save()
         saved = json.loads(path.read_text(encoding="utf-8"))

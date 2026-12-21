@@ -31,6 +31,10 @@
 
 ### Changed
 
+- Use a dark gray default for the split-pane separator.
+
+- Soften the highlight that shows where a dragged terminal tab will be placed.
+
 - Isolate connection history in tests, strengthen update, Notes and terminal
   lifecycle checks, and consolidate overlapping regression cases (#644).
 
