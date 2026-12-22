@@ -428,6 +428,11 @@ Focused automation:
   the same visible root/menu model, and restore parent focus. Right/Left must
   enter/leave submenus without breaking later outside-click dismissal.
   Tab/server/group context menus retain GTK's native pointing arrow.
+- Open terminal Split and Tab submenus with the pointer. The first entry must
+  have no highlight until the pointer reaches an entry. Open each submenu
+  with Right instead: its first entry must receive keyboard focus, and in
+  Dark mode the selected entry must use the same lighter gray as hover.
+  Verify Up/Down, Enter and Escape after opening either way.
 - Open main-menu Import/Export, return to its parent with Left or the pointer,
   then click outside once: both menus must close. Repeat after reopening and
   verify submenu actions close both menus before presenting their dialogs.
@@ -440,6 +445,9 @@ Focused automation:
 - Open Import/Export with the keyboard, move down through its actions and back
   with Left/Right, and repeat: the first action must not retain a second
   highlight after focus moves to another action.
+- In Dark appearance, compare the main menu and Import/Export with the Tools,
+  Minimized Terminals, terminal and tab menus. Hovered items and keyboard
+  selection in native menu items must use the same lighter gray.
 
 - Repeatedly open and close local/SSH tabs and split panes. Retired sessions,
   native VTE widgets, pages and tab labels must become
@@ -541,13 +549,45 @@ Focused automation:
   slightly rounded corners and space before/after its content, not the whole
   row. Check short/ellipsized long names and keyboard selection changes.
 - Drag a tab and pause over another tab to reveal it while the strip order
-  stays fixed. Drop on the strip to reorder, or move into the terminal and
-  drop on the highlighted half to merge. Check each edge and cancel an
+  stays fixed. Check that the visible destination tab receives the same green
+  highlight as during a pane drag and loses it after the drag. Drop on the
+  strip to reorder, or move into the terminal and drop on the highlighted
+  half to merge. Check each edge and cancel an
   in-progress drag. The private drag ID must never reach terminal input.
 - Merge a tab with nested splits into a pane of another split tab. Check
   divider proportions, focus, existing shell state, and exit or disconnect
   of an individual moved pane. Verify workspace layout capture and the pane
-  limit when merging.
+  limit when merging. Leave a third tab open and switch between the remaining
+  tabs after the merge. The green destination highlight must stay cleared.
+- Drag a pane by its status bar and hover another tab in the main window
+  until it opens. Only the visible destination tab must have a green drag
+  highlight, and after the drop it must retain the normal selected style
+  if more than one tab remains. Switch away and back to verify that the
+  green destination highlight stays cleared. Over a destination pane, check
+  that each of its four edges uses the same green half-pane preview as a whole-tab drag
+  and inserts the pane on that edge. Repeat with several splits. Release
+  over the tab label or cancel with Escape: the source pane must stay in
+  place, the original tab should be selected, and the preview must clear.
+  Start drags from the name, the empty area, and a button. A plain click
+  still operates the button, and dragging from it does not. Repeat with the
+  original pane, a nested split, and a single-pane tab. Check that the same
+  shell and output survive, the source layout fills the gap, the last pane
+  removes its old tab, and a full tab does not accept a drop.
+  In a mixed SSH tab, open SCP and SFTP from separate panes. Move one pane
+  and confirm that closing each tab cancels only the transfer or explorer
+  owned by that tab. Repeat with both add-ons disabled and check shutdown.
+- Minimize a live split using the minimize icon in its status bar. Its
+  sibling fills the available space and the tab shows the grid with the
+  minimized count, even if it is the only tab. Activate a row to restore the
+  same terminal and divider. Repeat with nested splits and two minimized
+  panes. Verify the last visible pane cannot be minimized, and closing or
+  moving the last visible pane restores a surviving minimized pane.
+- Drag a minimized row from the grid menu, hover a different tab, and drop
+  it on a green split edge. Confirm the same terminal appears visibly at
+  the target and the source count drops. Cancel with Escape and attempt a
+  drop on a full tab. The canceled terminal must remain minimized in its
+  source. Check this on Wayland, including keyboard activation of a row,
+  detaching a tab with minimized panes, and closing the owning tab.
 - With at least twelve tabs overflowing a narrow window, drag one repeatedly
   across the visible tabs, pause at both strip edges to scroll, leave the header
   and return, then drop. Repeat in both directions without GTK aborts. Scrolling
@@ -1474,10 +1514,11 @@ Focused automation:
   containing markup characters must display literally. Full names, PID and
   errors belong in tooltips; language changes must refresh all open labels,
   including disconnected panes. Retired panes must not receive UI updates.
-- Swap two live panes in the same tab by dragging their status label and using
-  configured shortcuts. During a drag, check the tinted status bar and its
-  preview, including the state and timer. The tint should clear on drop or
-  cancellation.
+- Swap two live panes in the same tab by dragging their status bar and using
+  configured shortcuts. The swap target uses the same green tint and border
+  as the split preview, covering the whole target terminal area. Check the
+  drag image, including the state and timer. The tint should clear on drop
+  or cancellation.
   Check nested dividers, retained focus, running
   terminals and workspace restoration. Cancel a drag over another tab,
   a divider or the source pane. Check that VTE text selection still works.

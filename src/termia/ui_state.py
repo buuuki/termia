@@ -60,6 +60,7 @@ class TerminalPane:
     disconnect_requested: bool = False
     pending_reconnect: bool = False
     input_locked: bool = False
+    minimized: bool = False
     duration_recorded: bool = False
     history_start_recorded: bool = False
     history_end_recorded: bool = False

@@ -4,10 +4,17 @@
 
 ### Added
 
+- Drag a live terminal pane by its status bar, hover another tab, and pick
+  a destination pane and split edge to move it.
+  SCP transfers and SFTP windows opened from that pane follow it.
+  Pane swaps and split targets share a green preview, and the visible
+  destination tab is marked while dragging a pane or a whole tab.
+
 - Add a launcher option for isolated manual reviews with synthetic data.
 
-- Add an input lock and a separate fold button to the terminal status bar.
-  Unfolding side-by-side panes centers the divider.
+- Add an input lock and a minimize button to the terminal status bar. Minimized
+  splits stay alive in their tab. Use the tab's grid menu to restore one or drag
+  it to a split in another tab.
 
 - Show the destination and a live line count before multiline paste. Use the
   target pane's font and colors in the editable preview (#646).
@@ -36,6 +43,10 @@
 
 ### Changed
 
+- Use a title-bar gray for the Tools and Minimized Terminals menus in Dark
+  mode. Share the lighter highlight across Termia menus, including Notes
+  and SFTP, and selected options in dropdowns.
+
 - Use a dark gray default for the split-pane separator.
 
 - Soften the highlight that shows where a dragged terminal tab will be placed.
@@ -61,6 +72,15 @@
 - Update the roadmap for the published 0.6.6-beta and active 0.6.7-dev branch (#622).
 
 ### Fixed
+
+- Clear the green destination highlight when a terminal pane move or tab
+  merge is accepted.
+
+- Check that a tab page is still attached before removing it from the main
+  window and simplify the checks for moving a split.
+
+- Keep terminal submenus unhighlighted on pointer opening and use the lighter
+  Dark-mode selection color when navigating them by keyboard.
 
 - Restrict saved SSH tunnel passwords to a single request from the tunnel's
   own authentication helper (#642).

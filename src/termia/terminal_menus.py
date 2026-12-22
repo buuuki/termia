@@ -126,7 +126,7 @@ class TerminalMenusMixin:
             def server_action(callback):
                 server = find_server(self.store.data.servers, server_id)
                 if server is not None:
-                    callback(popover, session, server)
+                    callback(popover, session, server, pane)
 
             if actions.browse_files is not None:
                 add(menu, "sftp", "sftp_browse", lambda: server_action(actions.browse_files))
@@ -193,10 +193,28 @@ class TerminalMenusMixin:
         """Keep Termia's leave-to-close behavior around native nested menus."""
         hovered = set()
         popover._termia_hovered = hovered
+        popover._termia_submenu_keyboard = False
         panels = []
+
+        def watch_keyboard(widget):
+            controller = Gtk.EventControllerKey.new()
+            controller.set_name("termia-submenu-keyboard")
+            controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+            def use_keyboard(_controller, _keyval, _keycode, _state):
+                popover._termia_submenu_keyboard = True
+                return False
+
+            controller.connect("key-pressed", use_keyboard)
+            widget.add_controller(controller)
+
+        if not getattr(popover, "_termia_submenu_keys_installed", False):
+            watch_keyboard(popover)
+            popover._termia_submenu_keys_installed = True
 
         def changed(_controller, entered, widget):
             if entered:
+                popover._termia_submenu_keyboard = False
                 hovered.add(widget)
             else:
                 hovered.discard(widget)
@@ -214,15 +232,40 @@ class TerminalMenusMixin:
 
                 popover._termia_leave_id = GLib.timeout_add(120, close_if_outside)
 
-        def watch(widget):
+        def note_pointer(*_args):
+            popover._termia_submenu_keyboard = False
+
+        def watch(widget, *, opens_submenu=False):
             controller = Gtk.EventControllerMotion()
             controller.set_name("termia-submenu-leave")
             controller.connect("enter", lambda source, _x, _y: changed(source, True, widget))
             controller.connect("leave", lambda source: changed(source, False, widget))
+            controller.connect("motion", note_pointer)
             widget.add_controller(controller)
+            if opens_submenu:
+                click = Gtk.GestureClick.new()
+                click.set_button(Gdk.BUTTON_PRIMARY)
+                click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+                click.connect("pressed", note_pointer)
+                widget.add_controller(click)
 
         def focus_submenu(panel):
             panel.child_focus(Gtk.DirectionType.TAB_FORWARD)
+            if popover._termia_submenu_keyboard:
+                return
+
+            def clear_pointer_highlight():
+                if (popover._termia_hovered is hovered and popover.get_visible()
+                        and panel.get_visible() and not popover._termia_submenu_keyboard):
+                    root = panel.get_root()
+                    focused = root.get_focus() if isinstance(root, Gtk.Window) else None
+                    if (focused is not None and focused.is_ancestor(panel)
+                            and focused.get_css_name() == "modelbutton"
+                            and not focused.get_state_flags() & Gtk.StateFlags.PRELIGHT):
+                        focused.unset_state_flags(Gtk.StateFlags.SELECTED)
+                return GLib.SOURCE_REMOVE
+
+            GLib.idle_add(clear_pointer_highlight)
 
         def restore_parent_focus(panel):
             parent = panel.get_parent()
@@ -239,8 +282,9 @@ class TerminalMenusMixin:
                 widget.connect("closed", restore_parent_focus)
                 panels.append(widget)
                 watch(widget)
+                watch_keyboard(widget)
             elif isinstance(widget, Gtk.Label) and widget.get_label() in {self.t("split"), self.t("tab")}:
-                watch(widget.get_parent())
+                watch(widget.get_parent(), opens_submenu=True)
             child = widget.get_first_child()
             while child is not None:
                 visit(child)

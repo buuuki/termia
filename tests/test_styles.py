@@ -88,7 +88,7 @@ class SplitSeparatorStyleTests(unittest.TestCase):
 
     def test_fixed_theme_is_opt_in_and_preserves_terminal_colors(self):
         ordinary = build_application_css("#202020", "#008712", 1)
-        for theme in ("system", "light", "dark"):
+        for theme in ("system", "light"):
             self.assertEqual(build_application_css("#202020", "#008712", 1, theme), ordinary)
         ordinary_css = ordinary.decode()
         self.assertNotIn(".termia-terminal-pane {", ordinary_css)
@@ -107,9 +107,25 @@ class SplitSeparatorStyleTests(unittest.TestCase):
         self.assertTrue(all("color" not in rule for rule in terminal_rules))
         self.assertNotIn("backdrop-filter", css)
 
+    def test_dark_theme_shares_menu_highlight_with_dropdown_selection(self):
+        css = build_application_css("#202020", "#008712", 1, "dark").decode()
+        highlight_rules = [rule for rule in css.split("}") if "background-color: #424242;" in rule]
+        self.assertEqual(len(highlight_rules), 1)
+        rule = highlight_rules[0]
+        self.assertIn("popover.termia-menu-popover button:hover", rule)
+        self.assertIn("popover.termia-menu-popover modelbutton:hover", rule)
+        self.assertIn("popover.termia-menu-popover modelbutton:selected", rule)
+        self.assertIn("menubutton.termia-status-options > popover modelbutton:selected", rule)
+        self.assertIn("dropdown.termia-choice popover listview > row.activatable:selected", rule)
+        for theme in ("system", "light", "dark_glow"):
+            with self.subTest(theme=theme):
+                other_css = build_application_css("#202020", "#008712", 1, theme).decode()
+                self.assertNotIn("background-color: #424242;", other_css)
+
     def test_application_css_parses_without_errors(self):
         for theme, border_color in (
-            ("system", "#55BAC9"), ("dark_glow", "#55BAC9"), ("dark_glow", "#e38dce"),
+            ("system", "#55BAC9"), ("dark", "#55BAC9"),
+            ("dark_glow", "#55BAC9"), ("dark_glow", "#e38dce"),
         ):
             with self.subTest(theme=theme, border_color=border_color):
                 provider = Gtk.CssProvider()

@@ -44,7 +44,7 @@ class TerminalMenuActions:
     toggle_status_bar: Callable[[MenuPopover, TerminalSession, TerminalWidget], None]
     copy: Callable[[MenuPopover, TerminalWidget], None]
     paste: Callable[[MenuPopover, TerminalWidget], None]
-    send_files: Callable[[MenuPopover, TerminalSession, Server], None] | None
+    send_files: Callable[[MenuPopover, TerminalSession, Server, TerminalPane], None] | None
     configure: Callable[[MenuPopover, TerminalSession, TerminalWidget], None]
     session_statistics: Callable[[MenuPopover, TerminalSession, TerminalWidget], None] | None
     split: Callable[[MenuPopover, TerminalSession, TerminalWidget, str], None]
@@ -54,5 +54,5 @@ class TerminalMenuActions:
     duplicate_tab: Callable[[MenuPopover, TerminalSession], None]
     new_tab: Callable[[MenuPopover], None]
     close_tab: Callable[[MenuPopover, TerminalSession], None]
-    browse_files: Callable[[MenuPopover, TerminalSession, Server], None] | None = None
+    browse_files: Callable[[MenuPopover, TerminalSession, Server, TerminalPane], None] | None = None
     run_snippet: Callable[[MenuPopover, TerminalSession, TerminalWidget], None] | None = None

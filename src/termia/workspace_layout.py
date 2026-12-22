@@ -101,9 +101,6 @@ def capture_workspace_node(
         end = widget.get_end_child()
         if start is None or end is None:
             return None
-        horizontal_fold = getattr(widget, "_termia_horizontal_fold", None)
-        if horizontal_fold:
-            start, end = end, start
         start_node = capture_workspace_node(
             start,
             session,
@@ -116,15 +113,12 @@ def capture_workspace_node(
         )
         if start_node is None or end_node is None:
             return None
-        horizontal = horizontal_fold is not None or widget.get_orientation() == Gtk.Orientation.HORIZONTAL
+        horizontal = widget.get_orientation() == Gtk.Orientation.HORIZONTAL
         orientation = "horizontal" if horizontal else "vertical"
         size = widget.get_width() if orientation == "horizontal" else widget.get_height()
-        ratio = widget.get_position() / size if size > 0 else 0.5
-        for child in (start, end):
-            saved_split = getattr(child, "_termia_split_before_fold", None)
-            if saved_split is not None and saved_split[0]() is widget:
-                ratio = saved_split[1]
-                break
+        ratio = getattr(widget, "_termia_minimized_split_ratio", None)
+        if ratio is None:
+            ratio = widget.get_position() / size if size > 0 else 0.5
         return {
             "type": "split",
             "orientation": orientation,

@@ -52,8 +52,13 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   The shortcut does not detect password prompts. Storage follows Security
   preferences; see [storage compatibility](docs/STORAGE_MIGRATIONS.md) before upgrading.
 - Saved workspaces and optional restoration of the previous session.
-- Swap split panes by dragging the pane name to another pane in the same tab.
+- Drag a terminal by any part of its status bar. Drop it on another pane in
+  the same tab to swap places, or pause over another tab until it opens and
+  drop on the highlighted edge to move the terminal there as a split.
   Directional swap shortcuts can be assigned in keyboard preferences.
+- Use **Minimize terminal** in the status bar to hide a split while its
+  session keeps running. Open the grid icon on its tab and select the terminal
+  to restore it, or drag it from that menu to a split edge in another tab.
 - Merge terminal tabs by dragging the source tab and pausing over the
   destination tab. Move into the terminal and drop on the highlighted edge.
   Running sessions and nested splits move together. Drop on the tab strip

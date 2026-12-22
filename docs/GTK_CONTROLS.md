@@ -116,6 +116,7 @@ a standard GTK control does not justify crossing those boundaries.
 | 6 | Local-terminal profile context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/sidebar.py`; scoped actions |
 | 7 | Saved workspace context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/sidebar.py`; scoped actions |
 | 8 | Terminal-tab context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/tabs.py`; clicked-session validation |
+| — | Minimized terminals in a tab | `Gtk.MenuButton`, `Gtk.Popover`, `Gtk.ScrolledWindow`, `Gtk.Button`, `Gtk.DragSource` | `src/termia/tabs.py` and `src/termia/terminal_sessions.py`; native rows restore on activation and use the pane drag format for cross-tab drops |
 | 9 | Note-list item context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; note identity and write guards |
 | 10 | Notes category context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; category identity and write guards |
 | 11 | Notes editor-tab context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; saved-note and draft identity; Rename, Delete, Clone, Save and Close tab dispatch |

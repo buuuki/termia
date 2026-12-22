@@ -48,27 +48,34 @@ class SFTPTool:
         endpoint: Endpoint,
         title: str,
         get_view: Callable[[], Callable | None],
+        *,
+        resolve_owner: Callable[[], tuple[Gtk.Window, str] | None] | None = None,
+        register_transfer: Callable[[ManagedTransfer], None] | None = None,
     ) -> None:
         popover.popdown()
 
         def open_window() -> bool:
             if self.is_shutting_down():
                 return GLib.SOURCE_REMOVE
-            if owner_id is not None and not self.session_exists(owner_id):
+            owner = resolve_owner() if resolve_owner is not None else (parent, owner_id)
+            if owner is None:
+                return GLib.SOURCE_REMOVE
+            current_parent, current_owner = owner
+            if current_owner is not None and not self.session_exists(current_owner):
                 return GLib.SOURCE_REMOVE
             create_view = get_view()
             if create_view is None:
                 return GLib.SOURCE_REMOVE
             window = create_view(
-                parent,
-                SFTPConnection(endpoint, owner_id=owner_id).explorer(),
+                current_parent,
+                SFTPConnection(endpoint, owner_id=current_owner).explorer(),
                 title,
                 self.translate,
                 self.forget,
-                owner_id,
+                current_owner,
             )
             self.transfers.add(window)
-            self.register_transfer(window)
+            (register_transfer or self.register_transfer)(window)
             window.present()
             return GLib.SOURCE_REMOVE
 

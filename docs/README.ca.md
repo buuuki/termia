@@ -54,8 +54,15 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   La drecera no detecta peticions de contrasenya. La protecció depèn de
   Seguretat; consulta la [compatibilitat](STORAGE_MIGRATIONS.md) abans d'actualitzar.
 - Espais de treball desats i restauració opcional de la sessió anterior.
-- Intercanvia panells arrossegant-ne el nom sobre un altre de la mateixa pestanya.
-  Pots assignar les dreceres d’intercanvi a les preferències de teclat.
+- Arrossega un terminal des de qualsevol punt de la barra d’estat. Deixa’l
+  anar sobre un altre panell de la mateixa pestanya per intercanviar-los, o
+  mantén el punter sobre una altra pestanya fins que s’obri i deixa’l anar
+  a la vora ressaltada per moure-l’hi com a panell dividit. Pots assignar
+  les dreceres d’intercanvi a les preferències de teclat.
+- Fes servir **Minimitza el terminal** a la barra d’estat per amagar un
+  panell dividit mentre la sessió continua activa. Obre el menú amb la icona
+  de quadrícula de la seva pestanya i selecciona el terminal per recuperar-lo,
+  o arrossega’l des del menú fins a la vora d’un panell d’una altra pestanya.
 - Per fusionar pestanyes, arrossega la d’origen i mantén el punter sobre la de
   destinació. Baixa al terminal i deixa anar la pestanya a la vora ressaltada.
   Les sessions actives i els seus panells es mouen junts. Deixa anar la pestanya

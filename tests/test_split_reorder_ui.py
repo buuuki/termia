@@ -22,6 +22,7 @@ class SplitReorderTests(unittest.TestCase):
         nested.set_position(210)
 
         panes = {id(pane.terminal): pane for pane in (a, b, c)}
+
         class Session(SimpleNamespace):
             pass
 
@@ -32,7 +33,7 @@ class SplitReorderTests(unittest.TestCase):
         host.session_registry = Mock()
         host.session_registry.get.return_value = session
         host.configure_pane_reorder(session, a)
-        providers = [controller for controller in a.status_label.observe_controllers()
+        providers = [controller for controller in a.status_bar.observe_controllers()
                      if isinstance(controller, Gtk.DragSource)]
         self.assertEqual(len(providers), 1)
         session.active_panes = lambda: list(panes.values())
@@ -63,7 +64,9 @@ class SplitReorderTests(unittest.TestCase):
     @staticmethod
     def make_pane(pane_id):
         label = Gtk.Label(label="Synthetic")
+        status_bar = Gtk.Box()
+        status_bar.append(label)
         container = Gtk.Box()
-        container.append(label)
+        container.append(status_bar)
         return SimpleNamespace(id=pane_id, terminal=Mock(), container=container, status_label=label,
-                               ui_signals=SignalConnections(), retired=False)
+                               status_bar=status_bar, ui_signals=SignalConnections(), retired=False, minimized=False)

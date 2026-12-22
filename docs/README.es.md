@@ -54,8 +54,15 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   El atajo no detecta solicitudes de contraseña. La protección depende de
   Seguridad; consulta la [compatibilidad](STORAGE_MIGRATIONS.md) antes de actualizar.
 - Espacios de trabajo guardados y restauración opcional de la sesión anterior.
-- Intercambia paneles arrastrando el nombre de un panel sobre otro de la misma
-  pestaña. Puedes asignar atajos de intercambio en las preferencias de teclado.
+- Arrastra un terminal desde cualquier punto de su barra de estado. Suéltalo
+  sobre otro panel de la misma pestaña para intercambiarlos, o mantén el puntero
+  sobre otra pestaña hasta que se abra y suéltalo en el borde resaltado para
+  moverlo allí como split. Puedes asignar atajos de intercambio en las
+  preferencias de teclado.
+- Usa **Minimizar terminal** en la barra de estado para ocultar un split
+  mientras la sesión sigue activa. Abre el menú con el icono de cuadrícula
+  de su pestaña y selecciona el terminal para recuperarlo, o arrástralo
+  desde ese menú hasta el borde de un panel de otra pestaña.
 - Para fusionar pestañas, arrastra la de origen y mantén el puntero sobre la
   de destino. Baja al terminal y suelta en el borde resaltado. Las sesiones
   activas y sus paneles se trasladan juntos. Suelta en la barra para reordenar.

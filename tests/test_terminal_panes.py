@@ -650,7 +650,7 @@ class TerminalPaneStateTests(unittest.TestCase):
         self.assertIs(session.page, page)
         self.assertIs(session.panes[id(sibling_terminal)], sibling)
         self.assertFalse(root.pending_reconnect)
-        host.store.record_history_start.assert_called_once_with(session, "local")
+        host.store.record_history_start.assert_called_once_with(root, "local")
         host.close_tab.assert_not_called()
 
     @unittest.skipUnless(os.environ.get("DISPLAY"), "GTK display unavailable")
@@ -1082,7 +1082,7 @@ class TerminalPaneStateTests(unittest.TestCase):
                 self.assertIs(factory.call_args.args[0], expected_parent)
                 self.assertEqual(factory.call_args.args[-1], session.id if session else None)
                 self.assertIs(factory.call_args.kwargs["ui"], host.scp_ui.return_value.show.return_value)
-                host.register_file_transfer.assert_called_once_with(factory.return_value)
+                host.register_file_transfer.assert_called_once_with(factory.return_value, None)
                 factory.return_value.open_file_selection.assert_called_once_with(server)
 
     def test_scp_shutdown_cancels_only_matching_owner_or_all_transfers(self) -> None:
@@ -1107,6 +1107,165 @@ class TerminalPaneStateTests(unittest.TestCase):
         first.cancel_active_transfer.assert_called_with(close_dialog=True)
         second.cancel_active_transfer.assert_called_once_with(close_dialog=True)
         global_transfer.cancel_active_transfer.assert_called_once_with(close_dialog=True)
+
+    def test_move_live_pane_between_tabs_keeps_its_process_and_transfer(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK split layout requires a graphical display")
+        for selected, direction in (("root", "up"), ("split", "right"), ("only", "down"), ("minimized", "left")):
+            with self.subTest(selected=selected, direction=direction):
+                panes = {}
+                for index, name in enumerate(("root", "split", "target"), start=1):
+                    terminal = Mock()
+                    terminal.connect.return_value = index
+                    process = TerminalProcess(index, index, index, str(index))
+                    pane = make_pane(terminal, name, process=process)
+                    pane.container = Gtk.Box()
+                    panes[name] = pane
+
+                root, split_pane, target_pane = (panes[name] for name in ("root", "split", "target"))
+                source = make_session(root.terminal, root)
+                source.id = root.id
+                source.page = Gtk.Box()
+                source.child_process = root.child_process
+                source.history_start_recorded = True
+                if selected == "only":
+                    source.page.append(root.container)
+                else:
+                    split = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+                    split.set_start_child(root.container)
+                    split.set_end_child(split_pane.container)
+                    source.page.append(split)
+                    source.panes[id(split_pane.terminal)] = split_pane
+                    source.active_terminal_ids.add(id(split_pane.terminal))
+                    source.split_terminals.append(split_pane.terminal)
+                    source.split_processes[id(split_pane.terminal)] = split_pane.child_process
+                    source.split_child_pids[id(split_pane.terminal)] = split_pane.child_pid
+
+                target = make_session(target_pane.terminal, target_pane)
+                target.id = target_pane.id
+                target.page = Gtk.Box()
+                target.page.append(target_pane.container)
+                moving = split_pane if selected in {"split", "minimized"} else root
+                remaining = root if selected in {"split", "minimized"} else split_pane
+                if selected == "minimized":
+                    moving.minimized = True
+                    moving.container.set_visible(False)
+                moving.input_locked = True
+                moving_process = moving.child_process
+                moving_transfer = Mock(owner_session_id=source.id)
+                other_transfer = Mock(owner_session_id=source.id)
+                host = TerminalSessionsMixin()
+                host.session_registry = SimpleNamespace(get={source.id: source, target.id: target}.get)
+                host.shutdown_in_progress = False
+                host.file_transfer_panes = {moving_transfer: moving, other_transfer: remaining}
+                host.file_transfer_controllers = {moving_transfer, other_transfer}
+                host.set_focus = Mock()
+                host.set_active_session = Mock()
+                host.start_terminal_timer = Mock()
+                host.update_tab_command_completion = Mock()
+                host.update_session_tab_title = Mock()
+                host.update_minimized_panes_menu = Mock()
+                host.close_tab = Mock(
+                    side_effect=lambda session_id, page, disconnect, owner=host: owner.cancel_file_transfers(session_id)
+                )
+
+                self.assertTrue(host.move_terminal_pane_to_tab(
+                    source, moving, target.id, destination=target_pane, direction=direction,
+                ))
+                self.assertIsNone(source.pane_for_terminal(moving.terminal))
+                self.assertIs(target.pane_for_terminal(moving.terminal), moving)
+                self.assertIs(moving.session_ref(), target)
+                self.assertIs(moving.child_process, moving_process)
+                self.assertIs(target.split_processes[id(moving.terminal)], moving_process)
+                destination_split = target.page.get_first_child()
+                if direction in {"left", "up"}:
+                    self.assertIs(destination_split.get_start_child(), moving.container)
+                    self.assertIs(destination_split.get_end_child(), target_pane.container)
+                else:
+                    self.assertIs(destination_split.get_end_child(), moving.container)
+                    self.assertIs(destination_split.get_start_child(), target_pane.container)
+                expected_orientation = (
+                    Gtk.Orientation.VERTICAL if direction in {"up", "down"} else Gtk.Orientation.HORIZONTAL
+                )
+                self.assertEqual(destination_split.get_orientation(), expected_orientation)
+                self.assertTrue(moving.input_locked)
+                self.assertFalse(moving.minimized)
+                self.assertTrue(moving.container.get_visible())
+                self.assertEqual(moving_transfer.owner_session_id, target.id)
+                self.assertEqual(other_transfer.owner_session_id, source.id)
+                if selected == "only":
+                    host.close_tab.assert_called_once_with(source.id, source.page, disconnect=False)
+                    self.assertIsNone(source.child_process)
+                else:
+                    host.close_tab.assert_not_called()
+                    self.assertIs(source.terminal, remaining.terminal)
+                    self.assertIs(source.page.get_first_child(), remaining.container)
+                    self.assertIs(host.root_history_owner(source), remaining if selected == "root" else source)
+                    other_transfer.cancel_active_transfer.assert_not_called()
+                moving_transfer.cancel_active_transfer.assert_not_called()
+
+                host.cancel_file_transfers(target.id, close_dialog=True)
+                moving_transfer.cancel_active_transfer.assert_called_once_with(close_dialog=True)
+
+    def test_minimizing_nested_panes_hides_empty_branch_and_restores_same_terminal(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK split layouts require a graphical display")
+        first, second, remaining = [make_pane(Mock(), name) for name in ("first", "second", "remaining")]
+        for pane in (first, second, remaining):
+            pane.container = Gtk.Box()
+        branch = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+        branch.set_start_child(first.container)
+        branch.set_end_child(second.container)
+        root = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+        root.set_start_child(branch)
+        root.set_end_child(remaining.container)
+        session = make_session(first.terminal, first)
+        session.panes.update({id(pane.terminal): pane for pane in (second, remaining)})
+        session.page = Gtk.Box()
+        session.page.append(root)
+        host = TerminalSessionsMixin()
+        host.shutdown_in_progress = False
+        host.session_registry = SimpleNamespace(get=lambda _id: session)
+        host.focus_visible_session_terminal = Mock()
+        host.update_minimized_panes_menu = Mock()
+        host.set_active_session = Mock()
+
+        self.assertTrue(host.minimize_terminal_pane(session, first))
+        self.assertTrue(host.minimize_terminal_pane(session, second))
+        self.assertFalse(branch.get_visible())
+        self.assertFalse(host.minimize_terminal_pane(session, remaining))
+        self.assertIs(session.pane_for_terminal(first.terminal), first)
+
+        host.restore_minimized_terminal_pane(session, first)
+        self.assertTrue(branch.get_visible())
+        self.assertTrue(first.container.get_visible())
+        self.assertIs(branch.get_start_child(), first.container)
+        self.assertFalse(second.container.get_visible())
+        first.terminal.grab_focus.assert_called_once_with()
+
+    def test_delayed_sftp_explorer_uses_the_moved_panes_new_owner(self):
+        from termia.sftp_launcher import SFTPTool
+        from termia.sftp_service import Endpoint
+
+        destination_window = Mock()
+        explorer = Mock()
+        create_view = Mock(return_value=explorer)
+        register_transfer = Mock()
+        tool = SFTPTool(
+            lambda owner: owner == "destination", lambda: False, Mock(), Mock(), lambda key: key,
+        )
+        with patch("termia.sftp_launcher.GLib.idle_add") as schedule:
+            tool.browse(
+                Mock(), Mock(), "source", Endpoint("example.invalid", 22, "demo"), "Demo",
+                lambda: create_view, resolve_owner=lambda: (destination_window, "destination"),
+                register_transfer=register_transfer,
+            )
+        schedule.call_args.args[0]()
+
+        self.assertIs(create_view.call_args.args[0], destination_window)
+        self.assertEqual(create_view.call_args.args[-1], "destination")
+        register_transfer.assert_called_once_with(explorer)
+        tool.register_transfer.assert_not_called()
 
     def test_session_confirmation_uses_session_window(self) -> None:
         owner = object()

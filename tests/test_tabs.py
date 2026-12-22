@@ -13,7 +13,17 @@ from gi.repository import Gio, GObject
 
 from termia.session_registry import SessionRegistry
 from termia.tab_lifecycle_actions import TabLifecycleActions
-from termia.tabs import TERMINAL_TAB_DND_MIME_TYPE, Gdk, GLib, Graphene, Gtk, TabsMixin
+from termia.tabs import (
+    TERMINAL_PANE_DND_MIME_TYPE,
+    TERMINAL_TAB_DND_MIME_TYPE,
+    Gdk,
+    GLib,
+    Graphene,
+    Gtk,
+    TabsMixin,
+)
+from termia.terminal_sessions import TerminalPaneDrag, TerminalSessionsMixin
+from termia.ui_state import SignalConnections
 
 
 def install_tab_strip(host, window):
@@ -137,6 +147,229 @@ class NativeOverflowMenuTests(unittest.TestCase):
             self.assertIs(self.button.get_popover(), menu)
 
 
+class PaneStatusBarDragTests(unittest.TestCase):
+    def setUp(self):
+        class Host(TabsMixin, TerminalSessionsMixin):
+            shutdown_in_progress = False
+
+        class Session(SimpleNamespace):
+            pass
+
+        self.host = Host()
+        self.terminal = object()
+        self.source = Session(id="source", page=object(), active_terminal_ids={id(self.terminal)})
+        self.target = SimpleNamespace(id="target", page=object(), panes={})
+        self.pane = SimpleNamespace(
+            terminal=self.terminal, title="Demo", retired=False, minimized=False, session_ref=lambda: self.source,
+        )
+        self.source.pane_for_terminal = {self.terminal: self.pane}.get
+        self.source.active_panes = lambda: (self.pane,)
+        self.host.visible_sessions_in_tab_order = lambda: [self.target]
+        self.host.visible_terminal_page = MagicMock(return_value=self.source.page)
+        self.host.set_active_session = MagicMock()
+        self.host.session_registry = SessionRegistry([self.source, self.target])
+        self.host.pane_move_destination = MagicMock(return_value=object())
+        self.host.move_terminal_pane_to_tab = MagicMock()
+        drag = object()
+        self.drag_handle = MagicMock()
+        self.host.split_pane_drag = TerminalPaneDrag(drag, self.source, self.pane, self.drag_handle)
+        self.drop = MagicMock()
+        self.drop.get_drag.return_value = drag
+        self.drop.get_formats.return_value = Gdk.ContentFormats.new([TERMINAL_PANE_DND_MIME_TYPE])
+
+    def test_drag_source_covers_the_status_bar_in_capture_phase(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK drag controllers require a graphical display")
+        self.pane.container = Gtk.Box()
+        self.pane.status_bar = Gtk.Box()
+        self.pane.ui_signals = SignalConnections()
+        self.pane.container.append(self.pane.status_bar)
+        self.pane.status_bar.append(Gtk.Button())
+        self.host.configure_pane_reorder(self.source, self.pane)
+
+        controllers = self.pane.status_bar.observe_controllers()
+        registered = [controllers.get_item(index) for index in range(controllers.get_n_items())]
+        source = next(controller for controller in registered if isinstance(controller, Gtk.DragSource))
+        self.assertEqual(source.get_propagation_phase(), Gtk.PropagationPhase.CAPTURE)
+        self.assertEqual(source.get_button(), Gdk.BUTTON_PRIMARY)
+
+    def test_single_pane_drag_uses_a_private_format(self):
+        provider = self.host.prepare_terminal_pane_drag(self.pane)
+        formats = provider.ref_formats()
+        self.assertTrue(formats.contain_mime_type(TERMINAL_PANE_DND_MIME_TYPE))
+        self.assertFalse(formats.contain_gtype(GObject.TYPE_STRING))
+        self.host.pane_move_destination.return_value = None
+        self.assertIsNone(self.host.prepare_terminal_pane_drag(self.pane))
+
+    def test_hover_reveals_destination_but_dropping_on_tab_does_not_move_pane(self):
+        tab = MagicMock()
+        with patch("termia.tabs.GLib.timeout_add", return_value=123) as schedule:
+            self.assertEqual(self.host.on_tab_pane_drop_motion(None, self.drop, 0, 0, "target", tab),
+                             Gdk.DragAction.MOVE)
+        self.host.set_active_session.assert_not_called()
+        delay, activate, *arguments = schedule.call_args.args
+        self.assertEqual(delay, self.host.TAB_DRAG_HOVER_DELAY_MS)
+        activate(*arguments)
+        self.host.set_active_session.assert_called_once_with("target")
+
+        self.assertFalse(self.host.on_tab_pane_drop(None, self.drop, 0, 0, "target", tab))
+        self.drop.finish.assert_not_called()
+        self.host.move_terminal_pane_to_tab.assert_not_called()
+
+    def test_pane_drop_uses_the_same_edge_preview_as_tab_merge(self):
+        self.host.visible_terminal_page.return_value = self.target.page
+        self.host.terminal_stack = object()
+        first = SimpleNamespace(container=MagicMock())
+        second = SimpleNamespace(container=MagicMock())
+        first.container.compute_bounds.return_value = (True, Graphene.Rect().init(0, 0, 100, 100))
+        second.container.compute_bounds.return_value = (True, Graphene.Rect().init(100, 0, 100, 100))
+        self.target.panes = {"first": first, "second": second}
+        self.host.show_split_drop_preview = MagicMock(return_value=Gdk.DragAction.MOVE)
+        for x, y, edge in ((102, 50, "left"), (198, 50, "right"), (150, 2, "up"), (150, 98, "down")):
+            with self.subTest(edge=edge):
+                self.assertEqual(self.host.on_pane_split_motion(None, self.drop, x, y), Gdk.DragAction.MOVE)
+                self.host.show_split_drop_preview.assert_called_with(second, edge)
+
+    def test_pane_motion_reuses_the_tab_merge_overlay(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK split previews require a graphical display")
+        container = Gtk.Box()
+        overlay = Gtk.Overlay()
+        container.append(overlay)
+        destination = SimpleNamespace(container=container)
+        self.host.pane_split_destination = MagicMock(return_value=(None, self.target, destination, "down"))
+
+        self.assertEqual(self.host.on_pane_split_motion(None, self.drop, 10, 10), Gdk.DragAction.MOVE)
+
+        preview = overlay.get_last_child()
+        self.assertTrue(preview.has_css_class("termia-tab-merge-preview"))
+        self.assertEqual(preview.get_valign(), Gtk.Align.END)
+        self.host.clear_tab_merge_preview()
+        self.assertIsNone(preview.get_parent())
+
+    def test_swap_preview_uses_the_same_overlay_style_across_the_whole_pane(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK split previews require a graphical display")
+        container = Gtk.Box()
+        overlay = Gtk.Overlay()
+        container.append(overlay)
+        destination = SimpleNamespace(container=container)
+
+        self.assertEqual(self.host.show_split_drop_preview(destination), Gdk.DragAction.MOVE)
+        preview = overlay.get_last_child()
+        self.assertTrue(preview.has_css_class("termia-tab-merge-preview"))
+        self.assertEqual(preview.get_halign(), Gtk.Align.FILL)
+        self.assertEqual(preview.get_valign(), Gtk.Align.FILL)
+        self.host.clear_pane_swap_preview(destination)
+        self.assertIsNone(preview.get_parent())
+
+        self.host.show_split_drop_preview(destination, "left")
+        self.host.clear_pane_swap_preview(destination)
+        self.assertTrue(overlay.get_last_child().has_css_class("termia-tab-merge-preview"))
+        self.host.clear_tab_merge_preview()
+
+    def test_visible_destination_tab_has_drag_highlight_for_panes_and_whole_tabs(self):
+        for session in (self.source, self.target):
+            session.tab_label = MagicMock()
+            session.detached_window = None
+        self.host.terminal_stack = MagicMock()
+        self.host.invalidate_tab_overflow_menu = MagicMock()
+        self.host.terminal_stack.get_visible_child.return_value = self.source.page
+        self.host.update_session_tab_states()
+        self.source.tab_label.add_css_class.assert_called_once_with("active")
+        self.target.tab_label.add_css_class.assert_not_called()
+
+        self.host.terminal_stack.get_visible_child.return_value = self.target.page
+        self.host.update_session_tab_states()
+        self.target.tab_label.add_css_class.assert_any_call("active")
+        self.target.tab_label.add_css_class.assert_any_call("termia-tab-drag-destination")
+
+        self.host.split_pane_drag = None
+        self.target.tab_label.reset_mock()
+        self.host.update_session_tab_states()
+        self.target.tab_label.add_css_class.assert_called_once_with("active")
+        self.target.tab_label.remove_css_class.assert_called_with("termia-tab-drag-destination")
+
+        drag = object()
+        self.host.tab_drag = drag
+        self.host.tab_drag_session_id = self.source.id
+        self.host.update_session_tab_states()
+        self.target.tab_label.add_css_class.assert_any_call("termia-tab-drag-destination")
+        self.host.stop_tab_drag_scroll = MagicMock()
+        self.host.clear_tab_drag_hover = MagicMock()
+        self.host.schedule_active_tab_reveal = MagicMock()
+        self.target.tab_label.reset_mock()
+        self.host.on_tab_drag_end(None, drag, False, self.source.id)
+        self.target.tab_label.remove_css_class.assert_called_once_with("termia-tab-drag-destination")
+
+    def test_only_tab_remains_visible_with_a_minimized_pane(self):
+        self.source.detached_window = None
+        self.source.panes = {"pane": self.pane}
+        self.host.session_registry.remove(self.target.id)
+        self.host.session_tab_controls = MagicMock()
+        self.host.tab_overflow_button = MagicMock()
+        self.host.invalidate_tab_overflow_menu = MagicMock()
+        self.pane.minimized = True
+
+        self.host.update_session_tab_bar_visibility()
+        self.host.session_tab_controls.set_visible.assert_called_once_with(True)
+        self.pane.minimized = False
+        self.host.update_session_tab_bar_visibility()
+        self.host.session_tab_controls.set_visible.assert_called_with(False)
+
+    def test_minimized_row_can_restore_or_start_a_native_private_drag(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK minimized rows require a graphical display")
+        self.source.detached_window = None
+        self.source.panes = {id(self.terminal): self.pane}
+        self.pane.minimized = True
+        self.host.t = lambda key: key
+        self.host.restore_minimized_terminal_pane = MagicMock()
+        popover = Gtk.Popover()
+        rows = Gtk.Box()
+        self.host.populate_minimized_panes_menu(popover, self.source.id, rows)
+
+        row = rows.get_first_child()
+        self.assertEqual(row.get_label(), "Demo")
+        controllers = row.observe_controllers()
+        registered = [controllers.get_item(index) for index in range(controllers.get_n_items())]
+        drag = next(controller for controller in registered if isinstance(controller, Gtk.DragSource))
+        provider = drag.emit("prepare", 0.0, 0.0)
+        self.assertTrue(provider.ref_formats().contain_mime_type(TERMINAL_PANE_DND_MIME_TYPE))
+        row.emit("clicked")
+        self.host.restore_minimized_terminal_pane.assert_called_once_with(self.source, self.pane)
+
+    def test_pane_drop_finishes_drag_before_deferring_move_to_selected_edge(self):
+        destination = object()
+        target_tab = MagicMock()
+        self.host.set_tab_drag_destination(target_tab)
+        self.host.visible_terminal_page.return_value = self.target.page
+        self.host.split_drop_location = MagicMock(return_value=(destination, "up"))
+        with patch("termia.tabs.GLib.idle_add") as schedule:
+            self.assertTrue(self.host.on_pane_split_drop(None, self.drop, 0, 0))
+        self.drop.finish.assert_called_once_with(Gdk.DragAction.MOVE)
+        self.assertIsNone(self.host.split_pane_drag)
+        self.assertIsNone(self.host.tab_drag_destination)
+        self.drag_handle.remove_css_class.assert_called_once_with("dragging")
+        target_tab.remove_css_class.assert_called_once_with("termia-tab-drag-destination")
+        self.host.move_terminal_pane_to_tab.assert_not_called()
+        schedule.call_args.args[0]()
+        self.host.move_terminal_pane_to_tab.assert_called_once_with(
+            self.source, self.pane, "target", destination=destination, direction="up",
+        )
+
+    def test_pane_split_drop_rejects_foreign_drag_or_full_destination(self):
+        self.host.visible_terminal_page.return_value = self.target.page
+        self.host.split_drop_location = MagicMock(return_value=(object(), "left"))
+        self.host.pane_move_destination.return_value = None
+        self.assertFalse(self.host.on_pane_split_drop(None, self.drop, 0, 0))
+        self.host.pane_move_destination.return_value = object()
+        self.drop.get_drag.return_value = object()
+        self.assertFalse(self.host.on_pane_split_drop(None, self.drop, 0, 0))
+        self.drop.finish.assert_not_called()
+        self.host.move_terminal_pane_to_tab.assert_not_called()
+
+
 class PrivateTabDragTests(unittest.TestCase):
     def setUp(self):
         self.host = TabsMixin()
@@ -200,6 +433,34 @@ class PrivateTabDragTests(unittest.TestCase):
         self.assertIsNone(self.host.tab_drag_session_id)
         self.host.invalidate_tab_overflow_menu.assert_not_called()
         tab.remove_css_class.assert_called_once_with("dragging")
+
+    def test_merge_drop_clears_destination_before_removing_source_tab(self):
+        self.session.tab_label = MagicMock()
+        target_tab = MagicMock()
+        self.host.set_tab_drag_destination(target_tab)
+        destination = (self.session, object(), object(), "left")
+        self.host.tab_merge_destination = MagicMock(return_value=destination)
+        self.host.merge_terminal_tabs = MagicMock()
+        old_drag = self.host.tab_drag
+
+        with patch("termia.tabs.GLib.idle_add") as schedule:
+            self.assertTrue(self.host.on_tab_merge_drop(None, self.drop, 0, 0))
+
+        self.drop.finish.assert_called_once_with(Gdk.DragAction.MOVE)
+        self.assertIsNone(self.host.tab_drag_session_id)
+        self.assertIsNone(self.host.tab_drag_destination)
+        target_tab.remove_css_class.assert_called_once_with("termia-tab-drag-destination")
+        self.host.merge_terminal_tabs.assert_not_called()
+        schedule.call_args.args[0]()
+        self.host.merge_terminal_tabs.assert_called_once_with(*destination)
+
+        new_drag = object()
+        self.host.tab_drag = new_drag
+        self.host.tab_drag_session_id = self.session.id
+        self.host.set_tab_drag_destination(target_tab)
+        self.host.on_tab_drag_end(None, old_drag, False, self.session.id)
+        self.assertIs(self.host.tab_drag, new_drag)
+        self.assertIs(self.host.tab_drag_destination, target_tab)
 
     def test_async_drop_validates_payload_and_lifetime_after_drag_end(self):
         for condition in ("valid", "wrong-id", "invalid-utf8", "stale", "deleted", "detached", "shutdown", "read-error"):
@@ -891,11 +1152,14 @@ class TabOverflowTests(unittest.TestCase):
 
 class TerminalTabStripTests(unittest.TestCase):
     def setUp(self):
+        class Host(TerminalSessionsMixin, TabsMixin):
+            shutdown_in_progress = False
+
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK widget integration requires a graphical display")
         self.window = Gtk.Window()
         self.window.set_default_size(400, 220)
-        self.host = TabsMixin()
+        self.host = Host()
         self.host.t = lambda key: key
         self.host.session_registry = SessionRegistry()
         self.host.sync_window_title_with_visible_session = lambda: None
@@ -1045,7 +1309,7 @@ class TerminalTabStripTests(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, "-X", "faulthandler", "-c",
                  "from tests.test_tabs import exercise_overflow_drag; exercise_overflow_drag()"],
-                capture_output=True, text=True, timeout=35,
+                check=False, capture_output=True, text=True, timeout=35,
             )
         finally:
             subprocess.run(["xdotool", "mouseup", "1", "mouseup", "3", "mousemove", "0", "0"],
