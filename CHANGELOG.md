@@ -11,8 +11,7 @@
   destination tab is marked while dragging a pane or a whole tab.
 
 - Drop a whole terminal tab or an individual split on the desktop to detach
-  it. Re-dock a detached split by dragging its name onto a split edge in an
-  attached tab.
+  it on desktops that accept the drop.
 
 - Add a launcher option for isolated manual reviews with synthetic data.
 
@@ -80,6 +79,9 @@
 - Update the roadmap for the published 0.6.6-beta and active 0.6.7-dev branch (#622).
 
 ### Fixed
+
+- Detach live splits from their status menu on GNOME Wayland, drag the entire
+  status bar to re-dock them, and move detached windows by their native title bar.
 
 - Keep a terminal tab or detached window open when a process cannot be
   signalled. Record subsequent SFTP activity under the current tab after a move.

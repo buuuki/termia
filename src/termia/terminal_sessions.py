@@ -341,7 +341,6 @@ class TerminalSessionsMixin:
         toolbar._termia_terminal_options_popover = popover
         options.set_popover(popover)
         spacer = Gtk.Box(hexpand=True)
-        toolbar._termia_status_spacer = spacer
         toolbar.insert_child_after(options, toolbar.get_first_child())
         toolbar.insert_child_after(spacer, options)
         toolbar.insert_child_after(lock_button, hide_bar_button.get_prev_sibling())
@@ -445,29 +444,6 @@ class TerminalSessionsMixin:
             if button is not None:
                 button.set_visible(not detached_pane)
                 button.set_sensitive(enabled and not pane.minimized)
-            self.update_detached_pane_controls(
-                pane.status_bar, detached_pane and pane.terminal is session.terminal and not pane.retired,
-            )
-
-    @staticmethod
-    def update_detached_pane_controls(toolbar: Gtk.Box, enabled: bool) -> None:
-        spacer = getattr(toolbar, "_termia_status_spacer", None)
-        controls = getattr(toolbar, "_termia_detached_pane_controls", None)
-        if spacer is None or enabled == (controls is not None):
-            return
-
-        if enabled:
-            handle = Gtk.WindowHandle(hexpand=True)
-            handle.set_cursor_from_name("grab")
-            buttons = Gtk.WindowControls(side=Gtk.PackType.END, decoration_layout=":minimize,maximize,close")
-            toolbar.insert_child_after(handle, spacer)
-            toolbar.append(buttons)
-            toolbar._termia_detached_pane_controls = (handle, buttons)
-        else:
-            for widget in controls:
-                toolbar.remove(widget)
-            toolbar._termia_detached_pane_controls = None
-        spacer.set_visible(not enabled)
 
     def update_minimized_split_visibility(self, widget: Gtk.Widget, hidden: set[Gtk.Widget]) -> bool:
         if not isinstance(widget, Gtk.Paned):
@@ -1750,8 +1726,6 @@ class TerminalSessionsMixin:
             pressed_button = None
             widget = handle.pick(x, y, Gtk.PickFlags.DEFAULT)
             while widget is not None:
-                if isinstance(widget, Gtk.WindowHandle):
-                    return None
                 if isinstance(widget, Gtk.Button):
                     pressed_button = widget
                     break
@@ -1902,10 +1876,7 @@ class TerminalSessionsMixin:
                 or id(pane.terminal) not in session.active_terminal_ids):
             return None
         can_swap = not pane.minimized and sum(not item.minimized for item in session.active_panes()) > 1
-        can_detach = (
-            allow_detach and not pane.minimized and len(getattr(session, "panes", ())) > 1
-            and self.can_move_live_terminal_pane(session, pane)
-        )
+        can_detach = allow_detach and self.can_detach_live_terminal_pane(session, pane)
         if not can_swap and not can_detach and not any(
             self.pane_move_destination(session, pane, target) is not None
             for target in self.visible_sessions_in_tab_order()
@@ -2070,9 +2041,15 @@ class TerminalSessionsMixin:
                 self.update_terminal_minimize_buttons(source)
             self.update_tab_command_completion(source)
 
+    def can_detach_live_terminal_pane(self, source: TerminalSession, pane: TerminalPane) -> bool:
+        return (
+            not pane.minimized
+            and len(getattr(source, "panes", ())) > 1
+            and self.can_move_live_terminal_pane(source, pane)
+        )
+
     def detach_live_terminal_pane(self, source: TerminalSession, pane: TerminalPane) -> bool:
-        if (len(source.panes) < 2 or not self.can_move_live_terminal_pane(source, pane)
-                or not self.can_open_terminal_tabs()):
+        if not self.can_detach_live_terminal_pane(source, pane) or not self.can_open_terminal_tabs():
             return False
 
         terminal = pane.terminal
@@ -2098,7 +2075,7 @@ class TerminalSessionsMixin:
         self.refresh_source_after_pane_move(source, source_had_minimized)
         self.update_tab_command_completion(session)
         self.set_active_session(source.id)
-        self.open_detached_session_window(session, show_titlebar=False)
+        self.open_detached_session_window(session, detached_pane=True)
         self.reassign_pane_transfers(pane, session)
         terminal.grab_focus()
         return True

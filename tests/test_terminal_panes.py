@@ -1256,6 +1256,24 @@ class TerminalPaneStateTests(unittest.TestCase):
                 host.cancel_file_transfers(target.id, close_dialog=True)
                 moving_transfer.cancel_active_transfer.assert_called_once_with(close_dialog=True)
 
+    def test_detach_eligibility_requires_a_visible_movable_split(self):
+        pane = make_pane(Mock(), "moving")
+        sibling = make_pane(Mock(), "remaining")
+        session = make_session(pane.terminal, pane)
+        host = TerminalSessionsMixin()
+        host.can_move_live_terminal_pane = Mock(return_value=True)
+
+        self.assertFalse(host.can_detach_live_terminal_pane(session, pane))
+        session.panes[id(sibling.terminal)] = sibling
+        self.assertTrue(host.can_detach_live_terminal_pane(session, pane))
+
+        pane.minimized = True
+        self.assertFalse(host.can_detach_live_terminal_pane(session, pane))
+
+        pane.minimized = False
+        host.can_move_live_terminal_pane.return_value = False
+        self.assertFalse(host.can_detach_live_terminal_pane(session, pane))
+
     def test_independently_detached_pane_can_redock_as_a_live_split(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK split layout requires a graphical display")

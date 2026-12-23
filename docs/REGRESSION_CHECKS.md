@@ -597,18 +597,24 @@ Focused automation:
   must not refresh the overflow list; reopen it to verify the committed order.
 - Drag logic must keep tab order, Ctrl+PageUp/Ctrl+PageDown navigation, and close-next-focus behavior aligned with the visual tab order.
 - Right-click tab actions must keep working: duplicate, detach, and rename.
-- On Wayland, drop a tab with live nested splits on the desktop. The new
-  window must have a title bar and retain its split arrangement and output.
-  Cancel with Escape and attempt a drop on an invalid area in Termia. Neither
-  should detach the tab. Check ordinary tab reorder and merge afterward.
-- Drop a live split on the desktop. Check its window without a title bar,
-  the status-bar window controls, the edge resize area, and the green outline
-  pulse. Move the window by its empty status-bar area. Then drag from the
-  terminal name, hover a main-window tab, and drop on its highlighted split
-  edge. Verify that the shell and its output move into the tab, the detached
-  window closes, and any associated SCP or SFTP operation follows the pane.
-  SFTP diagnostics and cancellation use the destination tab after the move.
-  Repeat with a canceled drag, a full target, and SSH add-ons disabled.
+- On Wayland, detach a tab with live nested splits from its context menu.
+  On a desktop that accepts the drop, repeat by dragging the tab to the
+  desktop. The new window must retain its split arrangement and output.
+  Cancel with Escape and try an invalid drop in Termia. Check that the tab
+  stays attached and that ordinary tab reorder and merge still work.
+- Choose Detach pane from the three-dot menu of a live split, using both the
+  pointer and keyboard. Repeat on Wayland with Desktop Icons NG enabled.
+  Verify that the same shell opens in its own window, the sibling stays in
+  the tab, and inactive or single-pane sessions do not offer the action.
+  Where the desktop accepts drops, also detach a split by dragging it there.
+- Move the detached split by its title bar. Check the window controls, edge
+  resizing, and green outline pulse. Start separate re-dock drags from the
+  terminal name, the empty status-bar area, and a status-bar button; a normal
+  click must still operate that button. Hover a main-window tab and drop on
+  its highlighted split edge. Verify the same shell and output move into the
+  tab, the detached window closes, and SCP or SFTP follows the pane.
+  Check SFTP diagnostics and cancellation in the destination tab. Repeat
+  with Escape, a full target, and SSH add-ons disabled.
 - In a detached window, activate Reattach to main window directly from the
   terminal context menu. For an individually detached split, also try the
   status-bar options menu. Reattaching through a menu returns the same live

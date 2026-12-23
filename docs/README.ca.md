@@ -68,11 +68,11 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   Les sessions actives i els seus panells es mouen junts. Deixa anar la pestanya
   a la barra per reordenar-la o a l’escriptori per obrir-la en una finestra
   separada amb capçalera.
-- Deixa anar un panell individual a l’escriptori per obrir-lo en una
-  finestra amb barra d’estat i controls de finestra. Per tornar-lo a acoblar
-  a una pestanya existent, arrossega el nom de la barra d’estat damunt la
-  pestanya i deixa’l anar a la vora ressaltada. Arrossega l’espai buit de
-  la barra d’estat desacoblada per moure la finestra.
+- Tria **Desacobla el panell** al menú de tres punts d’un panell dividit
+  actiu per obrir-lo en una finestra pròpia. També pots deixar anar el panell
+  a l’escriptori si aquest accepta l’acció. Per tornar-lo a acoblar a una
+  pestanya, arrossega’l des de qualsevol punt de la barra d’estat i deixa’l
+  anar a la vora ressaltada. Arrossega la capçalera per moure la finestra.
 - Cada barra d'estat mostra el nom de la connexió i un indicador d'estat amb
   color; en passar-hi el ratolí es veuen els detalls del procés o error.
   Els terminals locals mostren Iniciant, En execució o Finalitzat i fan servir
@@ -82,7 +82,7 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   continua eliminant-lo; es conserva l'opció de tancar la pestanya automàticament.
   El menú de tres punts ofereix Finalitzar terminal o Desconnectar. La icona ↑
   amaga la barra i la fletxa circular obre o reconnecta una sessió finalitzada.
-  En un panell desacoblat, × tanca la finestra. Cada acció té una ajuda.
+  En un panell desacoblat, × a la capçalera tanca la finestra. Cada acció té una ajuda.
   Quan està amagada, ↓ a la cantonada superior dreta del terminal mostra la
   barra d'aquell panell. Preferències de terminal reuneix la visibilitat inicial
   de la barra i l'opció del botó ↓, activada per defecte.
