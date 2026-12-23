@@ -1449,6 +1449,18 @@ msgstr ""
 msgid "Show session status bar"
 msgstr ""
 
+#: src/termia/i18n.py:terminal_status_options
+msgid "Terminal options"
+msgstr ""
+
+#: src/termia/i18n.py:lock_terminal_input
+msgid "Lock terminal input"
+msgstr ""
+
+#: src/termia/i18n.py:unlock_terminal_input
+msgid "Unlock terminal input"
+msgstr ""
+
 #: src/termia/i18n.py:show_status_bar_button
 msgid "Show button to reveal the status bar"
 msgstr ""

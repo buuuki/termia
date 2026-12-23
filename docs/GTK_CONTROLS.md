@@ -109,6 +109,7 @@ a standard GTK control does not justify crossing those boundaries.
 | — | Main menu | `Gtk.PopoverMenu` with `Gio.Menu` and native nested submenus | `src/termia/main_menu.py`; actions, submenu reset, delayed leave-to-close on the submenu row/panel, and initial-highlight clearing without removing keyboard focus |
 | — | Notes transfer | `Gtk.CheckButton` | `import_dialog.py` uses the shared configuration dialogs for notes and categories. Installation controls export visibility and file contents control import visibility. |
 | 1 | Terminal context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/terminal_menus.py`; scoped actions |
+| — | Terminal status-bar options | `Gtk.MenuButton` and `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/terminal_sessions.py` and `src/termia/terminal_menus.py`; shares terminal actions with the context menu and scopes them to the owning pane |
 | 2 | Terminal Split submenu | Nested GTK menu model | `src/termia/terminal_menus.py`; submenu leave handling |
 | 3 | Terminal Tab submenu | Nested GTK menu model | `src/termia/terminal_menus.py`; session-dependent actions and leave handling |
 | 4 | Server, Favorites, and Recent context menus | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/sidebar.py`; scoped target validation |
@@ -116,7 +117,8 @@ a standard GTK control does not justify crossing those boundaries.
 | 6 | Local-terminal profile context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/sidebar.py`; scoped actions |
 | 7 | Saved workspace context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/sidebar.py`; scoped actions |
 | 8 | Terminal-tab context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/tabs.py`; clicked-session validation |
-| — | Minimized terminals in a tab | `Gtk.MenuButton`, `Gtk.Popover`, `Gtk.ScrolledWindow`, `Gtk.Button`, `Gtk.DragSource` | `src/termia/tabs.py` and `src/termia/terminal_sessions.py`; native rows restore on activation and use the pane drag format for cross-tab drops |
+| — | Tab and split detachment | `Gtk.DragSource`, `Gtk.DropTargetAsync`, `Gtk.Window`, `Gtk.WindowHandle`, and `Gtk.WindowControls` | `src/termia/tabs.py` and `src/termia/terminal_sessions.py`; desktop drops detach live content, while a detached split's name can be dragged to a split edge and the empty status-bar area moves its window |
+| — | Minimized terminals in a tab | `Gtk.MenuButton`, `Gtk.Popover`, `Gtk.ScrolledWindow`, `Gtk.Button`, `Gtk.DragSource` | `src/termia/tabs.py` and `src/termia/terminal_sessions.py`; native rows restore on activation and use the pane drag format for cross-tab drops. The grid button briefly highlights after minimization when GTK animations are enabled |
 | 9 | Note-list item context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; note identity and write guards |
 | 10 | Notes category context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; category identity and write guards |
 | 11 | Notes editor-tab context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; saved-note and draft identity; Rename, Delete, Clone, Save and Close tab dispatch |

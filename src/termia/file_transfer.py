@@ -159,6 +159,18 @@ class FileTransferController:
         self.shutdown_processes: set[TerminalProcess] = set()
         self.shutdown_cleanup_unverified = False
 
+    def set_parent_window(self, parent: Gtk.Window) -> None:
+        if parent is self.parent:
+            return
+        self.parent = parent
+        for dialog in (self.file_chooser, self.pending_destination_dialog,
+                       self.pending_fingerprint_dialog, self.pending_password_dialog):
+            if dialog is not None:
+                dialog.set_transient_for(parent)
+        state = self.active_state
+        if state is not None and not state["dialog_destroyed"]:
+            state["dialog"].set_transient_for(parent)
+
     def open_file_selection(self, server: Server) -> None:
         chooser = self.ui.select_files()
         self.file_chooser = chooser

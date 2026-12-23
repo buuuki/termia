@@ -11,9 +11,11 @@ from unittest.mock import MagicMock, patch
 
 from gi.repository import Gio, GObject
 
+from termia.file_transfer import FileTransferController
 from termia.session_registry import SessionRegistry
 from termia.tab_lifecycle_actions import TabLifecycleActions
 from termia.tabs import (
+    DESKTOP_DROP_MIME_TYPE,
     TERMINAL_PANE_DND_MIME_TYPE,
     TERMINAL_TAB_DND_MIME_TYPE,
     Gdk,
@@ -317,6 +319,29 @@ class PaneStatusBarDragTests(unittest.TestCase):
         self.host.update_session_tab_bar_visibility()
         self.host.session_tab_controls.set_visible.assert_called_with(False)
 
+    def test_minimized_grid_highlight_respects_animations_and_clears(self):
+        button, count, rows = MagicMock(), MagicMock(), MagicMock()
+        button._termia_minimized_notice_timeout = None
+        button.weak_ref.return_value = lambda: button
+        self.source.tab_label = SimpleNamespace(_termia_minimized_menu=(button, count, rows))
+        self.source.panes = {id(self.terminal): self.pane}
+        self.pane.minimized = True
+        self.host.t = lambda key: key
+        self.host.update_session_tab_bar_visibility = MagicMock()
+        with patch("termia.tabs.GLib.timeout_add", return_value=123) as schedule:
+            button.get_settings().get_property.return_value = False
+            self.host.update_minimized_panes_menu(self.source, highlight=True)
+            button.add_css_class.assert_not_called()
+            schedule.assert_not_called()
+
+            button.get_settings().get_property.return_value = True
+            self.host.update_minimized_panes_menu(self.source, highlight=True)
+            button.add_css_class.assert_called_once_with("termia-minimized-notice")
+            count.set_label.assert_called_with("1")
+            schedule.call_args.args[1]()
+            button.remove_css_class.assert_called_once_with("termia-minimized-notice")
+            self.assertIsNone(button._termia_minimized_notice_timeout)
+
     def test_minimized_row_can_restore_or_start_a_native_private_drag(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK minimized rows require a graphical display")
@@ -373,7 +398,7 @@ class PaneStatusBarDragTests(unittest.TestCase):
 class PrivateTabDragTests(unittest.TestCase):
     def setUp(self):
         self.host = TabsMixin()
-        self.session = SimpleNamespace(id="session-one", detached_window=None)
+        self.session = SimpleNamespace(id="session-one", detached_window=None, tab_label=MagicMock())
         self.host.session_registry = SessionRegistry([self.session])
         self.host.tab_drag_session_id = self.session.id
         self.host.tab_drag = object()
@@ -395,6 +420,7 @@ class PrivateTabDragTests(unittest.TestCase):
         provider = self.host.on_tab_drag_prepare(None, 0, 0, self.session.id, None)
         formats = provider.ref_formats()
         self.assertTrue(formats.contain_mime_type(TERMINAL_TAB_DND_MIME_TYPE))
+        self.assertTrue(formats.contain_mime_type(DESKTOP_DROP_MIME_TYPE))
         self.assertFalse(formats.contain_gtype(GObject.TYPE_STRING))
         self.assertFalse(formats.match(Gdk.ContentProvider.new_for_value("ordinary text").ref_formats()))
         self.session.detached_window = object()
@@ -425,6 +451,7 @@ class PrivateTabDragTests(unittest.TestCase):
         paintable = MagicMock()
         with patch.object(Gtk.WidgetPaintable, "new", return_value=paintable):
             self.host.on_tab_drag_begin(source, drag, self.session.id, tab)
+        drag.connect.assert_called_once_with("dnd-finished", self.host.schedule_tab_desktop_drop)
         source.set_icon.assert_called_once_with(paintable, 60, 16)
         tab.add_css_class.assert_called_once_with("dragging")
         self.host.invalidate_tab_overflow_menu.reset_mock()
@@ -434,6 +461,51 @@ class PrivateTabDragTests(unittest.TestCase):
         self.host.invalidate_tab_overflow_menu.assert_not_called()
         tab.remove_css_class.assert_called_once_with("dragging")
 
+    def test_desktop_drop_defers_detach_and_rechecks_session_lifetime(self):
+        for removed in (False, True):
+            with self.subTest(removed=removed):
+                self.setUp()
+                drag = self.host.tab_drag
+                self.host.detach_tab = MagicMock()
+                with patch("termia.tabs.GLib.idle_add") as schedule:
+                    self.assertTrue(self.host.schedule_tab_desktop_drop(drag))
+                    self.assertFalse(self.host.schedule_tab_desktop_drop(drag))
+                self.assertIsNone(self.host.tab_drag)
+                self.host.detach_tab.assert_not_called()
+                if removed:
+                    self.host.session_registry.remove(self.session.id)
+                schedule.call_args.args[0]()
+                if removed:
+                    self.host.detach_tab.assert_not_called()
+                else:
+                    self.host.detach_tab.assert_called_once_with(None, self.session)
+
+    def test_cancel_only_detaches_when_no_target_is_outside(self):
+        for reason, on_surface, should_detach in (
+            (Gdk.DragCancelReason.USER_CANCELLED, False, False),
+            (Gdk.DragCancelReason.ERROR, False, False),
+            (Gdk.DragCancelReason.NO_TARGET, True, False),
+            (Gdk.DragCancelReason.NO_TARGET, False, True),
+        ):
+            with self.subTest(reason=reason, on_surface=on_surface):
+                self.setUp()
+                drag = self.host.tab_drag = MagicMock()
+                drag.get_formats.return_value = Gdk.ContentFormats.new([DESKTOP_DROP_MIME_TYPE])
+                drag.get_device.return_value.get_surface_at_position.return_value = (
+                    object() if on_surface else None, 0, 0,
+                )
+                with patch("termia.tabs.GLib.idle_add") as schedule:
+                    self.assertEqual(self.host.on_tab_drag_cancel(None, drag, reason), should_detach)
+                self.assertEqual(schedule.call_count, int(should_detach))
+
+    def test_reorder_claims_drag_before_finishing_async_drop(self):
+        drag = self.host.tab_drag
+        self.assertTrue(self.host.on_tab_bar_drop(None, self.drop, 20, 0))
+        context = self.drop.read_async.call_args.args[-1]
+        self.drop.finish.side_effect = lambda _action: self.assertFalse(self.host.schedule_tab_desktop_drop(drag))
+        self.host.finish_tab_drop(context, True)
+        self.drop.finish.assert_called_once_with(Gdk.DragAction.MOVE)
+
     def test_merge_drop_clears_destination_before_removing_source_tab(self):
         self.session.tab_label = MagicMock()
         target_tab = MagicMock()
@@ -442,6 +514,7 @@ class PrivateTabDragTests(unittest.TestCase):
         self.host.tab_merge_destination = MagicMock(return_value=destination)
         self.host.merge_terminal_tabs = MagicMock()
         old_drag = self.host.tab_drag
+        self.drop.finish.side_effect = lambda _action: self.assertFalse(self.host.schedule_tab_desktop_drop(old_drag))
 
         with patch("termia.tabs.GLib.idle_add") as schedule:
             self.assertTrue(self.host.on_tab_merge_drop(None, self.drop, 0, 0))
@@ -901,8 +974,14 @@ class DetachTabTests(unittest.TestCase):
         host = Host()
         popover = FakePopover()
 
+        transfer = MagicMock(spec=FileTransferController, owner_session_id=session.id)
+        transfer.set_parent_window.side_effect = lambda _parent: self.assertFalse(window.destroyed)
+        other_transfer = MagicMock(spec=FileTransferController, owner_session_id="other")
+        host.file_transfer_controllers = {transfer, other_transfer}
         host.reattach_tab(popover, session)
 
+        transfer.set_parent_window.assert_called_once_with(host)
+        other_transfer.set_parent_window.assert_not_called()
         self.assertTrue(popover.closed)
         self.assertIsNone(session.detached_window)
         self.assertIsNone(window.child)
@@ -1033,8 +1112,8 @@ class DuplicateTabTests(unittest.TestCase):
             def __init__(self) -> None:
                 self.tab_lifecycle_actions = TabLifecycleActions(
                     duplicate_session=duplicated.append,
-                    disconnect_session=lambda _session: None,
-                    terminate_split_processes=lambda _session: None,
+                    disconnect_session=lambda _session: True,
+                    terminate_split_processes=lambda _session: True,
                     confirm_session_action=lambda *_args: None,
                 )
 
@@ -1079,12 +1158,14 @@ class CloseTabTests(unittest.TestCase):
             def visible_sessions_in_tab_order(self):
                 return [session, remaining_session]
 
-            def terminate_split_processes(self, current_session) -> None:
+            def terminate_split_processes(self, current_session) -> bool:
                 self.terminated = current_session
+                return True
 
-            def disconnect_session(self, current_session) -> None:
+            def disconnect_session(self, current_session) -> bool:
                 self.disconnected = current_session
                 current_session.connected = False
+                return True
 
             def cancel_file_transfers(self, session_id, *, close_dialog=False) -> None:
                 self.cancelled_transfers = (session_id, close_dialog)
@@ -1112,6 +1193,30 @@ class CloseTabTests(unittest.TestCase):
         self.assertIsNone(host.session_registry.get(session.id))
         self.assertIs(host.session_registry.get(remaining_session.id), remaining_session)
         self.assertEqual(host.focused, (session.id, [session, remaining_session]))
+
+    def test_failed_termination_keeps_detached_window_and_session(self):
+        for disconnect in (True, False):
+            with self.subTest(disconnect=disconnect):
+                window = MagicMock()
+                session = SimpleNamespace(
+                    id="session", page=object(), connected=True, detached_window=window, retire=MagicMock(),
+                )
+                host = TabsMixin()
+                host.session_registry = SessionRegistry([session])
+                host.visible_sessions_in_tab_order = list
+                host.cancel_file_transfers = MagicMock()
+                host.tab_lifecycle_actions = SimpleNamespace(
+                    disconnect_session=MagicMock(return_value=False),
+                    terminate_split_processes=MagicMock(return_value=False),
+                )
+
+                host.close_tab(session.id, session.page, disconnect=disconnect)
+
+                self.assertIs(host.session_registry.get(session.id), session)
+                self.assertIs(session.detached_window, window)
+                window.destroy.assert_not_called()
+                session.retire.assert_not_called()
+                host.cancel_file_transfers.assert_not_called()
 
 
 class MiddleClickTabTests(unittest.TestCase):

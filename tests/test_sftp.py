@@ -427,8 +427,18 @@ class SFTPIntegrationTests(unittest.TestCase):
             "termia.sftp_launcher.GLib.idle_add", side_effect=lambda callback: callback()
         ):
             tool.browse(Mock(), host.window_for_session(session), session.id, endpoint, "Synthetic", lambda: Mock(return_value=window))
+        host.sftp_tool = tool
         self.assertIn(window, host.file_transfer_controllers)
+        with patch("termia.sftp_backend.ParamikoBackend"):
+            service = tool.connections[window].create_service(Mock())
+        with patch("termia.sftp_service.log_event") as log:
+            service._log("sftp.operation_started")
+            host.update_file_transfer_owner(window, "destination")
+            service._log("sftp.operation_finished")
+        self.assertEqual([event.kwargs["session_id"] for event in log.call_args_list], ["owner", "destination"])
         host.cancel_file_transfers("owner", close_dialog=True)
+        window.cancel_active_transfer.assert_not_called()
+        host.cancel_file_transfers("destination", close_dialog=True)
         window.cancel_active_transfer.assert_called_once_with(close_dialog=True)
         other.cancel_active_transfer.assert_not_called()
 

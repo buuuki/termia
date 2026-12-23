@@ -63,6 +63,23 @@ class FileTransferTests(unittest.TestCase):
         self.assertTrue(diagnostics.authentication_failed)
         self.assertEqual(diagnostics.tail, b"x" * SCP_STDERR_TAIL_BYTES)
 
+    def test_move_updates_the_parent_of_pending_and_active_dialogs(self):
+        controller, _, _ = self.build_controller()
+        controller.file_chooser = Mock()
+        controller.pending_destination_dialog = Mock()
+        controller.pending_fingerprint_dialog = Mock()
+        controller.pending_password_dialog = Mock()
+        controller.active_state = self.build_state()
+        parent = Mock()
+
+        controller.set_parent_window(parent)
+
+        self.assertIs(controller.parent, parent)
+        for dialog in (controller.file_chooser, controller.pending_destination_dialog,
+                       controller.pending_fingerprint_dialog, controller.pending_password_dialog,
+                       controller.active_state["dialog"]):
+            dialog.set_transient_for.assert_called_once_with(parent)
+
     def test_builds_ssh_and_scp_commands_for_files_and_directories(self) -> None:
         server = Server(
             id="server-1",

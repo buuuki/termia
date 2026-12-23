@@ -107,9 +107,13 @@ class SFTPService:
     on disposal, including callbacks already queued in the UI loop.
     """
 
-    def __init__(self, backend: SFTPBackend, dispatch: Callable[..., Any], *, owner_id: str | None = None):
+    def __init__(
+        self, backend: SFTPBackend, dispatch: Callable[..., Any], *, owner_id: str | None = None,
+        resolve_owner_id: Callable[[], str | None] | None = None,
+    ):
         self._service_id = next(_SERVICE_IDS)
         self._owner_id = owner_id
+        self._resolve_owner_id = resolve_owner_id
         self.backend = backend
         self.dispatch = dispatch
         self.busy = False
@@ -142,7 +146,8 @@ class SFTPService:
         return "pending"
 
     def _log(self, event: str, **fields: object) -> None:
-        log_event(event, sftp_id=self._service_id, session_id=self._owner_id, **fields)
+        owner_id = self._resolve_owner_id() if self._resolve_owner_id is not None else self._owner_id
+        log_event(event, sftp_id=self._service_id, session_id=owner_id, **fields)
 
     def connect(self, done, failed, progress):
         self.submit(lambda backend, _: backend.connect(), done, failed, progress,

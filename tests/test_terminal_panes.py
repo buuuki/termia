@@ -6,6 +6,7 @@ from functools import partial
 from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import Mock, patch
+from weakref import ref
 
 import gi
 
@@ -20,7 +21,13 @@ from termia.models import (
     TerminalAppearance,
     TerminalSettings,
 )
-from termia.tabs import TabsMixin
+from termia.session_registry import SessionRegistry
+from termia.tabs import (
+    DESKTOP_DROP_MIME_TYPE,
+    DETACHED_PANE_WINDOW_CLASS,
+    TERMINAL_PANE_DND_MIME_TYPE,
+    TabsMixin,
+)
 from termia.terminal_processes import TerminalProcess
 from termia.terminal_sessions import MAX_TERMINAL_PANES, Gtk, TerminalSessionsMixin
 from termia.ui_state import TerminalPane, TerminalSession
@@ -142,6 +149,48 @@ class TerminalPaneStateTests(unittest.TestCase):
         renderer = patch.object(TerminalSessionsMixin, "update_pane_status", autospec=True)
         self.status_updates = renderer.start()
         self.addCleanup(renderer.stop)
+
+    def test_disconnect_keeps_failed_processes_managed_and_retries_only_them(self):
+        root_process, split_process = (
+            TerminalProcess(pid, pid, pid, str(pid)) for pid in (42, 43)
+        )
+        root = make_pane(Mock(), "root", process=root_process)
+        split = make_pane(Mock(), "split", process=split_process)
+        session = make_session(root.terminal, root)
+        session.child_process = root_process
+        session.panes[id(split.terminal)] = split
+        session.split_processes[id(split.terminal)] = split_process
+        session.split_child_pids[id(split.terminal)] = split_process.pid
+        host = TerminalSessionsMixin()
+        host.t = lambda key: key
+        host.toast_label = Mock()
+        host.session_observer = Mock()
+        host.update_session_tab_title = Mock()
+        host.store = SimpleNamespace(data=SimpleNamespace(app=SimpleNamespace(close_tab_on_disconnect=False)))
+        host.terminate_terminal_process = Mock(side_effect=(False, True, False, True))
+
+        self.assertFalse(host.disconnect_session(session))
+        self.assertFalse(session.disconnect_requested)
+        self.assertFalse(root.disconnect_requested)
+        self.assertFalse(split.disconnect_requested)
+        self.assertTrue(session.connected)
+        self.assertFalse(host.disconnect_session(session))
+        self.assertTrue(root.disconnect_requested)
+        self.assertFalse(split.disconnect_requested)
+        self.assertTrue(session.connected)
+        self.assertIs(session.split_processes[id(split.terminal)], split_process)
+        self.assertEqual(session.split_child_pids[id(split.terminal)], split_process.pid)
+        host.toast_label.set_error.assert_called_with("sigterm_failed")
+        host.session_observer.pane_finished.assert_not_called()
+
+        self.assertTrue(host.disconnect_session(session))
+        self.assertTrue(split.disconnect_requested)
+        self.assertFalse(session.connected)
+        self.assertFalse(session.split_processes)
+        self.assertEqual(
+            [call.args[0] for call in host.terminate_terminal_process.call_args_list],
+            [root_process, root_process, split_process, split_process],
+        )
 
     def test_mixed_panes_share_named_colors_and_preserve_retron_opacity(self):
         production = TerminalAppearance("prod", "Production", "#eeeeee", "#660011", font_size=10)
@@ -1206,6 +1255,76 @@ class TerminalPaneStateTests(unittest.TestCase):
 
                 host.cancel_file_transfers(target.id, close_dialog=True)
                 moving_transfer.cancel_active_transfer.assert_called_once_with(close_dialog=True)
+
+    def test_independently_detached_pane_can_redock_as_a_live_split(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK split layout requires a graphical display")
+
+        class Host(TerminalSessionsMixin, TabsMixin):
+            pass
+
+        moving = make_pane(Mock(), "moving", process=TerminalProcess(1, 1, 1, "1"))
+        destination = make_pane(Mock(), "target", process=TerminalProcess(2, 2, 2, "2"))
+        for pane in (moving, destination):
+            pane.container = Gtk.Box()
+        source = make_session(moving.terminal, moving)
+        source.id = "detached"
+        source.child_process = moving.child_process
+        source.child_pid = moving.child_pid
+        source.page = Gtk.Box()
+        source.page.append(moving.container)
+        moving.session_ref = ref(source)
+        moving.history_start_recorded = True
+        moving.input_locked = True
+
+        target = make_session(destination.terminal, destination)
+        target.page = Gtk.Box()
+        target.page.append(destination.container)
+        window = Gtk.Window()
+        self.addCleanup(window.destroy)
+        window.set_child(source.page)
+        source.detached_window = window
+
+        host = Host()
+        host.session_registry = SessionRegistry([source, target])
+        host.shutdown_in_progress = False
+        host.visible_sessions_in_tab_order = lambda: [target]
+        host.set_focus = Mock()
+        host.set_active_session = Mock()
+        host.start_terminal_timer = Mock()
+        host.update_tab_command_completion = Mock()
+        host.update_session_tab_bar_visibility = Mock()
+        host.focus_available_session_after_close = Mock()
+        host.sync_window_title_with_visible_session = Mock()
+        host.terminate_terminal_process = Mock()
+        host.tab_lifecycle_actions = SimpleNamespace(terminate_split_processes=host.terminate_split_processes)
+        transfer = Mock(owner_session_id=source.id)
+        host.file_transfer_panes = {transfer: moving}
+        host.file_transfer_controllers = {transfer}
+
+        self.assertIsNone(host.prepare_terminal_pane_drag(moving, allow_detach=True))
+        window.add_css_class(DETACHED_PANE_WINDOW_CLASS)
+        formats = host.prepare_terminal_pane_drag(moving, allow_detach=True).ref_formats()
+        self.assertTrue(formats.contain_mime_type(TERMINAL_PANE_DND_MIME_TYPE))
+        self.assertFalse(formats.contain_mime_type(DESKTOP_DROP_MIME_TYPE))
+        process = moving.child_process
+        self.assertTrue(host.move_terminal_pane_to_tab(
+            source, moving, target.id, destination=destination, direction="left",
+        ))
+
+        split = target.page.get_first_child()
+        self.assertIs(split.get_start_child(), moving.container)
+        self.assertIs(split.get_end_child(), destination.container)
+        self.assertIs(moving.session_ref(), target)
+        self.assertIs(target.split_processes[id(moving.terminal)], process)
+        self.assertTrue(moving.history_start_recorded)
+        self.assertTrue(moving.input_locked)
+        self.assertIsNone(host.session_registry.get(source.id))
+        self.assertIsNone(source.detached_window)
+        self.assertIsNone(window.get_child())
+        self.assertEqual(transfer.owner_session_id, target.id)
+        transfer.cancel_active_transfer.assert_not_called()
+        host.terminate_terminal_process.assert_not_called()
 
     def test_minimizing_nested_panes_hides_empty_branch_and_restores_same_terminal(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:

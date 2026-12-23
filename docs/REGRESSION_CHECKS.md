@@ -597,12 +597,28 @@ Focused automation:
   must not refresh the overflow list; reopen it to verify the committed order.
 - Drag logic must keep tab order, Ctrl+PageUp/Ctrl+PageDown navigation, and close-next-focus behavior aligned with the visual tab order.
 - Right-click tab actions must keep working: duplicate, detach, and rename.
-- In a detached window, right-click inside the terminal, open the native Tab
-  submenu, and activate Reattach to main window. The command must be present
-  and return the same live session and all split panes to the main tab strip.
+- On Wayland, drop a tab with live nested splits on the desktop. The new
+  window must have a title bar and retain its split arrangement and output.
+  Cancel with Escape and attempt a drop on an invalid area in Termia. Neither
+  should detach the tab. Check ordinary tab reorder and merge afterward.
+- Drop a live split on the desktop. Check its window without a title bar,
+  the status-bar window controls, the edge resize area, and the green outline
+  pulse. Move the window by its empty status-bar area. Then drag from the
+  terminal name, hover a main-window tab, and drop on its highlighted split
+  edge. Verify that the shell and its output move into the tab, the detached
+  window closes, and any associated SCP or SFTP operation follows the pane.
+  SFTP diagnostics and cancellation use the destination tab after the move.
+  Repeat with a canceled drag, a full target, and SSH add-ons disabled.
+- In a detached window, activate Reattach to main window directly from the
+  terminal context menu. For an individually detached split, also try the
+  status-bar options menu. Reattaching through a menu returns the same live
+  session to the main tab strip as a tab.
 - The close button must only close the intended tab and must not make accidental closure too easy.
 - Closing a tab must focus the terminal in the next active tab when one exists.
-- Detached tabs must be restorable to the main window when their detached window closes.
+- Closing a detached window follows the terminal-close flow. Confirming it
+  closes only that session, and canceling it leaves the detached window open.
+  If a termination request fails, retain the window or tab, its transfers, and
+  the process identity so closing can be retried.
 - The global 40-tab limit must count detached tabs and reject individual or
   batched openings before starting any terminal process; closing a tab must
   immediately restore one available slot.

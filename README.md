@@ -62,15 +62,21 @@ in [#613](https://github.com/buuuki/termia/issues/613).
 - Merge terminal tabs by dragging the source tab and pausing over the
   destination tab. Move into the terminal and drop on the highlighted edge.
   Running sessions and nested splits move together. Drop on the tab strip
-  to reorder tabs.
+  to reorder tabs, or drop the tab on the desktop to open it in a separate
+  window with its title bar.
+- Drop an individual split on the desktop to open it in a window with a
+  status bar and window controls. To dock it into an existing tab, drag its
+  name in the status bar over the tab and drop on the highlighted split edge.
+  Drag the empty part of the detached status bar to move the window.
 - Per-pane status bars show the connection name and a colored session-state
   indicator; process and error details are available in the tooltip.
   Local terminals show Starting, Running or Finished and use End terminal /
   Open terminal. After manually ending the only terminal in a retained tab,
   Open terminal (local) or Connect (SSH) starts a new session in that pane.
   Disconnecting a split still removes it; automatic tab closure is unchanged.
-  The × icon ends/disconnects the session, ↑ hides the bar, and the circular
-  arrow opens/reconnects a finished session. Tooltips name each action.
+  The three-dot menu offers End terminal or Disconnect. The ↑ icon hides
+  the bar and the circular arrow opens or reconnects a finished session.
+  In a detached split, × closes its window. Tooltips name each action.
   When hidden, ↓ in the terminal's upper-right corner reveals that pane's bar.
   Terminal preferences contains default bar visibility and the reveal-button
   option (enabled by default).

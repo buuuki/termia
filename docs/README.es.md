@@ -65,7 +65,13 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   desde ese menú hasta el borde de un panel de otra pestaña.
 - Para fusionar pestañas, arrastra la de origen y mantén el puntero sobre la
   de destino. Baja al terminal y suelta en el borde resaltado. Las sesiones
-  activas y sus paneles se trasladan juntos. Suelta en la barra para reordenar.
+  activas y sus paneles se trasladan juntos. Suelta en la barra para reordenar
+  o en el escritorio para abrir la pestaña en una ventana aparte con cabecera.
+- Suelta un split individual en el escritorio para abrirlo en una ventana
+  con barra de estado y controles de ventana. Para reanclarlo a una pestaña
+  existente, arrastra el nombre de la barra de estado sobre esa pestaña y
+  suéltalo en el borde resaltado. Arrastra el espacio vacío de la barra
+  de estado desacoplada para mover la ventana.
 - Cada barra de estado muestra el nombre de la conexión y un indicador de
   estado con color; al pasar el ratón se ven los detalles del proceso o error.
   Los terminales locales muestran Iniciando, En ejecución o Finalizado y usan
@@ -73,8 +79,9 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   terminal de una pestaña que permanece abierta, Abrir terminal (local) o
   Conectar (SSH) inicia una sesión nueva en ese panel. Desconectar un split
   sigue eliminándolo; se conserva la opción de cerrar la pestaña automáticamente.
-  El icono × finaliza/desconecta la sesión, ↑ oculta la barra y la flecha
-  circular abre/reconecta una sesión finalizada. Cada acción tiene una ayuda.
+  El menú de tres puntos ofrece Finalizar terminal o Desconectar. El icono ↑
+  oculta la barra y la flecha circular abre o reconecta una sesión finalizada.
+  En un split desacoplado, × cierra su ventana. Cada acción tiene una ayuda.
   Cuando está oculta, ↓ en la esquina superior derecha del terminal muestra
   la barra de ese panel. Preferencias de terminal reúne la visibilidad inicial
   de la barra y la opción del botón ↓, activada por defecto.

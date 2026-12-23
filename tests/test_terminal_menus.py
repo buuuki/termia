@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from termia.models import Server
+from termia.tabs import DETACHED_PANE_WINDOW_CLASS
 from termia.terminal_menu_actions import TerminalMenuActions
 from termia.terminal_menus import Gdk, Gio, GLib, Gtk, TerminalMenusMixin, Vte
 from termia.terminal_sessions import TerminalSessionsMixin
@@ -209,6 +210,59 @@ class NativeTerminalMenuTests(unittest.TestCase):
             browse_files=None, run_snippet=None, session_statistics=None)
         model = self.open_menu().get_menu_model()
         self.assertFalse({"sftp_browse", "run_snippet", "session_statistics"} & set(self.labels(model)))
+
+    def test_status_options_share_pane_actions_and_refresh_when_opened(self):
+        self.window.set_child(None)
+        layout = Gtk.Box()
+        layout.append(self.terminal)
+        button = Gtk.MenuButton()
+        layout.append(button)
+        self.window.set_child(layout)
+        menu = Gtk.PopoverMenu.new_from_model(Gio.Menu())
+        button.set_popover(menu)
+        menu.connect("show", self.host.populate_terminal_status_options_menu, self.session, self.terminal)
+        menu.connect("closed", self.host.on_native_terminal_menu_closed)
+        self.pane.status_bar._termia_minimize_button = Gtk.Button(sensitive=False)
+        self.host.minimize_terminal_pane = Mock()
+
+        button.popup()
+        self.drain()
+        self.assertEqual(self.labels(menu.get_menu_model()), [
+            "disconnect", "run_snippet", "configure_terminal", "minimize_terminal_pane",
+        ])
+        self.assertFalse(self.entry(menu, "minimize_terminal_pane").get_sensitive())
+        self.assertTrue(menu.activate_action("terminal-menu.configure", None))
+        self.drain(wait=True)
+        self.callbacks["configure"].assert_called_once_with(menu, self.session, self.terminal)
+
+        self.pane.connected = False
+        self.pane.disconnect_requested = True
+        self.pane.child_process = None
+        self.pane.status_bar._termia_minimize_button.set_sensitive(True)
+        self.host.terminal_menu_actions = replace(self.host.terminal_menu_actions, run_snippet=None)
+        button.popup()
+        self.drain()
+        self.assertEqual(self.labels(menu.get_menu_model()), [
+            "connect", "configure_terminal", "minimize_terminal_pane",
+        ])
+        self.assertTrue(menu.activate_action("terminal-menu.minimize", None))
+        self.drain(wait=True)
+        self.host.minimize_terminal_pane.assert_called_once_with(self.session, self.pane)
+
+        self.window.add_css_class(DETACHED_PANE_WINDOW_CLASS)
+        self.session.detached_window = self.window
+        button.popup()
+        self.drain()
+        self.assertEqual(self.labels(menu.get_menu_model())[0], "reattach_tab")
+        self.assertTrue(menu.activate_action("terminal-menu.reattach", None))
+        self.drain(wait=True)
+        self.callbacks["reattach_tab"].assert_called_once_with(menu, self.session)
+
+        self.window.remove_css_class(DETACHED_PANE_WINDOW_CLASS)
+        self.session.detached_window = None
+        button.popup()
+        self.drain()
+        self.assertNotIn("reattach_tab", self.labels(menu.get_menu_model()))
 
     def test_current_custom_shortcuts_and_disabled_values_rebuild_on_reopen(self):
         bindings = self.host.store.data.app.keybindings

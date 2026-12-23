@@ -31,10 +31,17 @@ class SFTPTool:
         self.unregister_transfer = unregister_transfer
         self.translate = translate
         self.transfers: set[ManagedTransfer] = set()
+        self.connections: dict[ManagedTransfer, SFTPConnection] = {}
 
     def forget(self, transfer: ManagedTransfer) -> None:
         self.transfers.discard(transfer)
+        self.connections.pop(transfer, None)
         self.unregister_transfer(transfer)
+
+    def update_transfer_owner(self, transfer: ManagedTransfer, owner_id: str) -> None:
+        connection = self.connections.get(transfer)
+        if connection is not None:
+            connection.set_owner_id(owner_id)
 
     def cancel_all(self) -> None:
         for transfer in tuple(self.transfers):
@@ -66,15 +73,17 @@ class SFTPTool:
             create_view = get_view()
             if create_view is None:
                 return GLib.SOURCE_REMOVE
+            connection = SFTPConnection(endpoint, owner_id=current_owner)
             window = create_view(
                 current_parent,
-                SFTPConnection(endpoint, owner_id=current_owner).explorer(),
+                connection.explorer(),
                 title,
                 self.translate,
                 self.forget,
                 current_owner,
             )
             self.transfers.add(window)
+            self.connections[window] = connection
             (register_transfer or self.register_transfer)(window)
             window.present()
             return GLib.SOURCE_REMOVE

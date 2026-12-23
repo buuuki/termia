@@ -17,6 +17,10 @@ from .theme_styles import (
     build_main_header_spacing_css,
 )
 
+TERMINAL_NOTICE_PULSE_MS = 1000
+TERMINAL_NOTICE_PULSE_COUNT = 3
+TERMINAL_NOTICE_DURATION_MS = TERMINAL_NOTICE_PULSE_MS * TERMINAL_NOTICE_PULSE_COUNT
+
 
 def build_paste_preview_css(
     css_class: str, family: str, size: float, foreground: str, background: str,
@@ -89,6 +93,10 @@ def build_application_css(
     standard_windows = f"window:not(.{DARK_GLOW_CLASS})"
     standard_chrome = build_flat_chrome_css(standard_windows, standard=True)
     standard_header_spacing = build_main_header_spacing_css(standard_windows)
+    notice_timing = (
+        f"{TERMINAL_NOTICE_PULSE_MS}ms ease-in-out; "
+        f"animation-iteration-count: {TERMINAL_NOTICE_PULSE_COUNT}; "
+    )
     dark_dropdown_colors = ""
     if theme == "dark":
         tools = "menubutton.termia-tools-launcher > popover.termia-menu-popover"
@@ -253,6 +261,20 @@ def build_application_css(
         ".termia-tab-title { font-size: 1.05em; } "
         ".termia-tab-close { padding: 0; min-width: 24px; min-height: 24px; border-radius: 9999px; } "
         ".termia-tab-minimized > button { padding: 0 4px; min-width: 24px; min-height: 24px; } "
+        "@keyframes termia-minimized-button-notice { "
+        "35% { background-color: alpha(#26965D, 0.22); } } "
+        "@keyframes termia-minimized-tab-notice { "
+        "35% { background-color: alpha(#26965D, 0.10); "
+        "box-shadow: inset 0 0 0 2px alpha(#26965D, 0.28); } } "
+        "@keyframes termia-detached-pane-notice { "
+        "35% { outline-color: alpha(#26965D, 0.60); } } "
+        ".termia-tab-minimized.termia-minimized-notice > button "
+        f"{{ animation: termia-minimized-button-notice {notice_timing}}} "
+        ".termia-tab-label.termia-minimized-notice:not(.termia-tab-drag-destination) "
+        f"{{ animation: termia-minimized-tab-notice {notice_timing}}} "
+        "window.termia-detached-pane-notice > .termia-detached-surface "
+        "{ outline: 2px solid transparent; outline-offset: -2px; "
+        f"animation: termia-detached-pane-notice {notice_timing}}} "
         ".termia-tab-close:hover { background: rgba(0, 0, 0, 0.16); box-shadow: none; } "
         ".termia-tab-close:active { background: rgba(0, 0, 0, 0.24); } "
         ".termia-tab-overflow-button { padding: 0; min-width: 0; min-height: 24px; margin: 1px 0 6px 0; } "

@@ -66,7 +66,13 @@ a [#613](https://github.com/buuuki/termia/issues/613).
 - Per fusionar pestanyes, arrossega la d’origen i mantén el punter sobre la de
   destinació. Baixa al terminal i deixa anar la pestanya a la vora ressaltada.
   Les sessions actives i els seus panells es mouen junts. Deixa anar la pestanya
-  a la barra per reordenar-la.
+  a la barra per reordenar-la o a l’escriptori per obrir-la en una finestra
+  separada amb capçalera.
+- Deixa anar un panell individual a l’escriptori per obrir-lo en una
+  finestra amb barra d’estat i controls de finestra. Per tornar-lo a acoblar
+  a una pestanya existent, arrossega el nom de la barra d’estat damunt la
+  pestanya i deixa’l anar a la vora ressaltada. Arrossega l’espai buit de
+  la barra d’estat desacoblada per moure la finestra.
 - Cada barra d'estat mostra el nom de la connexió i un indicador d'estat amb
   color; en passar-hi el ratolí es veuen els detalls del procés o error.
   Els terminals locals mostren Iniciant, En execució o Finalitzat i fan servir
@@ -74,8 +80,9 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   terminal d'una pestanya que continua oberta, Obrir terminal (local) o
   Connectar (SSH) inicia una sessió nova en aquell panell. Desconnectar un split
   continua eliminant-lo; es conserva l'opció de tancar la pestanya automàticament.
-  La icona × finalitza/desconnecta la sessió, ↑ amaga la barra i la fletxa
-  circular obre/reconnecta una sessió finalitzada. Cada acció té una ajuda.
+  El menú de tres punts ofereix Finalitzar terminal o Desconnectar. La icona ↑
+  amaga la barra i la fletxa circular obre o reconnecta una sessió finalitzada.
+  En un panell desacoblat, × tanca la finestra. Cada acció té una ajuda.
   Quan està amagada, ↓ a la cantonada superior dreta del terminal mostra la
   barra d'aquell panell. Preferències de terminal reuneix la visibilitat inicial
   de la barra i l'opció del botó ↓, activada per defecte.
