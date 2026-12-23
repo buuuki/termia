@@ -43,8 +43,34 @@ def translate_key(key: str, language: str | None) -> str:
         return TERMINAL_APPEARANCE_MESSAGES[key][normalize_language(language)]
     if key in ADDON_MESSAGES:
         return ADDON_MESSAGES[key][normalize_language(language)]
+    if key in PANE_MOVE_MESSAGES:
+        return PANE_MOVE_MESSAGES[key][normalize_language(language)]
     message = MESSAGES.get(key, key)
     return get_translation(language).gettext(message)
+
+
+PANE_MOVE_MESSAGES = {
+    "minimize_terminal_pane": {
+        "en": "Minimize terminal",
+        "es": "Minimizar terminal",
+        "ca": "Minimitza el terminal",
+    },
+    "minimized_terminal_panes": {
+        "en": "Minimized terminals ({count})",
+        "es": "Terminales minimizados ({count})",
+        "ca": "Terminals minimitzats ({count})",
+    },
+    "restore_minimized_terminal_pane": {
+        "en": "Restore or drag {title}",
+        "es": "Restaurar o arrastrar {title}",
+        "ca": "Restaura o arrossega {title}",
+    },
+    "move_terminal_pane_unavailable": {
+        "en": "This pane can no longer be moved to that tab.",
+        "es": "Ya no se puede mover este panel a esa pestaña.",
+        "ca": "Aquest panell ja no es pot moure a aquesta pestanya.",
+    },
+}
 
 
 IMPORT_MESSAGES = {
@@ -871,6 +897,9 @@ MESSAGES = {'servers': 'Show or hide server list',
                                 'will be terminated.',
  'close_tab_on_disconnect': 'Close the tab when disconnecting a session',
  'show_session_status_bar': 'Show session status bar',
+ 'terminal_status_options': 'Terminal options',
+ 'lock_terminal_input': 'Lock terminal input',
+ 'unlock_terminal_input': 'Unlock terminal input',
  'show_status_bar_button': 'Show button to reveal the status bar',
  'show_status_bar_button_hint': 'Show a down arrow in the terminal corner while its status bar is hidden.',
  'hide_session_status_bar': 'Hide session status bar',

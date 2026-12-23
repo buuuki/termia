@@ -31,10 +31,17 @@ class SFTPTool:
         self.unregister_transfer = unregister_transfer
         self.translate = translate
         self.transfers: set[ManagedTransfer] = set()
+        self.connections: dict[ManagedTransfer, SFTPConnection] = {}
 
     def forget(self, transfer: ManagedTransfer) -> None:
         self.transfers.discard(transfer)
+        self.connections.pop(transfer, None)
         self.unregister_transfer(transfer)
+
+    def update_transfer_owner(self, transfer: ManagedTransfer, owner_id: str) -> None:
+        connection = self.connections.get(transfer)
+        if connection is not None:
+            connection.set_owner_id(owner_id)
 
     def cancel_all(self) -> None:
         for transfer in tuple(self.transfers):
@@ -48,27 +55,36 @@ class SFTPTool:
         endpoint: Endpoint,
         title: str,
         get_view: Callable[[], Callable | None],
+        *,
+        resolve_owner: Callable[[], tuple[Gtk.Window, str] | None] | None = None,
+        register_transfer: Callable[[ManagedTransfer], None] | None = None,
     ) -> None:
         popover.popdown()
 
         def open_window() -> bool:
             if self.is_shutting_down():
                 return GLib.SOURCE_REMOVE
-            if owner_id is not None and not self.session_exists(owner_id):
+            owner = resolve_owner() if resolve_owner is not None else (parent, owner_id)
+            if owner is None:
+                return GLib.SOURCE_REMOVE
+            current_parent, current_owner = owner
+            if current_owner is not None and not self.session_exists(current_owner):
                 return GLib.SOURCE_REMOVE
             create_view = get_view()
             if create_view is None:
                 return GLib.SOURCE_REMOVE
+            connection = SFTPConnection(endpoint, owner_id=current_owner)
             window = create_view(
-                parent,
-                SFTPConnection(endpoint, owner_id=owner_id).explorer(),
+                current_parent,
+                connection.explorer(),
                 title,
                 self.translate,
                 self.forget,
-                owner_id,
+                current_owner,
             )
             self.transfers.add(window)
-            self.register_transfer(window)
+            self.connections[window] = connection
+            (register_transfer or self.register_transfer)(window)
             window.present()
             return GLib.SOURCE_REMOVE
 

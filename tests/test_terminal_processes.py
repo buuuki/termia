@@ -535,19 +535,20 @@ class TerminalProcessTests(unittest.TestCase):
     def test_ssh_remote_nonzero_exit_closes_the_root_session(self) -> None:
         terminal = object()
         pane = SimpleNamespace(
-            id="pane",
+            id="session",
             connected=True,
             disconnect_requested=False,
             disconnect_button=Mock(),
         )
         session = SimpleNamespace(
-            id="session",
+            id=pane.id,
             title="Example",
             terminal=terminal,
             page=object(),
             active_terminal_ids=set(),
             status_label=Mock(),
             connected=True,
+            pane_for_terminal={terminal: pane}.get,
         )
 
         class Host(TerminalSessionsMixin):
@@ -654,7 +655,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_ssh_exit_during_shutdown_does_not_reconnect_or_notify(self) -> None:
         terminal = object()
         pane = SimpleNamespace(
-            id="pane",
+            id="session",
             connected=True,
             disconnect_requested=False,
             pending_reconnect=True,
@@ -663,13 +664,14 @@ class TerminalProcessTests(unittest.TestCase):
             child_process=object(),
         )
         session = SimpleNamespace(
-            id="session",
+            id=pane.id,
             terminal=terminal,
             child_pid=42,
             child_process=pane.child_process,
             disconnect_requested=False,
             pending_reconnect=True,
             panes={id(terminal): pane},
+            pane_for_terminal={terminal: pane}.get,
             split_child_pids={},
             split_processes={},
         )
@@ -708,7 +710,7 @@ class TerminalProcessTests(unittest.TestCase):
     def test_ssh_exit_after_requested_disconnect_does_not_notify_twice(self) -> None:
         terminal = object()
         pane = SimpleNamespace(
-            id="pane",
+            id="session",
             connected=True,
             disconnect_requested=True,
             disconnect_button=Mock(),
@@ -716,12 +718,13 @@ class TerminalProcessTests(unittest.TestCase):
             child_process=object(),
         )
         session = SimpleNamespace(
-            id="session",
+            id=pane.id,
             title="Example",
             terminal=terminal,
             child_pid=42,
             child_process=pane.child_process,
             panes={id(terminal): pane},
+            pane_for_terminal={terminal: pane}.get,
             active_terminal_ids=set(),
             split_child_pids={},
             split_processes={},

@@ -964,6 +964,18 @@ msgstr "Cerrar la pestaña al desconectar una sesión"
 msgid "Show session status bar"
 msgstr "Mostrar barra de estado de la sesión"
 
+#: src/termia/i18n.py:terminal_status_options
+msgid "Terminal options"
+msgstr "Opciones del terminal"
+
+#: src/termia/i18n.py:lock_terminal_input
+msgid "Lock terminal input"
+msgstr "Bloquear escritura"
+
+#: src/termia/i18n.py:unlock_terminal_input
+msgid "Unlock terminal input"
+msgstr "Desbloquear escritura"
+
 #: src/termia/i18n.py:show_status_bar_button
 msgid "Show button to reveal the status bar"
 msgstr "Mostrar botón para desplegar la barra de estado"

@@ -883,6 +883,13 @@ literal colors. The shared CSS currently consumes:
 GTK continues to own normal button, hover, pressed, disabled, and keyboard
 focus rendering unless Termia adds a narrowly scoped component rule.
 
+In explicit Dark mode, the Tools and Minimized Terminals popovers use
+`#353535` for the surface and arrow. One rule shares the `#424242` background
+among highlighted menu entries, terminal status options, and the selected
+row in `termia-choice` dropdowns. The `termia-menu-popover` class covers the
+sidebar, tab overflow, and Notes and SFTP menus. GTK supplies the
+keyboard-focus outline and pressed styles.
+
 ### Explicit Termia values
 
 | Value or rule | Components | Notes |

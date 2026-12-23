@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from termia.models import Server
+from termia.tabs import DETACHED_PANE_WINDOW_CLASS
 from termia.terminal_menu_actions import TerminalMenuActions
 from termia.terminal_menus import Gdk, Gio, GLib, Gtk, TerminalMenusMixin, Vte
 from termia.terminal_sessions import TerminalSessionsMixin
@@ -105,6 +106,34 @@ class NativeTerminalMenuTests(unittest.TestCase):
         self.drain()
         self.assertIs(self.window.get_focus(), self.terminal)
 
+    def test_submenu_opening_keeps_keyboard_selection_and_clears_the_pointer_default(self):
+        for label in ("split_up", "rename_tab"):
+            for keyboard in (False, True):
+                with self.subTest(label=label, keyboard=keyboard):
+                    menu = self.open_menu()
+                    self.drain()
+                    first = self.entry(menu, label)
+                    submenu = first.get_ancestor(Gtk.Popover)
+                    self.assertIsNot(submenu, menu)
+                    if keyboard:
+                        controllers = menu.observe_controllers()
+                        registered = [controllers.get_item(index) for index in range(controllers.get_n_items())]
+                        keys = next(controller for controller in registered
+                                    if controller.get_name() == "termia-submenu-keyboard")
+                        keys.emit("key-pressed", Gdk.KEY_Right, 0, Gdk.ModifierType(0))
+
+                    submenu.popup()
+                    first.grab_focus()
+                    first.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+                    first.set_state_flags(Gtk.StateFlags.SELECTED, False)
+                    self.drain()
+
+                    self.assertIs(self.window.get_focus(), first)
+                    self.assertEqual(bool(first.get_state_flags() & Gtk.StateFlags.SELECTED), keyboard)
+                    submenu.popdown()
+                    menu.popdown()
+                    self.drain()
+
     def test_other_held_buttons_do_not_open_or_retarget_menu(self):
         gesture = Mock()
         for modifier in (Gdk.ModifierType.BUTTON1_MASK, Gdk.ModifierType.BUTTON2_MASK,
@@ -182,6 +211,59 @@ class NativeTerminalMenuTests(unittest.TestCase):
         model = self.open_menu().get_menu_model()
         self.assertFalse({"sftp_browse", "run_snippet", "session_statistics"} & set(self.labels(model)))
 
+    def test_status_options_share_pane_actions_and_refresh_when_opened(self):
+        self.window.set_child(None)
+        layout = Gtk.Box()
+        layout.append(self.terminal)
+        button = Gtk.MenuButton()
+        layout.append(button)
+        self.window.set_child(layout)
+        menu = Gtk.PopoverMenu.new_from_model(Gio.Menu())
+        button.set_popover(menu)
+        menu.connect("show", self.host.populate_terminal_status_options_menu, self.session, self.terminal)
+        menu.connect("closed", self.host.on_native_terminal_menu_closed)
+        self.pane.status_bar._termia_minimize_button = Gtk.Button(sensitive=False)
+        self.host.minimize_terminal_pane = Mock()
+
+        button.popup()
+        self.drain()
+        self.assertEqual(self.labels(menu.get_menu_model()), [
+            "disconnect", "run_snippet", "configure_terminal", "minimize_terminal_pane",
+        ])
+        self.assertFalse(self.entry(menu, "minimize_terminal_pane").get_sensitive())
+        self.assertTrue(menu.activate_action("terminal-menu.configure", None))
+        self.drain(wait=True)
+        self.callbacks["configure"].assert_called_once_with(menu, self.session, self.terminal)
+
+        self.pane.connected = False
+        self.pane.disconnect_requested = True
+        self.pane.child_process = None
+        self.pane.status_bar._termia_minimize_button.set_sensitive(True)
+        self.host.terminal_menu_actions = replace(self.host.terminal_menu_actions, run_snippet=None)
+        button.popup()
+        self.drain()
+        self.assertEqual(self.labels(menu.get_menu_model()), [
+            "connect", "configure_terminal", "minimize_terminal_pane",
+        ])
+        self.assertTrue(menu.activate_action("terminal-menu.minimize", None))
+        self.drain(wait=True)
+        self.host.minimize_terminal_pane.assert_called_once_with(self.session, self.pane)
+
+        self.window.add_css_class(DETACHED_PANE_WINDOW_CLASS)
+        self.session.detached_window = self.window
+        button.popup()
+        self.drain()
+        self.assertEqual(self.labels(menu.get_menu_model())[0], "reattach_tab")
+        self.assertTrue(menu.activate_action("terminal-menu.reattach", None))
+        self.drain(wait=True)
+        self.callbacks["reattach_tab"].assert_called_once_with(menu, self.session)
+
+        self.window.remove_css_class(DETACHED_PANE_WINDOW_CLASS)
+        self.session.detached_window = None
+        button.popup()
+        self.drain()
+        self.assertNotIn("reattach_tab", self.labels(menu.get_menu_model()))
+
     def test_current_custom_shortcuts_and_disabled_values_rebuild_on_reopen(self):
         bindings = self.host.store.data.app.keybindings
         bindings.update(copy="Ctrl+Alt+C", paste="Ctrl+Shift+V", new_local_terminal="Alt+T")
@@ -256,8 +338,8 @@ class NativeTerminalMenuTests(unittest.TestCase):
             ("configure", "configure", (self.session, self.terminal)),
             ("statistics", "session_statistics", (self.session, self.terminal)),
             ("snippet", "run_snippet", (self.session, self.terminal)),
-            ("sftp", "browse_files", (self.session, self.server)),
-            ("send", "send_files", (self.session, self.server)),
+            ("sftp", "browse_files", (self.session, self.server, self.pane)),
+            ("send", "send_files", (self.session, self.server, self.pane)),
             ("split-up", "split", (self.session, self.terminal, "up")),
             ("split-down", "split", (self.session, self.terminal, "down")),
             ("split-right", "split", (self.session, self.terminal, "right")),
@@ -311,7 +393,7 @@ class NativeTerminalMenuTests(unittest.TestCase):
         updated = replace(self.server, name="Updated")
         self.host.store.data.servers[:] = [updated]
         self.drain(wait=True)
-        self.callbacks["send_files"].assert_called_once_with(menu, self.session, updated)
+        self.callbacks["send_files"].assert_called_once_with(menu, self.session, updated, self.pane)
 
     def test_leaving_native_submenu_closes_only_child_and_crossing_to_panel_keeps_it(self):
         menu = self.open_menu()

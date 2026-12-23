@@ -36,7 +36,10 @@ class SFTPConnection:
         from .sftp_backend import ParamikoBackend
 
         factory = self.backend_factory or ParamikoBackend
-        return SFTPService(factory(self._endpoint), dispatch, owner_id=self._owner_id)
+        return SFTPService(factory(self._endpoint), dispatch, resolve_owner_id=lambda: self._owner_id)
+
+    def set_owner_id(self, owner_id: str | None) -> None:
+        self._owner_id = owner_id
 
     def explorer(self) -> ExplorerConnection:
         return ExplorerConnection(

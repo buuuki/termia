@@ -14,14 +14,38 @@ from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango
 
 from .debug import log_event
 from .dialog_window import DialogWindow
+from .file_transfer import FileTransferController
 from .menu_selection import clear_initial_menu_selection
-from .ui_state import SignalConnections, TerminalSession
+from .styles import TERMINAL_NOTICE_DURATION_MS
+from .ui_state import SignalConnections, TerminalPane, TerminalSession
 
 TERMINAL_TAB_DND_MIME_TYPE = "application/x-termia-terminal-tab-id"
+TERMINAL_PANE_DND_MIME_TYPE = "application/x-termia-terminal-pane"
+DESKTOP_DROP_MIME_TYPE = "application/x-rootwindow-drop"
+DETACHED_PANE_WINDOW_CLASS = "termia-detached-pane-window"
+
+
+def is_unclaimed_desktop_drop(drag: Gdk.Drag, reason: Gdk.DragCancelReason) -> bool:
+    # Some backends explicitly report an outside drop without a desktop target.
+    return (
+        reason == Gdk.DragCancelReason.NO_TARGET
+        and drag.get_formats().contain_mime_type(DESKTOP_DROP_MIME_TYPE)
+        and drag.get_device().get_surface_at_position()[0] is None
+    )
+
+
+def is_detached_pane_session(session: TerminalSession) -> bool:
+    window = session.detached_window
+    return (
+        isinstance(window, Gtk.Window)
+        and window.has_css_class(DETACHED_PANE_WINDOW_CLASS)
+        and len(session.panes) == 1
+    )
 
 
 class TabsMixin:
     TAB_OVERFLOW_EPSILON = 1.0
+    TAB_DRAG_HOVER_DELAY_MS = 450
 
     def visible_terminal_page(self) -> Gtk.Widget | None:
         return self.terminal_stack.get_visible_child()
@@ -29,6 +53,8 @@ class TabsMixin:
     def add_session_to_main_view(self, session: TerminalSession) -> None:
         self.terminal_stack.add_named(session.page, session.id)
         self.session_tab_bar.append(session.tab_label)
+        if hasattr(session, "panes"):
+            self.update_terminal_minimize_buttons(session)
         self.update_session_tab_bar_visibility()
         self.set_active_session(session.id)
         self.sync_window_title_with_visible_session()
@@ -83,8 +109,18 @@ class TabsMixin:
         self.terminal_stack.set_visible_child(session.page)
         self.update_session_tab_states()
         self.schedule_active_tab_reveal()
-        session.terminal.grab_focus()
+        self.focus_visible_session_terminal(session)
         log_event("tab.selected", session_id=session.id)
+
+    @staticmethod
+    def focus_visible_session_terminal(session: TerminalSession) -> None:
+        panes = getattr(session, "panes", {})
+        root = panes.get(id(session.terminal))
+        if root is not None and not root.minimized:
+            session.terminal.grab_focus()
+            return
+        visible = next((pane for pane in panes.values() if not pane.minimized and not pane.retired), None)
+        (visible.terminal if visible is not None else session.terminal).grab_focus()
 
     @staticmethod
     def style_command_completion(widget: Gtk.Widget, status: int | None) -> None:
@@ -112,12 +148,37 @@ class TabsMixin:
 
     def update_session_tab_states(self) -> None:
         visible_page = self.terminal_stack.get_visible_child()
+        pane_drag = getattr(self, "split_pane_drag", None)
+        drag_source = pane_drag.session if pane_drag is not None else None
+        tab_drag_id = getattr(self, "tab_drag_session_id", None)
+        source_id = tab_drag_id if tab_drag_id is not None and self.session_registry.contains(tab_drag_id) else None
+        if (source_id is None and drag_source is not None
+                and (drag_source.detached_window is None or is_detached_pane_session(drag_source))
+                and self.session_registry.get(drag_source.id) is drag_source
+                and drag_source.pane_for_terminal(pane_drag.pane.terminal) is pane_drag.pane):
+            source_id = drag_source.id
+        destination = None
         for session in self.session_registry.sessions():
-            session.tab_label.remove_css_class("active")
-            if visible_page is session.page and session.detached_window is None:
+            active = visible_page is session.page and session.detached_window is None
+            if active:
                 session.tab_label.add_css_class("active")
-        if getattr(self, "tab_drag_session_id", None) is None:
+            else:
+                session.tab_label.remove_css_class("active")
+            if active and source_id is not None and session.id != source_id:
+                destination = session.tab_label
+        self.set_tab_drag_destination(destination)
+        if tab_drag_id is None:
             self.invalidate_tab_overflow_menu()
+
+    def set_tab_drag_destination(self, tab: Gtk.Widget | None) -> None:
+        previous = getattr(self, "tab_drag_destination", None)
+        if previous is tab:
+            return
+        if previous is not None:
+            previous.remove_css_class("termia-tab-drag-destination")
+        self.tab_drag_destination = tab
+        if tab is not None:
+            tab.add_css_class("termia-tab-drag-destination")
 
     def schedule_active_tab_reveal(self) -> None:
         pending_id = getattr(self, "active_tab_reveal_id", None)
@@ -291,17 +352,17 @@ class TabsMixin:
             parent = session.tab_label.get_parent()
             if parent is self.session_tab_bar:
                 self.session_tab_bar.remove(session.tab_label)
-            try:
+            if session.page.get_parent() is self.terminal_stack:
                 self.terminal_stack.remove(session.page)
-            except Exception:
-                pass
         self.update_session_tab_states()
         self.update_session_tab_bar_visibility()
 
     def update_session_tab_bar_visibility(self) -> None:
         visible_sessions = [session for session in self.session_registry.sessions() if session.detached_window is None]
         has_multiple_tabs = len(visible_sessions) > 1
-        self.session_tab_controls.set_visible(has_multiple_tabs)
+        has_minimized = any(any(pane.minimized for pane in getattr(session, "panes", {}).values())
+                            for session in visible_sessions)
+        self.session_tab_controls.set_visible(has_multiple_tabs or has_minimized)
         self.tab_overflow_button.set_visible(False)
         if has_multiple_tabs:
             self.schedule_tab_overflow_visibility()
@@ -389,8 +450,19 @@ class TabsMixin:
         drag_source.set_actions(Gdk.DragAction.MOVE)
         signals.connect(drag_source, "prepare", self.on_tab_drag_prepare, session_id, box)
         signals.connect(drag_source, "drag-begin", self.on_tab_drag_begin, session_id, box)
+        signals.connect(drag_source, "drag-cancel", self.on_tab_drag_cancel)
         signals.connect(drag_source, "drag-end", self.on_tab_drag_end, session_id)
         box.add_controller(drag_source)
+        pane_drop_target = Gtk.DropTargetAsync.new(
+            Gdk.ContentFormats.new([TERMINAL_PANE_DND_MIME_TYPE]), Gdk.DragAction.MOVE,
+        )
+        pane_drop_target.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        signals.connect(pane_drop_target, "accept", self.on_tab_pane_drop_accept, session_id)
+        signals.connect(pane_drop_target, "drag-enter", self.on_tab_pane_drop_motion, session_id, box)
+        signals.connect(pane_drop_target, "drag-motion", self.on_tab_pane_drop_motion, session_id, box)
+        signals.connect(pane_drop_target, "drag-leave", self.on_tab_pane_drop_leave, box)
+        signals.connect(pane_drop_target, "drop", self.on_tab_pane_drop, session_id, box)
+        box.add_controller(pane_drop_target)
         right_click = Gtk.GestureClick.new()
         right_click.set_button(3)
         signals.connect(right_click, "pressed", self.on_tab_right_click, session_id, box)
@@ -400,8 +472,92 @@ class TabsMixin:
         box._termia_completion_badge = badge
         box.append(label)
         box.append(badge)
+        minimized = Gtk.MenuButton(visible=False, has_frame=False)
+        minimized.add_css_class("termia-tab-minimized")
+        indicator = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+        indicator.append(Gtk.Image.new_from_icon_name("view-grid-symbolic"))
+        count = Gtk.Label()
+        indicator.append(count)
+        minimized.set_child(indicator)
+        popover = Gtk.Popover()
+        popover.add_css_class("termia-menu-popover")
+        rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        scroll = Gtk.ScrolledWindow(max_content_height=300, propagate_natural_height=True)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(rows)
+        popover.set_child(scroll)
+        signals.connect(popover, "show", self.populate_minimized_panes_menu, session_id, rows)
+        minimized.set_popover(popover)
+        box._termia_minimized_menu = (minimized, count, rows)
+        box.append(minimized)
         box.append(close_button)
         return box
+
+    def update_minimized_panes_menu(self, session: TerminalSession, *, highlight: bool = False) -> None:
+        menu = getattr(session.tab_label, "_termia_minimized_menu", None)
+        if menu is None:
+            return
+        button, count, rows = menu
+        total = sum(pane.minimized and not pane.retired for pane in session.panes.values())
+        label = self.t("minimized_terminal_panes").format(count=total)
+        count.set_label(str(total))
+        button.set_tooltip_text(label)
+        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        button.set_visible(total > 0)
+        popover = button.get_popover()
+        if total and popover.get_visible() and getattr(self, "split_pane_drag", None) is None:
+            self.populate_minimized_panes_menu(popover, session.id, rows)
+        self.update_session_tab_bar_visibility()
+        if highlight and total and button.get_settings().get_property("gtk-enable-animations"):
+            self.highlight_minimized_panes_button(button)
+
+    @staticmethod
+    def highlight_minimized_panes_button(button: Gtk.MenuButton) -> None:
+        css_class = "termia-minimized-notice"
+        tab_label = button.get_parent()
+        timeout = getattr(button, "_termia_minimized_notice_timeout", None)
+        if timeout is not None:
+            GLib.source_remove(timeout)
+            button.remove_css_class(css_class)
+            if tab_label is not None:
+                tab_label.remove_css_class(css_class)
+        button.add_css_class(css_class)
+        if tab_label is not None:
+            tab_label.add_css_class(css_class)
+        button_ref = button.weak_ref()
+        tab_ref = tab_label.weak_ref() if tab_label is not None else None
+
+        def finish():
+            widget = button_ref()
+            if widget is not None:
+                widget._termia_minimized_notice_timeout = None
+                widget.remove_css_class(css_class)
+            tab = tab_ref() if tab_ref is not None else None
+            if tab is not None:
+                tab.remove_css_class(css_class)
+            return GLib.SOURCE_REMOVE
+
+        button._termia_minimized_notice_timeout = GLib.timeout_add(TERMINAL_NOTICE_DURATION_MS, finish)
+
+    def populate_minimized_panes_menu(self, popover: Gtk.Popover, session_id: str, rows: Gtk.Box) -> None:
+        while (child := rows.get_first_child()) is not None:
+            rows.remove(child)
+        session = self.session_registry.get(session_id)
+        if session is None or session.detached_window is not None:
+            return
+        panes = [pane for pane in session.panes.values() if pane.minimized and not pane.retired]
+        titles = [pane.title for pane in panes]
+        for index, pane in enumerate(panes, start=1):
+            title = pane.title if titles.count(pane.title) == 1 else f"{pane.title} · {index}"
+            row = Gtk.Button(label=title, has_frame=False)
+            row.set_tooltip_text(self.t("restore_minimized_terminal_pane").format(title=title))
+            row.connect("clicked", self.on_minimized_pane_clicked, popover, session, pane)
+            self.install_terminal_pane_drag(row, pane, popover=popover)
+            rows.append(row)
+
+    def on_minimized_pane_clicked(self, _button, popover, session, pane) -> None:
+        popover.popdown()
+        self.restore_minimized_terminal_pane(session, pane)
 
     def on_tab_left_press(
         self,
@@ -441,19 +597,31 @@ class TabsMixin:
         session = self.session_registry.get(session_id)
         if session is None or session.detached_window is not None:
             return None
-        return Gdk.ContentProvider.new_for_bytes(
+        menu = getattr(_tab, "_termia_minimized_menu", None)
+        if menu is not None and menu[0].get_visible():
+            widget = _tab.pick(_x, _y, Gtk.PickFlags.DEFAULT)
+            if widget is not None and (widget is menu[0] or widget.is_ancestor(menu[0])):
+                return None
+        internal = Gdk.ContentProvider.new_for_bytes(
             TERMINAL_TAB_DND_MIME_TYPE, GLib.Bytes.new(session_id.encode("utf-8"))
         )
+        desktop = Gdk.ContentProvider.new_for_bytes(DESKTOP_DROP_MIME_TYPE, GLib.Bytes.new(b""))
+        return Gdk.ContentProvider.new_union([internal, desktop])
 
     def on_tab_drag_begin(
         self,
         source: Gtk.DragSource,
-        _drag: Gdk.Drag,
+        drag: Gdk.Drag,
         session_id: str,
         tab: Gtk.Widget,
     ) -> None:
         self.stop_tab_drag_scroll()
         self.clear_tab_drag_hover()
+        self.tab_drag_session_id = session_id
+        self.tab_drag = drag
+        self.tab_drag_internal_drop = False
+        if drag.get_formats().contain_mime_type(DESKTOP_DROP_MIME_TYPE):
+            drag.connect("dnd-finished", self.schedule_tab_desktop_drop)
         pressed_id, previous_id = getattr(self, "tab_press_selection", (None, None))
         self.tab_press_selection = (None, None)
         previous = self.session_registry.get(previous_id) if pressed_id == session_id else None
@@ -464,33 +632,104 @@ class TabsMixin:
         self.tab_drag_initial_order = tuple(
             session.id for session in self.visible_sessions_in_tab_order()
         )
-        self.tab_drag_session_id = session_id
-        self.tab_drag = _drag
         self.pending_tab_drop = None
         tab.add_css_class("dragging")
         source.set_icon(Gtk.WidgetPaintable.new(tab), tab.get_allocated_width() // 2, tab.get_allocated_height() // 2)
 
+    def on_tab_drag_cancel(self, _source: Gtk.DragSource, drag: Gdk.Drag, reason: Gdk.DragCancelReason) -> bool:
+        return is_unclaimed_desktop_drop(drag, reason) and self.schedule_tab_desktop_drop(drag)
+
+    def schedule_tab_desktop_drop(self, drag: Gdk.Drag) -> bool:
+        if (getattr(self, "tab_drag", None) != drag or getattr(self, "tab_drag_internal_drop", False)
+                or getattr(self, "shutdown_in_progress", False)):
+            return False
+        session_id = getattr(self, "tab_drag_session_id", None)
+        session = self.session_registry.get(session_id)
+        if session is None or session.detached_window is not None:
+            return False
+        self.finish_terminal_tab_drag(drag, session_id)
+
+        def detach():
+            if (self.session_registry.get(session.id) is session and session.detached_window is None
+                    and not getattr(self, "shutdown_in_progress", False)):
+                self.detach_tab(None, session)
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(detach)
+        return True
+
     def on_tab_drag_end(
         self,
         _source: Gtk.DragSource,
-        _drag: Gdk.Drag,
+        drag: Gdk.Drag,
         _delete_data: bool,
         session_id: str,
     ) -> None:
+        self.finish_terminal_tab_drag(drag, session_id)
+
+    def finish_terminal_tab_drag(self, drag: Gdk.Drag, session_id: str) -> None:
+        if (getattr(self, "tab_drag", None) != drag
+                or getattr(self, "tab_drag_session_id", None) != session_id):
+            return
+        self.tab_drag_session_id = None
+        self.tab_drag = None
         self.stop_tab_drag_scroll()
         self.clear_tab_drag_hover()
         self.clear_tab_merge_preview()
+        self.set_tab_drag_destination(None)
         session = self.session_registry.get(session_id)
         if session is not None:
             session.tab_label.remove_css_class("dragging")
-        self.tab_drag_session_id = None
-        self.tab_drag = None
         initial_order = getattr(self, "tab_drag_initial_order", None)
         self.tab_drag_initial_order = None
         final_order = tuple(session.id for session in self.visible_sessions_in_tab_order())
         if initial_order is not None and final_order != initial_order:
             self.invalidate_tab_overflow_menu()
         self.schedule_active_tab_reveal()
+
+    def tab_pane_drop_source(self, drop: Gdk.Drop, session_id: str) -> tuple[TerminalSession, TerminalPane] | None:
+        source = self.dragged_terminal_pane(drop)
+        if source is None or self.pane_move_destination(*source, self.session_registry.get(session_id)) is None:
+            return None
+        return source
+
+    def on_tab_pane_drop_accept(self, _controller, drop, session_id: str) -> bool:
+        return self.tab_pane_drop_source(drop, session_id) is not None
+
+    def on_tab_pane_drop_motion(self, controller, drop, _x, _y, session_id: str, tab: Gtk.Widget) -> Gdk.DragAction:
+        if self.tab_pane_drop_source(drop, session_id) is None:
+            self.on_tab_pane_drop_leave(controller, drop, tab)
+            return Gdk.DragAction(0)
+        if getattr(self, "pane_hover_tab", None) is not tab:
+            self.clear_pane_tab_hover()
+            self.pane_hover_tab = tab
+            target = self.session_registry.get(session_id)
+            if target.page is not self.visible_terminal_page():
+                self.pane_tab_hover_timeout = GLib.timeout_add(
+                    self.TAB_DRAG_HOVER_DELAY_MS, self.activate_hovered_pane_tab, drop, session_id, tab,
+                )
+        return Gdk.DragAction.MOVE
+
+    def activate_hovered_pane_tab(self, drop: Gdk.Drop, session_id: str, tab: Gtk.Widget) -> bool:
+        self.pane_tab_hover_timeout = None
+        if self.pane_hover_tab is tab and self.tab_pane_drop_source(drop, session_id) is not None:
+            self.set_active_session(session_id)
+        return GLib.SOURCE_REMOVE
+
+    def on_tab_pane_drop_leave(self, _controller, _drop, tab: Gtk.Widget) -> None:
+        if getattr(self, "pane_hover_tab", None) is tab:
+            self.clear_pane_tab_hover()
+
+    def clear_pane_tab_hover(self) -> None:
+        self.pane_hover_tab = None
+        timeout = getattr(self, "pane_tab_hover_timeout", None)
+        self.pane_tab_hover_timeout = None
+        if timeout is not None:
+            GLib.source_remove(timeout)
+
+    def on_tab_pane_drop(self, controller, drop, _x, _y, _session_id: str, tab: Gtk.Widget) -> bool:
+        self.on_tab_pane_drop_leave(controller, drop, tab)
+        return False
 
     def install_tab_merge_drop_target(self) -> None:
         target = Gtk.DropTargetAsync.new(
@@ -504,29 +743,48 @@ class TabsMixin:
         target.connect("drop", self.on_tab_merge_drop)
         self.terminal_stack.add_controller(target)
 
+        pane_target = Gtk.DropTargetAsync.new(
+            Gdk.ContentFormats.new([TERMINAL_PANE_DND_MIME_TYPE]), Gdk.DragAction.MOVE,
+        )
+        pane_target.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        pane_target.connect("accept", self.on_pane_split_accept)
+        pane_target.connect("drag-enter", self.on_pane_split_motion)
+        pane_target.connect("drag-motion", self.on_pane_split_motion)
+        pane_target.connect("drag-leave", self.clear_tab_merge_preview)
+        pane_target.connect("drop", self.on_pane_split_drop)
+        self.terminal_stack.add_controller(pane_target)
+
+    def visible_drop_session(self) -> TerminalSession | None:
+        page = self.visible_terminal_page()
+        return next((session for session in self.visible_sessions_in_tab_order() if session.page is page), None)
+
     def tab_merge_destination(self, controller, drop, x: float, y: float):
         if not self.on_tab_bar_drop_accept(controller, drop):
             return None
         source = self.session_registry.get(self.tab_drag_session_id)
-        page = self.visible_terminal_page()
-        target = next(
-            (session for session in self.visible_sessions_in_tab_order() if session.page is page),
-            None,
-        )
+        target = self.visible_drop_session()
         if target is None or target is source:
             return None
+        location = self.split_drop_location(target, x, y)
+        if location is not None:
+            pane, direction = location
+            if self.can_merge_terminal_tabs(source, target, pane):
+                return source, target, pane, direction
+        return None
+
+    def split_drop_location(self, target: TerminalSession, x: float, y: float):
         for pane in target.panes.values():
+            if getattr(pane, "minimized", False):
+                continue
             valid, bounds = pane.container.compute_bounds(self.terminal_stack)
             if not valid or not bounds.get_width() or not bounds.get_height():
                 continue
             horizontal = (x - bounds.get_x()) / bounds.get_width()
             vertical = (y - bounds.get_y()) / bounds.get_height()
             if 0 <= horizontal <= 1 and 0 <= vertical <= 1:
-                if not self.can_merge_terminal_tabs(source, target, pane):
-                    return None
                 distances = (horizontal, 1 - horizontal, vertical, 1 - vertical)
                 direction = ("left", "right", "up", "down")[distances.index(min(distances))]
-                return source, target, pane, direction
+                return pane, direction
         return None
 
     def on_tab_merge_motion(self, controller, drop, x: float, y: float) -> Gdk.DragAction:
@@ -535,6 +793,9 @@ class TabsMixin:
             self.clear_tab_merge_preview()
             return Gdk.DragAction(0)
         _, _, pane, direction = destination
+        return self.show_split_drop_preview(pane, direction)
+
+    def show_split_drop_preview(self, pane: TerminalPane, direction: str | None = None) -> Gdk.DragAction:
         overlay = pane.container.get_last_child()
         if not isinstance(overlay, Gtk.Overlay):
             self.clear_tab_merge_preview()
@@ -549,12 +810,20 @@ class TabsMixin:
             if direction in {"left", "right"}:
                 preview.set_halign(Gtk.Align.START if direction == "left" else Gtk.Align.END)
                 preview.set_size_request(width // 2, -1)
-            else:
+            elif direction in {"up", "down"}:
                 preview.set_valign(Gtk.Align.START if direction == "up" else Gtk.Align.END)
                 preview.set_size_request(-1, height // 2)
             overlay.add_overlay(preview)
             self.tab_merge_preview = (geometry, preview)
         return Gdk.DragAction.MOVE
+
+    def clear_pane_swap_preview(self, pane: TerminalPane) -> None:
+        current = getattr(self, "tab_merge_preview", None)
+        if current is None:
+            return
+        (overlay, direction, _, _), _preview = current
+        if direction is None and overlay is pane.container.get_last_child():
+            self.clear_tab_merge_preview()
 
     def clear_tab_merge_preview(self, *_args) -> None:
         previous = getattr(self, "tab_merge_preview", None)
@@ -570,13 +839,57 @@ class TabsMixin:
             return False
         # The drag was verified as this window's current tab drag. Finish it
         # before removing the widget that owns the drag source.
+        drag = drop.get_drag()
+        self.tab_drag_internal_drop = True
         drop.finish(Gdk.DragAction.MOVE)
+        self.finish_terminal_tab_drag(drag, destination[0].id)
 
         def merge():
             self.merge_terminal_tabs(*destination)
             return GLib.SOURCE_REMOVE
 
         GLib.idle_add(merge)
+        return True
+
+    def on_pane_split_accept(self, _controller, drop: Gdk.Drop) -> bool:
+        source = self.dragged_terminal_pane(drop)
+        return source is not None and self.pane_move_destination(*source, self.visible_drop_session()) is not None
+
+    def pane_split_destination(self, drop: Gdk.Drop, x: float, y: float):
+        source = self.dragged_terminal_pane(drop)
+        target = self.visible_drop_session()
+        if source is None or target is None or target is source[0]:
+            return None
+        location = self.split_drop_location(target, x, y)
+        if location is not None:
+            pane, direction = location
+            if self.pane_move_destination(*source, target, destination=pane) is not None:
+                return source, target, pane, direction
+        return None
+
+    def on_pane_split_motion(self, _controller, drop, x: float, y: float) -> Gdk.DragAction:
+        destination = self.pane_split_destination(drop, x, y)
+        if destination is None:
+            self.clear_tab_merge_preview()
+            return Gdk.DragAction(0)
+        _, _, pane, direction = destination
+        return self.show_split_drop_preview(pane, direction)
+
+    def on_pane_split_drop(self, _controller, drop, x: float, y: float) -> bool:
+        location = self.pane_split_destination(drop, x, y)
+        self.clear_tab_merge_preview()
+        if location is None:
+            return False
+        (source, moving), target, destination, direction = location
+        # End the native drag before reparenting the status bar that owns it.
+        self.finish_terminal_pane_drop(drop)
+
+        def move():
+            if not self.move_terminal_pane_to_tab(source, moving, target.id, destination=destination, direction=direction):
+                self.set_active_session(source.id)
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(move)
         return True
 
     def on_tab_bar_drop_accept(self, _target: Gtk.DropTargetAsync, drop: Gdk.Drop) -> bool:
@@ -633,7 +946,7 @@ class TabsMixin:
                 self.tab_drag_hover_id = session.id
                 if session.page is not self.visible_terminal_page():
                     self.tab_drag_hover_timeout = GLib.timeout_add(
-                        450, self.activate_hovered_tab, session.id, self.tab_drag,
+                        self.TAB_DRAG_HOVER_DELAY_MS, self.activate_hovered_tab, session.id, self.tab_drag,
                     )
             return
         self.clear_tab_drag_hover()
@@ -715,6 +1028,7 @@ class TabsMixin:
             return False
         token = object()
         self.pending_tab_drop = token
+        self.tab_drag_internal_drop = True
         drop.read_async(
             [TERMINAL_TAB_DND_MIME_TYPE], GLib.PRIORITY_DEFAULT, None,
             self.on_tab_bar_drop_read,
@@ -880,31 +1194,63 @@ class TabsMixin:
         popover.popdown()
         self.tab_lifecycle_actions.duplicate_session(session)
 
-    def detach_tab(self, popover: Gtk.Popover, session: TerminalSession) -> None:
-        popover.popdown()
+    def detach_tab(self, popover: Gtk.Popover | None, session: TerminalSession) -> None:
+        if popover is not None:
+            popover.popdown()
         if session.detached_window is not None:
             return
+        if any(pane.minimized for pane in getattr(session, "panes", {}).values()):
+            for pane in session.panes.values():
+                pane.minimized = False
+            self.update_minimized_terminal_panes(session)
         previous_order = self.visible_sessions_in_tab_order()
         self.remove_session_from_main_view(session)
         self.focus_available_session_after_close(session.id, previous_order)
+        self.open_detached_session_window(session, show_titlebar=True)
+
+    def open_detached_session_window(self, session: TerminalSession, *, show_titlebar: bool) -> None:
         window = Gtk.Window(
             title=session.title,
             application=self.get_application(),
         )
         if hasattr(window, "set_handle_menubar_accel"):
             window.set_handle_menubar_accel(False)
-        titlebar = Gtk.HeaderBar()
-        titlebar.set_title_widget(Gtk.Label(label=session.title))
-        window.set_titlebar(titlebar)
+        if show_titlebar:
+            titlebar = Gtk.HeaderBar()
+            titlebar.set_title_widget(Gtk.Label(label=session.title))
+            window.set_titlebar(titlebar)
+        else:
+            # Keep GTK's client-side frame for resizing with no titlebar space.
+            window.set_titlebar(Gtk.Box(visible=False))
+            window.add_css_class(DETACHED_PANE_WINDOW_CLASS)
         window.set_default_size(860, 520)
         session.page.add_css_class("termia-detached-surface")
         window.set_child(session.page)
         session.detached_window = window
+        self.update_session_transfer_parent(session.id, window)
+        if hasattr(session, "panes"):
+            self.update_terminal_minimize_buttons(session)
         self.update_session_tab_bar_visibility()
         self.sync_window_title_with_visible_session()
         window.connect("close-request", self.on_detached_window_close, session)
         window.present()
+        if not show_titlebar and window.get_settings().get_property("gtk-enable-animations"):
+            self.highlight_detached_pane_window(window)
         log_event("tab.detached", session_id=session.id)
+
+    @staticmethod
+    def highlight_detached_pane_window(window: Gtk.Window) -> None:
+        css_class = "termia-detached-pane-notice"
+        window.add_css_class(css_class)
+        window_ref = window.weak_ref()
+
+        def finish():
+            widget = window_ref()
+            if widget is not None:
+                widget.remove_css_class(css_class)
+            return GLib.SOURCE_REMOVE
+
+        GLib.timeout_add(TERMINAL_NOTICE_DURATION_MS, finish)
 
     def on_detached_window_close(self, window: Gtk.Window, session: TerminalSession) -> bool:
         if session.detached_window is not window:
@@ -935,9 +1281,15 @@ class TabsMixin:
         window.set_child(None)
         session.page.remove_css_class("termia-detached-surface")
         session.detached_window = None
+        self.update_session_transfer_parent(session.id, self)
         window.destroy()
         self.add_session_to_main_view(session)
         log_event("tab.reattached", session_id=session.id)
+
+    def update_session_transfer_parent(self, session_id: str, parent: Gtk.Window) -> None:
+        for transfer in getattr(self, "file_transfer_controllers", ()):
+            if isinstance(transfer, FileTransferController) and transfer.owner_session_id == session_id:
+                transfer.set_parent_window(parent)
 
     def show_rename_tab_dialog(self, popover: Gtk.Popover, session: TerminalSession) -> None:
         popover.popdown()
@@ -1009,12 +1361,14 @@ class TabsMixin:
     def close_tab(self, session_id: str, page: Gtk.Widget, disconnect: bool) -> None:
         session = self.session_registry.get(session_id)
         if disconnect and session and session.page == page and session.connected:
-            self.tab_lifecycle_actions.disconnect_session(session)
+            if not self.tab_lifecycle_actions.disconnect_session(session):
+                return
             session = self.session_registry.get(session_id)
         if session is None:
             return
         previous_order = self.visible_sessions_in_tab_order()
-        self.tab_lifecycle_actions.terminate_split_processes(session)
+        if not self.tab_lifecycle_actions.terminate_split_processes(session):
+            return
         self.cancel_file_transfers(session.id, close_dialog=True)
         if session.detached_window is not None:
             window = session.detached_window

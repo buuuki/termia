@@ -964,6 +964,18 @@ msgstr "Tancar la pestanya en desconnectar una sessió"
 msgid "Show session status bar"
 msgstr "Mostrar barra d'estat de la sessió"
 
+#: src/termia/i18n.py:terminal_status_options
+msgid "Terminal options"
+msgstr "Opcions del terminal"
+
+#: src/termia/i18n.py:lock_terminal_input
+msgid "Lock terminal input"
+msgstr "Bloqueja l’escriptura al terminal"
+
+#: src/termia/i18n.py:unlock_terminal_input
+msgid "Unlock terminal input"
+msgstr "Desbloqueja l’escriptura al terminal"
+
 #: src/termia/i18n.py:show_status_bar_button
 msgid "Show button to reveal the status bar"
 msgstr "Mostrar botó per desplegar la barra d'estat"

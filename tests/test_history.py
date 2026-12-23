@@ -99,17 +99,21 @@ class HistoryPersistenceTests(unittest.TestCase):
 
     def test_shutdown_passes_root_and_split_endings_as_one_batch(self) -> None:
         root_terminal, split_terminal = object(), object()
-        root_pane = SimpleNamespace(terminal=root_terminal, disconnect_requested=False)
+        root_pane = SimpleNamespace(id="root", terminal=root_terminal, disconnect_requested=False)
         split_pane = SimpleNamespace(terminal=split_terminal, disconnect_requested=True)
+        panes = {id(root_terminal): root_pane, id(split_terminal): split_pane}
         session = SimpleNamespace(
-            terminal=root_terminal, disconnect_requested=False, panes={"root": root_pane, "split": split_pane},
+            id=root_pane.id,
+            terminal=root_terminal,
+            disconnect_requested=False,
+            panes=panes,
+            pane_for_terminal=lambda terminal: panes.get(id(terminal)),
         )
-        host = SimpleNamespace(
-            session_registry=SimpleNamespace(sessions=lambda: [session]),
-            store=SimpleNamespace(record_history_ends=Mock()),
-        )
+        host = TerminalSessionsMixin()
+        host.session_registry = SimpleNamespace(sessions=lambda: [session])
+        host.store = SimpleNamespace(record_history_ends=Mock())
 
-        TerminalSessionsMixin.save_history_before_close(host)
+        host.save_history_before_close()
 
         host.store.record_history_ends.assert_called_once_with([(session, "closed"), (split_pane, "disconnected")])
 

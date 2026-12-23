@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 COPY_CURRENT_CONFIG=0
 FRESH_INSTANCE=0
+DEMO_INSTANCE=0
 PROFILE_NAME="test-instance"
 
 while [ "$#" -gt 0 ]; do
@@ -17,10 +18,14 @@ while [ "$#" -gt 0 ]; do
         --fresh)
             FRESH_INSTANCE=1
             ;;
+        --demo)
+            DEMO_INSTANCE=1
+            ;;
         --help|-h)
-            echo "Usage: $0 [--copy-current-config] [--fresh] [profile-name]"
+            echo "Usage: $0 [--demo | [--copy-current-config] [--fresh]] [profile-name]"
             echo "  --copy-current-config  Copy selected XDG files into a new private profile (implies --fresh)."
             echo "  --fresh                Create a new temporary profile directory."
+            echo "  --demo                 Launch a fresh synthetic profile under .local/tmp."
             exit 0
             ;;
         --*)
@@ -34,7 +39,43 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
-if [ "${COPY_CURRENT_CONFIG}" -eq 1 ]; then
+if [ "${DEMO_INSTANCE}" -eq 1 ]; then
+    if [ "${COPY_CURRENT_CONFIG}" -eq 1 ] || [ "${FRESH_INSTANCE}" -eq 1 ]; then
+        echo "--demo cannot be combined with --copy-current-config or --fresh." >&2
+        exit 2
+    fi
+    if [[ ! "${PROFILE_NAME}" =~ ^[[:alnum:]_-]+$ ]]; then
+        echo "Demo profile names may only contain letters, digits, hyphens and underscores." >&2
+        exit 2
+    fi
+    DEMO_TEMPLATE="${REPO_ROOT}/.local/config-demo/config/termia"
+    DEMO_PLUGINS="${REPO_ROOT}/../termia-plugins"
+    DEMO_TMP="${REPO_ROOT}/.local/tmp"
+    if [ ! -d "${DEMO_TEMPLATE}" ] || [ ! -d "${DEMO_PLUGINS}" ]; then
+        echo "Demo requires .local/config-demo/config/termia and ../termia-plugins." >&2
+        exit 1
+    fi
+    for demo_file in data.json notes.json settings.json; do
+        if [ ! -f "${DEMO_TEMPLATE}/${demo_file}" ] || [ -L "${DEMO_TEMPLATE}/${demo_file}" ]; then
+            echo "Missing or linked demo file: ${DEMO_TEMPLATE}/${demo_file}" >&2
+            exit 1
+        fi
+    done
+    umask 077
+    mkdir -p -- "${DEMO_TMP}"
+    DATA_ROOT="$(mktemp -d "${DEMO_TMP}/demo-${PROFILE_NAME}.XXXXXX")"
+    mkdir -p -- "${DATA_ROOT}/config/termia" "${DATA_ROOT}/state" \
+        "${DATA_ROOT}/data" "${DATA_ROOT}/cache"
+    for demo_file in data.json notes.json settings.json; do
+        install -m 600 -- "${DEMO_TEMPLATE}/${demo_file}" "${DATA_ROOT}/config/termia/${demo_file}"
+    done
+    export XDG_CONFIG_HOME="${DATA_ROOT}/config"
+    export XDG_STATE_HOME="${DATA_ROOT}/state"
+    export XDG_DATA_HOME="${DATA_ROOT}/data"
+    export XDG_CACHE_HOME="${DATA_ROOT}/cache"
+    export TERMIA_PLUGINS_DIR="${DEMO_PLUGINS}"
+    unset TERMIA_DISABLE_PLUGINS
+elif [ "${COPY_CURRENT_CONFIG}" -eq 1 ]; then
     # A previous test profile may contain credentials, links or recovery journals.
     # Never populate an existing destination, including TERMIA_TEST_DATA_DIR.
     FRESH_INSTANCE=1
@@ -136,6 +177,10 @@ mkdir -p "${DATA_ROOT}/config" "${DATA_ROOT}/state"
 
 echo "Starting Termia test instance"
 echo "Profile: ${PROFILE_NAME}"
+if [ "${DEMO_INSTANCE}" -eq 1 ]; then
+    echo "Demo:    ${DATA_ROOT}"
+    echo "Add-ons: ${TERMIA_PLUGINS_DIR}"
+fi
 echo "Config:  ${DATA_ROOT}/config/termia"
 echo "State:   ${DATA_ROOT}/state/termia"
 echo "Fresh:   $([ "${FRESH_INSTANCE}" -eq 1 ] && echo enabled || echo disabled)"

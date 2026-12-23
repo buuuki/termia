@@ -12,12 +12,13 @@ from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Vte
 
 from .connection_utils import find_server
 from .keybindings import keybinding_accelerator
+from .tabs import DETACHED_PANE_WINDOW_CLASS
 from .terminal_menu_actions import (
     TerminalMenuActions,
     status_bar_action_label_key,
     terminal_action_label_key,
 )
-from .ui_state import TerminalSession
+from .ui_state import TerminalPane, TerminalSession
 
 
 def _clear_initial_menu_selection(widget: Gtk.Widget) -> bool:
@@ -76,14 +77,39 @@ class TerminalMenusMixin:
             menus[window] = popover
             window.connect("destroy", self.on_terminal_context_window_destroy)
         popover.popdown()
+        self.populate_terminal_menu(popover, session, terminal, pane, window)
+        self.configure_terminal_submenu_leave(popover)
+        rect = Gdk.Rectangle()
+        rect.x, rect.y = int(point.x), int(point.y)
+        rect.width = rect.height = 1
+        popover.set_pointing_to(rect)
+        popover.popup()
+        GLib.idle_add(_clear_initial_menu_selection, popover)
+
+    def populate_terminal_status_options_menu(
+        self, popover: Gtk.PopoverMenu, session: TerminalSession, terminal: Vte.Terminal,
+    ) -> None:
+        pane = session.pane_for_terminal(terminal)
+        window = terminal.get_root()
+        if (pane is None or pane.retired or not isinstance(window, Gtk.Window)
+                or self.session_registry.get(session.id) is not session):
+            return
+        self.populate_terminal_menu(popover, session, terminal, pane, window, status_options=True)
+        GLib.idle_add(_clear_initial_menu_selection, popover)
+
+    def populate_terminal_menu(
+        self, popover: Gtk.PopoverMenu, session: TerminalSession, terminal: Vte.Terminal,
+        pane: TerminalPane, window: Gtk.Window, *, status_options: bool = False,
+    ) -> None:
         actions: TerminalMenuActions = self.terminal_menu_actions
         target = (session, terminal, pane, window)
         popover._termia_target = target
         group = Gio.SimpleActionGroup()
         menu = Gio.Menu()
 
-        def add(model, name, label, callback, accelerator=""):
+        def add(model, name, label, callback, accelerator="", *, enabled=True):
             action = Gio.SimpleAction.new(name, None)
+            action.set_enabled(enabled)
 
             def activate(_action, _parameter):
                 if getattr(popover, "_termia_target", None) is not target:
@@ -111,8 +137,29 @@ class TerminalMenusMixin:
                 item.set_attribute_value("accel", GLib.Variant("s", accelerator))
             model.append_item(item)
 
+        if status_options and window.has_css_class(DETACHED_PANE_WINDOW_CLASS):
+            add(menu, "reattach", "reattach_tab", lambda: actions.reattach_tab(popover, session))
         add(menu, "disconnect", terminal_action_label_key(session, pane),
             lambda: actions.disconnect(popover, session, terminal))
+        if not status_options:
+            self.append_terminal_context_actions(menu, add, popover, session, terminal, pane)
+        if actions.run_snippet is not None:
+            add(menu, "snippet", "run_snippet", lambda: actions.run_snippet(popover, session, terminal))
+        add(menu, "configure", "configure_terminal", lambda: actions.configure(popover, session, terminal))
+        if status_options:
+            minimize_button = pane.status_bar._termia_minimize_button
+            add(menu, "minimize", "minimize_terminal_pane",
+                lambda: self.minimize_terminal_pane(session, pane), enabled=minimize_button.get_sensitive())
+        else:
+            if actions.session_statistics is not None:
+                add(menu, "statistics", "session_statistics",
+                    lambda: actions.session_statistics(popover, session, terminal))
+            self.append_terminal_context_submenus(menu, add, popover, session, terminal)
+        popover.insert_action_group("terminal-menu", group)
+        popover.set_menu_model(menu)
+
+    def append_terminal_context_actions(self, menu, add, popover, session, terminal, pane) -> None:
+        actions = self.terminal_menu_actions
         add(menu, "status", status_bar_action_label_key(pane.status_bar.get_visible()),
             lambda: actions.toggle_status_bar(popover, session, terminal))
         if session.detached_window is not None:
@@ -126,18 +173,15 @@ class TerminalMenusMixin:
             def server_action(callback):
                 server = find_server(self.store.data.servers, server_id)
                 if server is not None:
-                    callback(popover, session, server)
+                    callback(popover, session, server, pane)
 
             if actions.browse_files is not None:
                 add(menu, "sftp", "sftp_browse", lambda: server_action(actions.browse_files))
             if actions.send_files is not None:
                 add(menu, "send", "send_files_to_server", lambda: server_action(actions.send_files))
-        if actions.run_snippet is not None:
-            add(menu, "snippet", "run_snippet", lambda: actions.run_snippet(popover, session, terminal))
-        add(menu, "configure", "configure_terminal", lambda: actions.configure(popover, session, terminal))
-        if actions.session_statistics is not None:
-            add(menu, "statistics", "session_statistics",
-                lambda: actions.session_statistics(popover, session, terminal))
+
+    def append_terminal_context_submenus(self, menu, add, popover, session, terminal) -> None:
+        actions = self.terminal_menu_actions
         section = Gio.Menu()
         split = Gio.Menu()
         for direction in ("up", "down", "right", "left"):
@@ -160,15 +204,6 @@ class TerminalMenusMixin:
         add(tab, "close", "close_tab", lambda: actions.close_tab(popover, session))
         section.append_submenu(self.t("tab"), tab)
         menu.append_section(None, section)
-        popover.insert_action_group("terminal-menu", group)
-        popover.set_menu_model(menu)
-        self.configure_terminal_submenu_leave(popover)
-        rect = Gdk.Rectangle()
-        rect.x, rect.y = int(point.x), int(point.y)
-        rect.width = rect.height = 1
-        popover.set_pointing_to(rect)
-        popover.popup()
-        GLib.idle_add(_clear_initial_menu_selection, popover)
 
     def on_native_terminal_menu_closed(self, popover: Gtk.PopoverMenu) -> None:
         pending = getattr(popover, "_termia_leave_id", None)
@@ -193,10 +228,28 @@ class TerminalMenusMixin:
         """Keep Termia's leave-to-close behavior around native nested menus."""
         hovered = set()
         popover._termia_hovered = hovered
+        popover._termia_submenu_keyboard = False
         panels = []
+
+        def watch_keyboard(widget):
+            controller = Gtk.EventControllerKey.new()
+            controller.set_name("termia-submenu-keyboard")
+            controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+            def use_keyboard(_controller, _keyval, _keycode, _state):
+                popover._termia_submenu_keyboard = True
+                return False
+
+            controller.connect("key-pressed", use_keyboard)
+            widget.add_controller(controller)
+
+        if not getattr(popover, "_termia_submenu_keys_installed", False):
+            watch_keyboard(popover)
+            popover._termia_submenu_keys_installed = True
 
         def changed(_controller, entered, widget):
             if entered:
+                popover._termia_submenu_keyboard = False
                 hovered.add(widget)
             else:
                 hovered.discard(widget)
@@ -214,15 +267,40 @@ class TerminalMenusMixin:
 
                 popover._termia_leave_id = GLib.timeout_add(120, close_if_outside)
 
-        def watch(widget):
+        def note_pointer(*_args):
+            popover._termia_submenu_keyboard = False
+
+        def watch(widget, *, opens_submenu=False):
             controller = Gtk.EventControllerMotion()
             controller.set_name("termia-submenu-leave")
             controller.connect("enter", lambda source, _x, _y: changed(source, True, widget))
             controller.connect("leave", lambda source: changed(source, False, widget))
+            controller.connect("motion", note_pointer)
             widget.add_controller(controller)
+            if opens_submenu:
+                click = Gtk.GestureClick.new()
+                click.set_button(Gdk.BUTTON_PRIMARY)
+                click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+                click.connect("pressed", note_pointer)
+                widget.add_controller(click)
 
         def focus_submenu(panel):
             panel.child_focus(Gtk.DirectionType.TAB_FORWARD)
+            if popover._termia_submenu_keyboard:
+                return
+
+            def clear_pointer_highlight():
+                if (popover._termia_hovered is hovered and popover.get_visible()
+                        and panel.get_visible() and not popover._termia_submenu_keyboard):
+                    root = panel.get_root()
+                    focused = root.get_focus() if isinstance(root, Gtk.Window) else None
+                    if (focused is not None and focused.is_ancestor(panel)
+                            and focused.get_css_name() == "modelbutton"
+                            and not focused.get_state_flags() & Gtk.StateFlags.PRELIGHT):
+                        focused.unset_state_flags(Gtk.StateFlags.SELECTED)
+                return GLib.SOURCE_REMOVE
+
+            GLib.idle_add(clear_pointer_highlight)
 
         def restore_parent_focus(panel):
             parent = panel.get_parent()
@@ -239,8 +317,9 @@ class TerminalMenusMixin:
                 widget.connect("closed", restore_parent_focus)
                 panels.append(widget)
                 watch(widget)
+                watch_keyboard(widget)
             elif isinstance(widget, Gtk.Label) and widget.get_label() in {self.t("split"), self.t("tab")}:
-                watch(widget.get_parent())
+                watch(widget.get_parent(), opens_submenu=True)
             child = widget.get_first_child()
             while child is not None:
                 visit(child)

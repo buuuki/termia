@@ -17,6 +17,10 @@ from .theme_styles import (
     build_main_header_spacing_css,
 )
 
+TERMINAL_NOTICE_PULSE_MS = 1000
+TERMINAL_NOTICE_PULSE_COUNT = 3
+TERMINAL_NOTICE_DURATION_MS = TERMINAL_NOTICE_PULSE_MS * TERMINAL_NOTICE_PULSE_COUNT
+
 
 def build_paste_preview_css(
     css_class: str, family: str, size: float, foreground: str, background: str,
@@ -57,7 +61,11 @@ def build_pane_status_css(
     if background is not None:
         rules.append(f"{bar}:not(.dragging) {{ background-color: {background}; }}")
     if foreground is not None:
-        buttons = (f"{bar} > button", reveal)
+        buttons = (
+            f"{bar} > button",
+            f"{bar} > menubutton.termia-status-options > button",
+            reveal,
+        )
         controls = (f"{bar} > label:not(.termia-command-completion-badge)", *buttons)
         rules.append(f"{', '.join(controls)} {{ color: {foreground}; }}")
         hover = [f"{button}:hover:not(:disabled)" for button in buttons]
@@ -85,6 +93,26 @@ def build_application_css(
     standard_windows = f"window:not(.{DARK_GLOW_CLASS})"
     standard_chrome = build_flat_chrome_css(standard_windows, standard=True)
     standard_header_spacing = build_main_header_spacing_css(standard_windows)
+    notice_timing = (
+        f"{TERMINAL_NOTICE_PULSE_MS}ms ease-in-out; "
+        f"animation-iteration-count: {TERMINAL_NOTICE_PULSE_COUNT}; "
+    )
+    dark_dropdown_colors = ""
+    if theme == "dark":
+        tools = "menubutton.termia-tools-launcher > popover.termia-menu-popover"
+        minimized = "menubutton.termia-tab-minimized > popover.termia-menu-popover"
+        terminal_options = "menubutton.termia-status-options > popover"
+        dark_dropdown_colors = (
+            f"{tools} > contents, {tools} > arrow, {minimized} > contents, {minimized} > arrow "
+            "{ background-color: #353535; background-image: none; } "
+            "popover.termia-menu-popover button:hover:not(:active):not(:disabled), "
+            "popover.termia-menu-popover modelbutton:hover:not(:active):not(:disabled), "
+            "popover.termia-menu-popover modelbutton:selected:not(:active):not(:disabled), "
+            f"{terminal_options} modelbutton:hover:not(:active):not(:disabled), "
+            f"{terminal_options} modelbutton:selected:not(:active):not(:disabled), "
+            "dropdown.termia-choice popover listview > row.activatable:selected:not(:active):not(:disabled) "
+            "{ background-color: #424242; background-image: none; } "
+        )
     return (
         ".termia-connections-tree { background: transparent; } "
         "window.termia-notes-window:not(.termia-dark-glow) "
@@ -98,15 +126,16 @@ def build_application_css(
         "background: @theme_selected_bg_color; color: @theme_selected_fg_color; } "
         ".termia-tree-drop-target.drop-target { background: alpha(@theme_selected_bg_color, 0.24); "
         "box-shadow: inset 0 0 0 1px @theme_selected_bg_color; border-radius: 4px; } "
-        ".termia-pane-drop-target { outline: 2px solid @theme_selected_bg_color; "
-        "outline-offset: -2px; } "
-        ".termia-tab-merge-preview { background-color: alpha(@theme_selected_bg_color, 0.12); "
-        "box-shadow: inset 0 0 0 1px alpha(@theme_selected_bg_color, 0.55); } "
+        ".termia-tab-merge-preview, "
+        ".termia-session-tabs .termia-tab-label.active.termia-tab-drag-destination "
+        "{ background-color: alpha(#26965D, 0.18); "
+        "box-shadow: inset 0 0 0 1px alpha(#26965D, 0.8); animation: none; } "
         ".termia-server-item.dragging { opacity: 0.65; } "
         ".prompt-preset-button { padding: 1px 6px; min-height: 24px; } "
         ".termia-add-icon-badge { background: @theme_bg_color; border-radius: 999px; } "
         "headerbar { background: @headerbar_backdrop_color; border-bottom-width: 0; box-shadow: none; } "
         "headerbar:backdrop { background: @headerbar_backdrop_color; } "
+        f"{dark_dropdown_colors}"
         ".termia-session-tab-controls { background: @headerbar_backdrop_color; padding: 2px 2px 0 2px; } "
         ".termia-session-tab-scroller { background: transparent; border: 0; box-shadow: none; } "
         ".termia-session-tab-scroller scrollbar.horizontal { min-height: 5px; margin: 0 2px; padding: 0; } "
@@ -130,18 +159,24 @@ def build_application_css(
         "window:not(.termia-dark-glow) .termia-pane-status > .termia-status-timer { "
         "font-family: monospace; font-size: 0.9em; opacity: 0.85; margin: 0 8px; } "
         "window:not(.termia-dark-glow) .termia-pane-status > button, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button, "
         "window:not(.termia-dark-glow) .termia-status-reveal { "
         "min-height: 20px; padding: 2px 8px; border-radius: 6px; } "
         "window:not(.termia-dark-glow) .termia-pane-status > button, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button, "
         "window:not(.termia-dark-glow) .termia-status-reveal { "
         f"background: transparent; color: {terminal_foreground}; border-color: transparent; box-shadow: none; }} "
         "window:not(.termia-dark-glow) .termia-pane-status > button:hover, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button:hover, "
         "window:not(.termia-dark-glow) .termia-status-reveal:hover, "
         "window:not(.termia-dark-glow) .termia-status-reveal:focus-visible { "
         f"background-color: alpha({terminal_foreground}, 0.08); }} "
         "window:not(.termia-dark-glow) .termia-pane-status > button:active, "
+        "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button:active, "
         "window:not(.termia-dark-glow) .termia-status-reveal:active { "
         f"background-color: alpha({terminal_foreground}, 0.14); }} "
+        ".termia-pane-status > button.termia-input-lock image { color: #318254; } "
+        ".termia-pane-status > button.termia-input-lock.termia-input-locked image { color: #a37a00; } "
         ".termia-split-pane > separator { margin: 0; padding: 0; } "
         "window:not(.termia-dark-glow) .termia-split-pane > separator { "
         "border: 0; background-color: transparent; "
@@ -225,11 +260,27 @@ def build_application_css(
         f"background-color: {DEFAULT_NOTES_EDITOR_BACKGROUND}; }} "
         ".termia-tab-title { font-size: 1.05em; } "
         ".termia-tab-close { padding: 0; min-width: 24px; min-height: 24px; border-radius: 9999px; } "
+        ".termia-tab-minimized > button { padding: 0 4px; min-width: 24px; min-height: 24px; } "
+        "@keyframes termia-minimized-button-notice { "
+        "35% { background-color: alpha(#26965D, 0.22); } } "
+        "@keyframes termia-minimized-tab-notice { "
+        "35% { background-color: alpha(#26965D, 0.10); "
+        "box-shadow: inset 0 0 0 2px alpha(#26965D, 0.28); } } "
+        "@keyframes termia-detached-pane-notice { "
+        "35% { outline-color: alpha(#26965D, 0.60); } } "
+        ".termia-tab-minimized.termia-minimized-notice > button "
+        f"{{ animation: termia-minimized-button-notice {notice_timing}}} "
+        ".termia-tab-label.termia-minimized-notice:not(.termia-tab-drag-destination) "
+        f"{{ animation: termia-minimized-tab-notice {notice_timing}}} "
+        "window.termia-detached-pane-notice > .termia-detached-surface "
+        "{ outline: 2px solid transparent; outline-offset: -2px; "
+        f"animation: termia-detached-pane-notice {notice_timing}}} "
         ".termia-tab-close:hover { background: rgba(0, 0, 0, 0.16); box-shadow: none; } "
         ".termia-tab-close:active { background: rgba(0, 0, 0, 0.24); } "
         ".termia-tab-overflow-button { padding: 0; min-width: 0; min-height: 24px; margin: 1px 0 6px 0; } "
         ".termia-tab-overflow-button > button { padding-left: 1px; padding-right: 1px; min-width: 16px; } "
-        ".termia-status-hide, .termia-status-reveal { padding: 0 6px; min-height: 18px; font-size: 0.85em; } "
+        ".termia-status-hide, .termia-status-reveal, menubutton.termia-status-options > button { "
+        "padding: 0 6px; min-height: 18px; font-size: 0.85em; } "
         ".termia-disconnect-button { padding: 0 6px; min-height: 18px; font-size: 0.85em; } "
         ".stat-card { padding: 10px 12px; border: 1px solid @borders; border-radius: 6px; "
         "background: alpha(@theme_bg_color, 0.58); } "

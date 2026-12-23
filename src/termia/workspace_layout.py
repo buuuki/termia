@@ -113,9 +113,12 @@ def capture_workspace_node(
         )
         if start_node is None or end_node is None:
             return None
-        orientation = "horizontal" if widget.get_orientation() == Gtk.Orientation.HORIZONTAL else "vertical"
+        horizontal = widget.get_orientation() == Gtk.Orientation.HORIZONTAL
+        orientation = "horizontal" if horizontal else "vertical"
         size = widget.get_width() if orientation == "horizontal" else widget.get_height()
-        ratio = widget.get_position() / size if size > 0 else 0.5
+        ratio = getattr(widget, "_termia_minimized_split_ratio", None)
+        if ratio is None:
+            ratio = widget.get_position() / size if size > 0 else 0.5
         return {
             "type": "split",
             "orientation": orientation,

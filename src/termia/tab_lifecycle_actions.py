@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from .ui_state import TerminalSession
 
 SessionAction = Callable[[TerminalSession], None]
+TerminationAction = Callable[[TerminalSession], bool]
 ConfirmedAction = Callable[[], None]
 ConfirmationAction = Callable[
     [TerminalSession, str, str, str, ConfirmedAction],
@@ -20,6 +21,6 @@ class TabLifecycleActions:
     """Terminal lifecycle callbacks exposed to tab management."""
 
     duplicate_session: SessionAction
-    disconnect_session: SessionAction
-    terminate_split_processes: SessionAction
+    disconnect_session: TerminationAction
+    terminate_split_processes: TerminationAction
     confirm_session_action: ConfirmationAction

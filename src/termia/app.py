@@ -83,7 +83,7 @@ from .terminal_sessions import TerminalSessionsMixin
 from .theme_styles import DARK_GLOW_CLASS, DARK_GLOW_THEME
 from .tool_launcher import Tool, ToolLauncher, ToolRegistry
 from .transfer_lifecycle import ManagedTransfer
-from .ui_state import RowObject, TerminalSession
+from .ui_state import RowObject, TerminalPane, TerminalSession
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +317,7 @@ class TermiaWindow(
         )
         self.close_confirmation_pending = False
         self.file_transfer_controllers: set[ManagedTransfer] = set()
+        self.file_transfer_panes: dict[ManagedTransfer, TerminalPane] = {}
         self.shutdown_transfers: tuple[ManagedTransfer, ...] = ()
         self.orphaned_terminal_processes: set[TerminalProcess] = set()
         self.orphaned_cleanup_source: int | None = None
@@ -643,8 +644,10 @@ class TermiaWindow(
         self.terminate_open_terminal_processes()
         GLib.timeout_add(500, self.finish_main_window_shutdown)
 
-    def register_file_transfer(self, transfer: ManagedTransfer) -> None:
+    def register_file_transfer(self, transfer: ManagedTransfer, pane: TerminalPane | None = None) -> None:
         self.file_transfer_controllers.add(transfer)
+        if pane is not None:
+            self.file_transfer_panes[transfer] = pane
 
     def sftp_plugin(self):
         plugin = self.get_application().plugins.plugins.get("sftp")
@@ -652,7 +655,7 @@ class TermiaWindow(
             return plugin.instance
         return None
 
-    def browse_sftp(self, popover, session, server):
+    def browse_sftp(self, popover, session, server, pane: TerminalPane | None = None):
         plugin = self.sftp_plugin()
         if plugin is None or self.store.encryption_locked:
             return
@@ -664,7 +667,22 @@ class TermiaWindow(
                 return plugin.show(normalize_language(self.store.data.app.language))
             return None
 
-        self.sftp_tool.browse(popover, parent, owner_id, endpoint, server.name, get_view)
+        if pane is None:
+            self.sftp_tool.browse(popover, parent, owner_id, endpoint, server.name, get_view)
+            return
+
+        def resolve_owner():
+            current = pane.session_ref() if pane.session_ref is not None else None
+            if (current is None or pane.retired or self.session_registry.get(current.id) is not current
+                    or current.pane_for_terminal(pane.terminal) is not pane):
+                return None
+            return self.window_for_session(current), current.id
+
+        self.sftp_tool.browse(
+            popover, parent, owner_id, endpoint, server.name, get_view,
+            resolve_owner=resolve_owner,
+            register_transfer=lambda transfer: self.register_file_transfer(transfer, pane),
+        )
 
     def scp_ui(self):
         plugin = self.get_application().plugins.plugins.get("scp")
@@ -677,6 +695,7 @@ class TermiaWindow(
         popover: Gtk.Popover,
         session: TerminalSession | None,
         server: Server,
+        pane: TerminalPane | None = None,
     ) -> None:
         ui = self.scp_ui()
         if ui is None or self.store.encryption_locked:
@@ -699,7 +718,7 @@ class TermiaWindow(
             session.id if session is not None else None,
             ui=views,
         )
-        self.register_file_transfer(controller)
+        self.register_file_transfer(controller, pane)
         try:
             controller.open_file_selection(server)
         except Exception:
