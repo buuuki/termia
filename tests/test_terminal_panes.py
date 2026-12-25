@@ -1256,6 +1256,106 @@ class TerminalPaneStateTests(unittest.TestCase):
                 host.cancel_file_transfers(target.id, close_dialog=True)
                 moving_transfer.cancel_active_transfer.assert_called_once_with(close_dialog=True)
 
+    def test_detach_eligibility_requires_a_visible_movable_pane_in_the_main_window(self):
+        pane = make_pane(Mock(), "moving")
+        sibling = make_pane(Mock(), "remaining")
+        session = make_session(pane.terminal, pane)
+        host = TerminalSessionsMixin()
+        host.can_move_live_terminal_pane = Mock(return_value=True)
+
+        self.assertTrue(host.can_detach_live_terminal_pane(session, pane))
+        session.panes[id(sibling.terminal)] = sibling
+        self.assertTrue(host.can_detach_live_terminal_pane(session, pane))
+
+        pane.minimized = True
+        self.assertFalse(host.can_detach_live_terminal_pane(session, pane))
+
+        pane.minimized = False
+        session.detached_window = object()
+        self.assertFalse(host.can_detach_live_terminal_pane(session, pane))
+
+        session.detached_window = None
+        host.can_move_live_terminal_pane.return_value = False
+        self.assertFalse(host.can_detach_live_terminal_pane(session, pane))
+
+    def test_detaching_only_pane_moves_the_existing_session_out_of_the_main_window(self):
+        class Host(TerminalSessionsMixin, TabsMixin):
+            pass
+
+        process = TerminalProcess(1, 1, 1, "1")
+        pane = make_pane(Mock(), "terminal", process=process)
+        session = make_session(pane.terminal, pane)
+        session.child_process = process
+        pane.session_ref = ref(session)
+        host = Host()
+        host.session_registry = SessionRegistry([session])
+        host.visible_sessions_in_tab_order = Mock(return_value=[session])
+        host.can_move_live_terminal_pane = Mock(return_value=True)
+        host.can_open_terminal_tabs = Mock(return_value=False)
+        host.remove_session_from_main_view = Mock()
+        host.open_detached_session_window = Mock()
+
+        self.assertTrue(host.detach_live_terminal_pane(session, pane))
+
+        host.remove_session_from_main_view.assert_called_once_with(session)
+        host.open_detached_session_window.assert_called_once_with(session, detached_pane=True)
+        self.assertIs(host.session_registry.get(session.id), session)
+        self.assertIs(pane.session_ref(), session)
+        self.assertIs(session.child_process, process)
+        host.can_open_terminal_tabs.assert_not_called()
+        pane.terminal.grab_focus.assert_called_once_with()
+
+    def test_only_independently_detached_panes_put_window_controls_in_the_status_bar(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK window controls require a graphical display")
+
+        for detached_pane in (False, True):
+            with self.subTest(detached_pane=detached_pane):
+                pane = make_pane(Mock(), "terminal")
+                session = make_session(pane.terminal, pane)
+                session.page = Gtk.Box()
+                terminal_host = TerminalSessionsMixin()
+                terminal_host.t = lambda key: key
+                terminal_host.should_show_session_status_bar = lambda: True
+                pane.status_bar, label, *_ = terminal_host.build_session_status_bar()
+                session.page.append(pane.status_bar)
+                dot = pane.status_bar._termia_connection_dot
+                summary = dot.get_parent()
+                metadata = pane.status_bar._termia_status_metadata
+                host = Mock()
+                host.get_application.return_value = None
+                host.update_terminal_minimize_buttons = terminal_host.update_terminal_minimize_buttons
+
+                TabsMixin.open_detached_session_window(host, session, detached_pane=detached_pane)
+                window = session.detached_window
+                self.addCleanup(window.destroy)
+                self.assertEqual(window.has_css_class(DETACHED_PANE_WINDOW_CLASS), detached_pane)
+                if detached_pane:
+                    self.assertFalse(window.get_titlebar().get_visible())
+                    text_handle, metadata_handle, controls = pane.status_bar._termia_detached_pane_controls
+                    self.assertIsInstance(text_handle, Gtk.WindowHandle)
+                    self.assertIsInstance(metadata_handle, Gtk.WindowHandle)
+                    self.assertIs(text_handle.get_child(), label)
+                    self.assertIs(metadata_handle.get_child(), metadata)
+                    self.assertIs(dot.get_parent(), summary)
+                    self.assertIs(controls.get_parent(), pane.status_bar)
+                    self.assertIsInstance(controls, Gtk.WindowControls)
+                    self.assertEqual(controls.get_decoration_layout(), ":minimize,maximize,close")
+
+                    session.detached_window = None
+                    host.update_terminal_minimize_buttons(session)
+                    self.assertIs(label.get_parent(), summary)
+                    self.assertIs(metadata.get_parent(), pane.status_bar)
+                    self.assertIsNone(text_handle.get_parent())
+                    self.assertIsNone(metadata_handle.get_parent())
+                    self.assertIsNone(controls.get_parent())
+                else:
+                    self.assertIsInstance(window.get_titlebar(), Gtk.HeaderBar)
+                    self.assertTrue(window.get_titlebar().get_visible())
+                    self.assertIs(label.get_parent(), summary)
+                    self.assertIs(metadata.get_parent(), pane.status_bar)
+                    self.assertIsNone(getattr(pane.status_bar, "_termia_detached_pane_controls", None))
+
     def test_independently_detached_pane_can_redock_as_a_live_split(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK split layout requires a graphical display")

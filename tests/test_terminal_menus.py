@@ -23,6 +23,7 @@ class NativeTerminalMenuTests(unittest.TestCase):
         self.host = TerminalMenusMixin()
         self.host.t = lambda key: key
         self.callbacks = {field.name: Mock() for field in fields(TerminalMenuActions)}
+        self.callbacks["can_detach_pane"].return_value = False
         self.host.terminal_menu_actions = TerminalMenuActions(**self.callbacks)
         self.server = Server("server", "Synthetic", "synthetic.test", "user")
         self.host.store = SimpleNamespace(data=SimpleNamespace(
@@ -235,6 +236,15 @@ class NativeTerminalMenuTests(unittest.TestCase):
         self.drain(wait=True)
         self.callbacks["configure"].assert_called_once_with(menu, self.session, self.terminal)
 
+        self.callbacks["can_detach_pane"].return_value = True
+        button.popup()
+        self.drain()
+        self.assertIn("detach_terminal_pane", self.labels(menu.get_menu_model()))
+        self.assertTrue(menu.activate_action("terminal-menu.detach-pane", None))
+        self.drain(wait=True)
+        self.callbacks["detach_pane"].assert_called_once_with(self.session, self.pane)
+
+        self.callbacks["can_detach_pane"].return_value = False
         self.pane.connected = False
         self.pane.disconnect_requested = True
         self.pane.child_process = None

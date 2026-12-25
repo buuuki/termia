@@ -220,11 +220,22 @@ class TerminalSessionsMixin:
             toolbar.set_margin_start(0)
             toolbar.set_margin_end(0)
 
+        summary = Gtk.Box()
+        summary.add_css_class("termia-status-summary")
+        connection_dot = Gtk.Label(label="●", xalign=0, width_request=16)
+        toolbar._termia_connection_dot = connection_dot
+        summary.append(connection_dot)
         status_label = Gtk.Label(label=self.t("connecting"))
         status_label.set_xalign(0)
         status_label.set_size_request(0, -1)
         status_label.set_ellipsize(Pango.EllipsizeMode.END)
         status_label.add_css_class("dim-label")
+        summary.append(status_label)
+        toolbar._termia_status_label = status_label
+        metadata = Gtk.Box(hexpand=True, spacing=4)
+        metadata.add_css_class("termia-status-metadata")
+        toolbar._termia_status_metadata = metadata
+        metadata.append(Gtk.Box(hexpand=True))
         completion_badge = Gtk.Label(visible=False, can_target=False)
         completion_badge.add_css_class("termia-command-completion-badge")
         toolbar._termia_completion_badge = completion_badge
@@ -240,9 +251,10 @@ class TerminalSessionsMixin:
         disconnect_button.add_css_class("termia-disconnect-button")
         disconnect_button.set_size_request(-1, 18)
         toolbar.set_visible(self.should_show_session_status_bar())
-        toolbar.append(status_label)
-        toolbar.append(completion_badge)
-        toolbar.append(timer_label)
+        toolbar.append(summary)
+        metadata.append(completion_badge)
+        metadata.append(timer_label)
+        toolbar.append(metadata)
         toolbar.append(disconnect_button)
         toolbar.append(focus_button)
         return toolbar, status_label, timer_label, focus_button, disconnect_button
@@ -288,9 +300,8 @@ class TerminalSessionsMixin:
             )
             pane.disconnect_button.add_css_class("destructive-action")
         text = GLib.markup_escape_text(f"{state} · {name}")
-        markup = f'<span foreground="{color}">●</span> {text}'
-        if pane.status_label.get_label() != markup:
-            pane.status_label.set_markup(markup)
+        if pane.status_label.get_label() != text:
+            pane.status_label.set_markup(text)
         details = [name, state]
         if pane.status_detail:
             details.append(pane.status_detail)
@@ -299,6 +310,14 @@ class TerminalSessionsMixin:
         tooltip = "\n".join(details)
         if pane.status_label.get_tooltip_text() != tooltip:
             pane.status_label.set_tooltip_text(tooltip)
+        connection_dot = getattr(pane.status_bar, "_termia_connection_dot", None)
+        if connection_dot is not None:
+            markup = f'<span foreground="{color}">●</span>'
+            if connection_dot.get_label() != markup:
+                connection_dot.set_markup(markup)
+            if connection_dot.get_tooltip_text() != tooltip:
+                connection_dot.set_tooltip_text(tooltip)
+                connection_dot.update_property([Gtk.AccessibleProperty.LABEL], [state])
 
     def build_terminal_pane(self, toolbar: Gtk.Widget, terminal: Vte.Terminal) -> Gtk.Box:
         pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -340,10 +359,7 @@ class TerminalSessionsMixin:
         popover = Gtk.PopoverMenu.new_from_model(Gio.Menu())
         toolbar._termia_terminal_options_popover = popover
         options.set_popover(popover)
-        spacer = Gtk.Box(hexpand=True)
-        toolbar._termia_status_spacer = spacer
         toolbar.insert_child_after(options, toolbar.get_first_child())
-        toolbar.insert_child_after(spacer, options)
         toolbar.insert_child_after(lock_button, hide_bar_button.get_prev_sibling())
         toolbar.insert_child_after(minimize_button, hide_bar_button.get_prev_sibling())
         reveal = Gtk.Button()
@@ -451,23 +467,50 @@ class TerminalSessionsMixin:
 
     @staticmethod
     def update_detached_pane_controls(toolbar: Gtk.Box, enabled: bool) -> None:
-        spacer = getattr(toolbar, "_termia_status_spacer", None)
+        TerminalSessionsMixin.set_pane_drag_mode(toolbar, detached=enabled)
+        status_label = getattr(toolbar, "_termia_status_label", None)
         controls = getattr(toolbar, "_termia_detached_pane_controls", None)
-        if spacer is None or enabled == (controls is not None):
+        if status_label is None or enabled == (controls is not None):
             return
 
         if enabled:
-            handle = Gtk.WindowHandle(hexpand=True)
-            handle.set_cursor_from_name("grab")
+            handles = []
+            for content in (status_label, toolbar._termia_status_metadata):
+                parent = content.get_parent()
+                previous = content.get_prev_sibling()
+                handle = Gtk.WindowHandle(hexpand=content.get_hexpand())
+                parent.remove(content)
+                handle.set_child(content)
+                parent.insert_child_after(handle, previous)
+                handles.append(handle)
             buttons = Gtk.WindowControls(side=Gtk.PackType.END, decoration_layout=":minimize,maximize,close")
-            toolbar.insert_child_after(handle, spacer)
             toolbar.append(buttons)
-            toolbar._termia_detached_pane_controls = (handle, buttons)
+            toolbar._termia_detached_pane_controls = (*handles, buttons)
         else:
-            for widget in controls:
-                toolbar.remove(widget)
+            text_handle, metadata_handle, buttons = controls
+            for handle in (text_handle, metadata_handle):
+                parent = handle.get_parent()
+                previous = handle.get_prev_sibling()
+                content = handle.get_child()
+                handle.set_child(None)
+                parent.remove(handle)
+                parent.insert_child_after(content, previous)
+            toolbar.remove(buttons)
             toolbar._termia_detached_pane_controls = None
-        spacer.set_visible(not enabled)
+
+    @staticmethod
+    def set_pane_drag_mode(toolbar: Gtk.Box, *, detached: bool) -> None:
+        # Preserve the original full-bar drag for attached panes. Only a
+        # detached split needs a separate grip for docking versus window move.
+        dot = getattr(toolbar, "_termia_connection_dot", None)
+        if isinstance(dot, Gtk.Widget):
+            dot.set_cursor_from_name("grab" if detached else None)
+        for attribute, active in (("_termia_bar_drag_source", not detached),
+                                  ("_termia_dot_drag_source", detached)):
+            source = getattr(toolbar, attribute, None)
+            if isinstance(source, Gtk.DragSource):
+                phase = Gtk.PropagationPhase.CAPTURE if active else Gtk.PropagationPhase.NONE
+                source.set_propagation_phase(phase)
 
     def update_minimized_split_visibility(self, widget: Gtk.Widget, hidden: set[Gtk.Widget]) -> bool:
         if not isinstance(widget, Gtk.Paned):
@@ -1738,8 +1781,9 @@ class TerminalSessionsMixin:
 
     def install_terminal_pane_drag(
         self, handle: Gtk.Widget, pane: TerminalPane, *, popover: Gtk.Popover | None = None,
-    ) -> None:
+    ) -> Gtk.DragSource:
         terminal = pane.terminal
+        preview_widget = pane.status_bar if popover is None else handle
         source = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
         source.set_button(Gdk.BUTTON_PRIMARY)
         source.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -1771,12 +1815,12 @@ class TerminalSessionsMixin:
                     if isinstance(gesture, Gtk.GestureClick):
                         gesture.reset()
                 pressed_button = None
-            self.split_pane_drag = TerminalPaneDrag(drag, pane.session_ref(), pane, handle, popover)
+            self.split_pane_drag = TerminalPaneDrag(drag, pane.session_ref(), pane, preview_widget, popover)
             if drag.get_formats().contain_mime_type(DESKTOP_DROP_MIME_TYPE):
                 drag.connect("dnd-finished", self.on_terminal_pane_desktop_drop)
-            handle.add_css_class("dragging")
-            preview = Gtk.WidgetPaintable.new(handle).get_current_image()
-            controller.set_icon(preview, handle.get_width() // 2, handle.get_height() // 2)
+            preview_widget.add_css_class("dragging")
+            preview = Gtk.WidgetPaintable.new(preview_widget).get_current_image()
+            controller.set_icon(preview, preview_widget.get_width() // 2, preview_widget.get_height() // 2)
 
         def end(_controller, drag, delete_data):
             active = self.finish_terminal_pane_drag(drag)
@@ -1797,6 +1841,7 @@ class TerminalSessionsMixin:
             source.connect("drag-begin", begin)
             source.connect("drag-end", end)
         handle.add_controller(source)
+        return source
 
     def on_terminal_pane_desktop_drop(self, drag: Gdk.Drag) -> None:
         active = getattr(self, "split_pane_drag", None)
@@ -1848,7 +1893,10 @@ class TerminalSessionsMixin:
 
     def configure_pane_reorder(self, session, pane):
         pane.session_ref = weakref.ref(session)
-        self.install_terminal_pane_drag(pane.status_bar, pane)
+        toolbar = pane.status_bar
+        toolbar._termia_bar_drag_source = self.install_terminal_pane_drag(toolbar, pane)
+        toolbar._termia_dot_drag_source = self.install_terminal_pane_drag(toolbar._termia_connection_dot, pane)
+        self.set_pane_drag_mode(toolbar, detached=getattr(toolbar, "_termia_detached_pane_controls", None) is not None)
         terminal = pane.terminal
         target = Gtk.DropTargetAsync.new(
             Gdk.ContentFormats.new([TERMINAL_PANE_DND_MIME_TYPE]), Gdk.DragAction.MOVE,
@@ -1902,10 +1950,7 @@ class TerminalSessionsMixin:
                 or id(pane.terminal) not in session.active_terminal_ids):
             return None
         can_swap = not pane.minimized and sum(not item.minimized for item in session.active_panes()) > 1
-        can_detach = (
-            allow_detach and not pane.minimized and len(getattr(session, "panes", ())) > 1
-            and self.can_move_live_terminal_pane(session, pane)
-        )
+        can_detach = allow_detach and self.can_detach_live_terminal_pane(session, pane)
         if not can_swap and not can_detach and not any(
             self.pane_move_destination(session, pane, target) is not None
             for target in self.visible_sessions_in_tab_order()
@@ -2070,9 +2115,23 @@ class TerminalSessionsMixin:
                 self.update_terminal_minimize_buttons(source)
             self.update_tab_command_completion(source)
 
+    def can_detach_live_terminal_pane(self, source: TerminalSession, pane: TerminalPane) -> bool:
+        return (
+            source.detached_window is None
+            and not pane.minimized
+            and self.can_move_live_terminal_pane(source, pane)
+        )
+
     def detach_live_terminal_pane(self, source: TerminalSession, pane: TerminalPane) -> bool:
-        if (len(source.panes) < 2 or not self.can_move_live_terminal_pane(source, pane)
-                or not self.can_open_terminal_tabs()):
+        if not self.can_detach_live_terminal_pane(source, pane):
+            return False
+
+        if len(source.panes) == 1:
+            self.detach_tab(None, source, detached_pane=True)
+            pane.terminal.grab_focus()
+            return True
+
+        if not self.can_open_terminal_tabs():
             return False
 
         terminal = pane.terminal
@@ -2098,7 +2157,7 @@ class TerminalSessionsMixin:
         self.refresh_source_after_pane_move(source, source_had_minimized)
         self.update_tab_command_completion(session)
         self.set_active_session(source.id)
-        self.open_detached_session_window(session, show_titlebar=False)
+        self.open_detached_session_window(session, detached_pane=True)
         self.reassign_pane_transfers(pane, session)
         terminal.grab_focus()
         return True

@@ -51,6 +51,8 @@ class TerminalMenuActions:
     split_connection: Callable[[MenuPopover, TerminalSession, TerminalWidget], None]
     rename_tab: Callable[[MenuPopover, TerminalSession], None]
     reattach_tab: Callable[[MenuPopover, TerminalSession], None]
+    can_detach_pane: Callable[[TerminalSession, TerminalPane], bool]
+    detach_pane: Callable[[TerminalSession, TerminalPane], bool]
     duplicate_tab: Callable[[MenuPopover, TerminalSession], None]
     new_tab: Callable[[MenuPopover], None]
     close_tab: Callable[[MenuPopover, TerminalSession], None]

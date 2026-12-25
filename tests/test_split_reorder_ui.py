@@ -26,7 +26,7 @@ class SplitReorderTests(unittest.TestCase):
         class Session(SimpleNamespace):
             pass
 
-        session = Session(id="fixture", page=page, active_terminal_ids=set(panes),
+        session = Session(id="fixture", page=page, detached_window=None, active_terminal_ids=set(panes),
                           pane_for_terminal=lambda terminal: panes.get(id(terminal)))
         host = TerminalSessionsMixin()
         host.shutdown_in_progress = False
@@ -65,8 +65,11 @@ class SplitReorderTests(unittest.TestCase):
     def make_pane(pane_id):
         label = Gtk.Label(label="Synthetic")
         status_bar = Gtk.Box()
+        status_bar._termia_connection_dot = Gtk.Label(label="●")
+        status_bar.append(status_bar._termia_connection_dot)
         status_bar.append(label)
         container = Gtk.Box()
         container.append(status_bar)
         return SimpleNamespace(id=pane_id, terminal=Mock(), container=container, status_label=label,
-                               status_bar=status_bar, ui_signals=SignalConnections(), retired=False, minimized=False)
+                               status_bar=status_bar, ui_signals=SignalConnections(), retired=False, minimized=False,
+                               connected=True, disconnect_requested=False, child_process=None)

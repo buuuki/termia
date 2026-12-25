@@ -150,6 +150,8 @@ class TerminalMenusMixin:
             minimize_button = pane.status_bar._termia_minimize_button
             add(menu, "minimize", "minimize_terminal_pane",
                 lambda: self.minimize_terminal_pane(session, pane), enabled=minimize_button.get_sensitive())
+            if actions.can_detach_pane(session, pane):
+                add(menu, "detach-pane", "detach_terminal_pane", lambda: actions.detach_pane(session, pane))
         else:
             if actions.session_statistics is not None:
                 add(menu, "statistics", "session_statistics",

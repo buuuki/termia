@@ -50,6 +50,11 @@ def translate_key(key: str, language: str | None) -> str:
 
 
 PANE_MOVE_MESSAGES = {
+    "detach_terminal_pane": {
+        "en": "Detach pane",
+        "es": "Desacoplar panel",
+        "ca": "Desacobla el panell",
+    },
     "minimize_terminal_pane": {
         "en": "Minimize terminal",
         "es": "Minimizar terminal",

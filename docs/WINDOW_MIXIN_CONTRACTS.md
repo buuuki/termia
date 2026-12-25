@@ -222,7 +222,7 @@ keybinding dialogs have comparatively small contracts.
   A shared pointer-leave controller closes the nested child and refreshes the
   root menu so its outside-click dismissal and terminal input remain active.
 - Cross-mixin dependencies: none for action dispatch; session splitting and
-  disconnection, file transfer, tab operations, terminal copy/paste,
+  disconnection, pane detachment, file transfer, tab operations, terminal copy/paste,
   preferences, status visibility, and statistics are supplied as callbacks.
 - Extracted component: `TerminalMenuActions` defines the actions supplied by
   the application composition root. The menu builder no longer discovers these

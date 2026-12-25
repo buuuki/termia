@@ -54,7 +54,7 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   La drecera no detecta peticions de contrasenya. La protecció depèn de
   Seguretat; consulta la [compatibilitat](STORAGE_MIGRATIONS.md) abans d'actualitzar.
 - Espais de treball desats i restauració opcional de la sessió anterior.
-- Arrossega un terminal des de qualsevol punt de la barra d’estat. Deixa’l
+- Arrossega un terminal acoblat des de la seva barra d’estat. Deixa’l
   anar sobre un altre panell de la mateixa pestanya per intercanviar-los, o
   mantén el punter sobre una altra pestanya fins que s’obri i deixa’l anar
   a la vora ressaltada per moure-l’hi com a panell dividit. Pots assignar
@@ -68,11 +68,12 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   Les sessions actives i els seus panells es mouen junts. Deixa anar la pestanya
   a la barra per reordenar-la o a l’escriptori per obrir-la en una finestra
   separada amb capçalera.
-- Deixa anar un panell individual a l’escriptori per obrir-lo en una
-  finestra amb barra d’estat i controls de finestra. Per tornar-lo a acoblar
-  a una pestanya existent, arrossega el nom de la barra d’estat damunt la
-  pestanya i deixa’l anar a la vora ressaltada. Arrossega l’espai buit de
-  la barra d’estat desacoblada per moure la finestra.
+- Tria **Desacobla el panell** al menú de tres punts d’un terminal actiu per
+  moure’l a una finestra pròpia. Si era l’únic panell, la seva pestanya surt
+  de la finestra principal. També pots deixar anar el panell a l’escriptori si
+  aquest accepta l’acció. Per tornar-lo a acoblar a una pestanya, arrossega
+  el punt de connexió fins a la vora ressaltada.
+  Arrossega el text d’estat o la zona buida de la barra per moure la finestra.
 - Cada barra d'estat mostra el nom de la connexió i un indicador d'estat amb
   color; en passar-hi el ratolí es veuen els detalls del procés o error.
   Els terminals locals mostren Iniciant, En execució o Finalitzat i fan servir
@@ -82,7 +83,9 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   continua eliminant-lo; es conserva l'opció de tancar la pestanya automàticament.
   El menú de tres punts ofereix Finalitzar terminal o Desconnectar. La icona ↑
   amaga la barra i la fletxa circular obre o reconnecta una sessió finalitzada.
-  En un panell desacoblat, × tanca la finestra. Cada acció té una ajuda.
+  Un panell desacoblat no té capçalera. La barra d’estat inclou els controls
+  per minimitzar, maximitzar o restaurar, i tancar la finestra.
+  Cada acció té una ajuda.
   Quan està amagada, ↓ a la cantonada superior dreta del terminal mostra la
   barra d'aquell panell. Preferències de terminal reuneix la visibilitat inicial
   de la barra i l'opció del botó ↓, activada per defecte.

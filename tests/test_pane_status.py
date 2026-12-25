@@ -22,6 +22,7 @@ class PaneStatusTests(unittest.TestCase):
             history_server_name="Original example", status_detail="",
             connected=True, disconnect_requested=False, child_process=object(),
             status_label=Mock(), disconnect_button=Mock(), retired=False,
+            status_bar=SimpleNamespace(_termia_connection_dot=Mock()),
         )
 
     def render(self, detail=None):
@@ -30,13 +31,15 @@ class PaneStatusTests(unittest.TestCase):
 
     def test_connected_name_is_escaped_and_process_details_are_in_tooltip(self):
         markup = self.render("PID 123")
-        self.assertIn("Connected · Example &lt;A&gt; &amp; B", markup)
-        self.assertIn('foreground="#78BD97"', markup)
+        self.assertEqual(markup, "Connected · Example &lt;A&gt; &amp; B")
+        connection_dot = self.pane.status_bar._termia_connection_dot
+        connection_dot.set_markup.assert_called_once_with('<span foreground="#78BD97">●</span>')
         self.assertNotIn("Renamed tab", markup)
         self.assertNotIn("PID", markup)
         tooltip = self.pane.status_label.set_tooltip_text.call_args.args[0]
         self.assertIn("PID 123", tooltip)
         self.assertIn("authentication may still be pending", tooltip)
+        connection_dot.set_tooltip_text.assert_called_once_with(tooltip)
 
     def test_starting_and_disconnected_states_keep_connection_name(self):
         self.pane.child_process = None
@@ -44,7 +47,9 @@ class PaneStatusTests(unittest.TestCase):
         self.pane.connected = False
         markup = self.render("Synthetic connection failure")
         self.assertIn("Disconnected · Example", markup)
-        self.assertIn('foreground="#B3C1D1"', markup)
+        self.pane.status_bar._termia_connection_dot.set_markup.assert_called_with(
+            '<span foreground="#B3C1D1">●</span>',
+        )
         self.render()
         self.assertIn("Synthetic connection failure",
                       self.pane.status_label.set_tooltip_text.call_args.args[0])

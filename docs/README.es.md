@@ -54,7 +54,7 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   El atajo no detecta solicitudes de contraseña. La protección depende de
   Seguridad; consulta la [compatibilidad](STORAGE_MIGRATIONS.md) antes de actualizar.
 - Espacios de trabajo guardados y restauración opcional de la sesión anterior.
-- Arrastra un terminal desde cualquier punto de su barra de estado. Suéltalo
+- Arrastra un terminal acoplado desde su barra de estado. Suéltalo
   sobre otro panel de la misma pestaña para intercambiarlos, o mantén el puntero
   sobre otra pestaña hasta que se abra y suéltalo en el borde resaltado para
   moverlo allí como split. Puedes asignar atajos de intercambio en las
@@ -67,11 +67,12 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   de destino. Baja al terminal y suelta en el borde resaltado. Las sesiones
   activas y sus paneles se trasladan juntos. Suelta en la barra para reordenar
   o en el escritorio para abrir la pestaña en una ventana aparte con cabecera.
-- Suelta un split individual en el escritorio para abrirlo en una ventana
-  con barra de estado y controles de ventana. Para reanclarlo a una pestaña
-  existente, arrastra el nombre de la barra de estado sobre esa pestaña y
-  suéltalo en el borde resaltado. Arrastra el espacio vacío de la barra
-  de estado desacoplada para mover la ventana.
+- Elige **Desacoplar panel** en el menú de tres puntos de un terminal activo
+  para moverlo a su propia ventana. Si era el único panel, su pestaña sale
+  de la ventana principal. También puedes soltar el panel sobre el escritorio
+  si este acepta la suelta. Para volver a acoplarlo a una pestaña, arrastra
+  el punto de conexión al borde resaltado. Arrastra el texto de estado o la
+  zona vacía de la barra para mover la ventana.
 - Cada barra de estado muestra el nombre de la conexión y un indicador de
   estado con color; al pasar el ratón se ven los detalles del proceso o error.
   Los terminales locales muestran Iniciando, En ejecución o Finalizado y usan
@@ -81,7 +82,9 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   sigue eliminándolo; se conserva la opción de cerrar la pestaña automáticamente.
   El menú de tres puntos ofrece Finalizar terminal o Desconectar. El icono ↑
   oculta la barra y la flecha circular abre o reconecta una sesión finalizada.
-  En un split desacoplado, × cierra su ventana. Cada acción tiene una ayuda.
+  Un panel desacoplado no tiene cabecera. Su barra de estado incluye los
+  controles para minimizar, maximizar o restaurar, y cerrar la ventana.
+  Cada acción tiene una ayuda.
   Cuando está oculta, ↓ en la esquina superior derecha del terminal muestra
   la barra de ese panel. Preferencias de terminal reúne la visibilidad inicial
   de la barra y la opción del botón ↓, activada por defecto.

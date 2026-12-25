@@ -1194,7 +1194,9 @@ class TabsMixin:
         popover.popdown()
         self.tab_lifecycle_actions.duplicate_session(session)
 
-    def detach_tab(self, popover: Gtk.Popover | None, session: TerminalSession) -> None:
+    def detach_tab(
+        self, popover: Gtk.Popover | None, session: TerminalSession, *, detached_pane: bool = False,
+    ) -> None:
         if popover is not None:
             popover.popdown()
         if session.detached_window is not None:
@@ -1206,23 +1208,23 @@ class TabsMixin:
         previous_order = self.visible_sessions_in_tab_order()
         self.remove_session_from_main_view(session)
         self.focus_available_session_after_close(session.id, previous_order)
-        self.open_detached_session_window(session, show_titlebar=True)
+        self.open_detached_session_window(session, detached_pane=detached_pane)
 
-    def open_detached_session_window(self, session: TerminalSession, *, show_titlebar: bool) -> None:
+    def open_detached_session_window(self, session: TerminalSession, *, detached_pane: bool = False) -> None:
         window = Gtk.Window(
             title=session.title,
             application=self.get_application(),
         )
         if hasattr(window, "set_handle_menubar_accel"):
             window.set_handle_menubar_accel(False)
-        if show_titlebar:
-            titlebar = Gtk.HeaderBar()
-            titlebar.set_title_widget(Gtk.Label(label=session.title))
-            window.set_titlebar(titlebar)
-        else:
+        if detached_pane:
             # Keep GTK's client-side frame for resizing with no titlebar space.
             window.set_titlebar(Gtk.Box(visible=False))
             window.add_css_class(DETACHED_PANE_WINDOW_CLASS)
+        else:
+            titlebar = Gtk.HeaderBar()
+            titlebar.set_title_widget(Gtk.Label(label=session.title))
+            window.set_titlebar(titlebar)
         window.set_default_size(860, 520)
         session.page.add_css_class("termia-detached-surface")
         window.set_child(session.page)
@@ -1234,7 +1236,7 @@ class TabsMixin:
         self.sync_window_title_with_visible_session()
         window.connect("close-request", self.on_detached_window_close, session)
         window.present()
-        if not show_titlebar and window.get_settings().get_property("gtk-enable-animations"):
+        if detached_pane and window.get_settings().get_property("gtk-enable-animations"):
             self.highlight_detached_pane_window(window)
         log_event("tab.detached", session_id=session.id)
 

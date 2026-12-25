@@ -117,7 +117,7 @@ a standard GTK control does not justify crossing those boundaries.
 | 6 | Local-terminal profile context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/sidebar.py`; scoped actions |
 | 7 | Saved workspace context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/sidebar.py`; scoped actions |
 | 8 | Terminal-tab context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `src/termia/tabs.py`; clicked-session validation |
-| — | Tab and split detachment | `Gtk.DragSource`, `Gtk.DropTargetAsync`, `Gtk.Window`, `Gtk.WindowHandle`, and `Gtk.WindowControls` | `src/termia/tabs.py` and `src/termia/terminal_sessions.py`; desktop drops detach live content, while a detached split's name can be dragged to a split edge and the empty status-bar area moves its window |
+| — | Tab and pane detachment | `Gtk.DragSource`, `Gtk.DropTargetAsync`, `Gtk.PopoverMenu`, `Gtk.Window`, `Gtk.HeaderBar`, `Gtk.Label`, `Gtk.WindowHandle`, and `Gtk.WindowControls` | `src/termia/terminal_menus.py`, `src/termia/tabs.py`, and `src/termia/terminal_sessions.py`; detached tabs keep their title bar. The status menu detaches live panes, including the only pane in a tab. Drag the connection dot to re-dock the pane or the status text and empty area to move its window through native window handles |
 | — | Minimized terminals in a tab | `Gtk.MenuButton`, `Gtk.Popover`, `Gtk.ScrolledWindow`, `Gtk.Button`, `Gtk.DragSource` | `src/termia/tabs.py` and `src/termia/terminal_sessions.py`; native rows restore on activation and use the pane drag format for cross-tab drops. The grid button briefly highlights after minimization when GTK animations are enabled |
 | 9 | Note-list item context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; note identity and write guards |
 | 10 | Notes category context menu | `Gtk.PopoverMenu` with `Gio.Menu` | `termia-plugins/notes/src/termia_notes/notes_dialogs.py`; category identity and write guards |
@@ -245,5 +245,7 @@ native GTK widgets and layout. See `src/termia/file_transfer.py` and
 
 ### Split-pane reordering
 
-The status label uses a native GTK DragSource and the pane uses a native
-DropTarget. The existing Gtk.Paned controls still own divider resizing.
+Attached panes retain a `Gtk.DragSource` on the entire status bar. Only in an
+independently detached pane is that controller disabled and the `Gtk.DragSource`
+on the connection dot enabled. The pane uses a native drop target and
+the existing `Gtk.Paned` controls still own divider resizing.

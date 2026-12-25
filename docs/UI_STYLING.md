@@ -516,10 +516,14 @@ another tab shows its panes. Over an eligible terminal, a translucent overlay
 highlights the half that will receive the dragged tab. It uses the theme
 selection color at 12% opacity, with a 1px inset outline at 55% opacity.
 
-During a pane-name drag, GTK paints the actual status bar as the drag preview,
-using the same selection tint and opacity as a dragged tab. The eligible target
-pane retains its inset outline, which does not change pane allocation or divider
-thickness. The panes swap when dropped.
+During a drag from an attached pane’s status bar or a detached pane’s connection dot, GTK paints the entire status bar as the drag
+preview, using the same selection tint and opacity as a dragged tab. The
+eligible target pane retains its inset outline without changing pane allocation
+or divider thickness. Detached splits have a hidden title bar and retain
+GTK's resize frame. The status bar holds the window controls. Its status
+text, timer and empty space move the window through native window handles.
+In independently detached panes, the existing colored dot is the only active
+drag source for moving a pane; attached panes retain their original full-bar gesture.
 
 Each status bar occupies a separate row above its terminal. Custom appearance
 profiles can override the bar's foreground and background for each pane.
