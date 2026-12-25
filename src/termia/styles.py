@@ -66,7 +66,7 @@ def build_pane_status_css(
             f"{bar} > menubutton.termia-status-options > button",
             reveal,
         )
-        controls = (f"{bar} > label:not(.termia-command-completion-badge)", *buttons)
+        controls = (f"{bar} .termia-status-summary label", f"{bar} .termia-status-timer", *buttons)
         rules.append(f"{', '.join(controls)} {{ color: {foreground}; }}")
         hover = [f"{button}:hover:not(:disabled)" for button in buttons]
         hover.append(f"{reveal}:focus-visible:not(:disabled)")
@@ -144,7 +144,7 @@ def build_application_css(
         "border: 0; box-shadow: none; } "
         ".termia-terminal-stack { border: 0; box-shadow: none; } "
         ".termia-pane-status.active { background-color: alpha(@theme_selected_bg_color, 0.12); } "
-        ".termia-pane-status > label { min-width: 0; } "
+        ".termia-status-summary label, .termia-status-metadata label { min-width: 0; } "
         ".termia-status-reveal-container { margin: 4px 8px 0; } "
         ".termia-status-reveal:focus-visible { outline: none; box-shadow: none; } "
         ".termia-terminal-pane.in-split > .termia-pane-status { padding: 6px; } "
@@ -153,10 +153,11 @@ def build_application_css(
         f"color: {terminal_foreground}; border: 0; }} "
         "window:not(.termia-dark-glow) .termia-terminal-pane > .termia-pane-status.active { "
         f"background-color: mix({terminal_background}, {terminal_foreground}, 0.04); }} "
-        "window:not(.termia-dark-glow) .termia-pane-status > label:not(.termia-command-completion-badge) { "
+        "window:not(.termia-dark-glow) .termia-pane-status .termia-status-summary label, "
+        "window:not(.termia-dark-glow) .termia-pane-status .termia-status-timer { "
         f"color: {terminal_foreground}; }} "
-        "window:not(.termia-dark-glow) .termia-pane-status > label.dim-label { opacity: 1; } "
-        "window:not(.termia-dark-glow) .termia-pane-status > .termia-status-timer { "
+        "window:not(.termia-dark-glow) .termia-status-summary label.dim-label { opacity: 1; } "
+        "window:not(.termia-dark-glow) .termia-pane-status .termia-status-timer { "
         "font-family: monospace; font-size: 0.9em; opacity: 0.85; margin: 0 8px; } "
         "window:not(.termia-dark-glow) .termia-pane-status > button, "
         "window:not(.termia-dark-glow) .termia-pane-status > menubutton.termia-status-options > button, "
@@ -203,8 +204,8 @@ def build_application_css(
         ".termia-tab-label:hover { background: alpha(@theme_fg_color, 0.06); } "
         ".termia-tab-label.active { background: alpha(@theme_fg_color, 0.13); } "
         ".termia-command-completion-badge { font-weight: 700; margin: 0 3px; } "
-        ".termia-command-succeeded > .termia-command-completion-badge { color: #26965D; } "
-        ".termia-command-failed > .termia-command-completion-badge { color: #D34343; } "
+        ".termia-command-succeeded .termia-status-metadata > .termia-command-completion-badge { color: #26965D; } "
+        ".termia-command-failed .termia-status-metadata > .termia-command-completion-badge { color: #D34343; } "
         ".termia-terminal-pane.termia-command-succeeded { "
         "outline: 1px solid alpha(#26965D, 0.35); outline-offset: -1px; "
         "animation: termia-pane-command-success 1.6s ease-in-out 6; } "

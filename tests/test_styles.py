@@ -33,7 +33,7 @@ class SplitSeparatorStyleTests(unittest.TestCase):
         self.assertIn("min-height: 1px; margin: -8px 0 0; padding: 8px 0 0", css)
         self.assertIn("background-size: 100% 1px; background-position: bottom", css)
         self.assertIn("background-image: linear-gradient(#008712, #008712)", css)
-        self.assertIn(".termia-pane-status > label { min-width: 0; }", css)
+        self.assertIn(".termia-status-summary label, .termia-status-metadata label { min-width: 0; }", css)
         self.assertIn(
             ".termia-add-icon-badge { background: @theme_bg_color; border-radius: 999px; }",
             css,

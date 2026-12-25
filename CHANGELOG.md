@@ -4,7 +4,7 @@
 
 ### Added
 
-- Drag a live terminal pane by its status bar, hover another tab, and pick
+- Drag an attached live terminal pane by its status bar, hover another tab, and pick
   a destination pane and split edge to move it.
   SCP transfers and SFTP windows opened from that pane follow it.
   Pane swaps and split targets share a green preview, and the visible
@@ -80,8 +80,10 @@
 
 ### Fixed
 
-- Detach live splits from their status menu on GNOME Wayland, drag the entire
-  status bar to re-dock them, and move detached windows by their native title bar.
+- Detach live terminal panes, including the only pane in a tab, from their
+  status menu on GNOME Wayland. The detached pane has window controls in
+  its status bar and no visible title bar. Drag its connection dot to dock it
+  into a split, or drag the status text or empty space to move the window.
 
 - Keep a terminal tab or detached window open when a process cannot be
   signalled. Record subsequent SFTP activity under the current tab after a move.

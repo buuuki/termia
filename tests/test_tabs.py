@@ -179,21 +179,37 @@ class PaneStatusBarDragTests(unittest.TestCase):
         self.drop.get_drag.return_value = drag
         self.drop.get_formats.return_value = Gdk.ContentFormats.new([TERMINAL_PANE_DND_MIME_TYPE])
 
-    def test_drag_source_covers_the_status_bar_in_capture_phase(self):
+    def test_status_bar_drag_source_switches_only_when_independently_detached(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
             self.skipTest("GTK drag controllers require a graphical display")
         self.pane.container = Gtk.Box()
-        self.pane.status_bar = Gtk.Box()
         self.pane.ui_signals = SignalConnections()
-        self.pane.container.append(self.pane.status_bar)
-        self.pane.status_bar.append(Gtk.Button())
+        self.host.t = lambda key: key
+        self.host.should_show_session_status_bar = lambda: True
+        toolbar, status_label, timer, hide_button, disconnect_button = self.host.build_session_status_bar()
+        self.pane.status_bar = toolbar
+        self.pane.container.append(toolbar)
+        options = Gtk.MenuButton()
+        toolbar.append(options)
         self.host.configure_pane_reorder(self.source, self.pane)
 
-        controllers = self.pane.status_bar.observe_controllers()
-        registered = [controllers.get_item(index) for index in range(controllers.get_n_items())]
-        source = next(controller for controller in registered if isinstance(controller, Gtk.DragSource))
-        self.assertEqual(source.get_propagation_phase(), Gtk.PropagationPhase.CAPTURE)
-        self.assertEqual(source.get_button(), Gdk.BUTTON_PRIMARY)
+        dot = toolbar._termia_connection_dot
+        for widget in (dot.get_parent(), status_label, timer, hide_button, disconnect_button, options):
+            self.assertFalse(any(isinstance(controller, Gtk.DragSource)
+                                 for controller in widget.observe_controllers()))
+        bar_sources = [c for c in toolbar.observe_controllers() if isinstance(c, Gtk.DragSource)]
+        dot_sources = [c for c in dot.observe_controllers() if isinstance(c, Gtk.DragSource)]
+        self.assertEqual(len(bar_sources), 1)
+        self.assertEqual(len(dot_sources), 1)
+        bar_source, dot_source = bar_sources[0], dot_sources[0]
+        for source in (bar_source, dot_source):
+            self.assertEqual(source.get_button(), Gdk.BUTTON_PRIMARY)
+        for detached in (False, True, False):
+            self.host.update_detached_pane_controls(toolbar, detached)
+            self.assertEqual(bar_source.get_propagation_phase(),
+                             Gtk.PropagationPhase.NONE if detached else Gtk.PropagationPhase.CAPTURE)
+            self.assertEqual(dot_source.get_propagation_phase(),
+                             Gtk.PropagationPhase.CAPTURE if detached else Gtk.PropagationPhase.NONE)
 
     def test_single_pane_drag_uses_a_private_format(self):
         provider = self.host.prepare_terminal_pane_drag(self.pane)

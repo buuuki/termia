@@ -559,7 +559,7 @@ Focused automation:
   of an individual moved pane. Verify workspace layout capture and the pane
   limit when merging. Leave a third tab open and switch between the remaining
   tabs after the merge. The green destination highlight must stay cleared.
-- Drag a pane by its status bar and hover another tab in the main window
+- Drag an attached pane by its status bar and hover another tab in the main window
   until it opens. Only the visible destination tab must have a green drag
   highlight, and after the drop it must retain the normal selected style
   if more than one tab remains. Switch away and back to verify that the
@@ -568,8 +568,10 @@ Focused automation:
   and inserts the pane on that edge. Repeat with several splits. Release
   over the tab label or cancel with Escape: the source pane must stay in
   place, the original tab should be selected, and the preview must clear.
-  Start drags from the name, the empty area, and a button. A plain click
-  still operates the button, and dragging from it does not. Repeat with the
+  Verify attached panes still drag from the status text, timer and empty space.
+  Detach and reattach one, then repeat the same full-bar drag after reattachment.
+  Only an independently detached pane uses the connection dot exclusively for docking.
+  Verify menu and button activation with both pointer and keyboard. Repeat with the
   original pane, a nested split, and a single-pane tab. Check that the same
   shell and output survive, the source layout fills the gap, the last pane
   removes its old tab, and a full tab does not accept a drop.
@@ -599,22 +601,27 @@ Focused automation:
 - Right-click tab actions must keep working: duplicate, detach, and rename.
 - On Wayland, detach a tab with live nested splits from its context menu.
   On a desktop that accepts the drop, repeat by dragging the tab to the
-  desktop. The new window must retain its split arrangement and output.
+  desktop. The new window must retain its title bar, split arrangement, and
+  output.
   Cancel with Escape and try an invalid drop in Termia. Check that the tab
   stays attached and that ordinary tab reorder and merge still work.
-- Choose Detach pane from the three-dot menu of a live split, using both the
-  pointer and keyboard. Repeat on Wayland with Desktop Icons NG enabled.
-  Verify that the same shell opens in its own window, the sibling stays in
-  the tab, and inactive or single-pane sessions do not offer the action.
-  Where the desktop accepts drops, also detach a split by dragging it there.
-- Move the detached split by its title bar. Check the window controls, edge
-  resizing, and green outline pulse. Start separate re-dock drags from the
-  terminal name, the empty status-bar area, and a status-bar button; a normal
-  click must still operate that button. Hover a main-window tab and drop on
-  its highlighted split edge. Verify the same shell and output move into the
-  tab, the detached window closes, and SCP or SFTP follows the pane.
+- Choose Detach pane from the three-dot menu of a live terminal, using both
+  the pointer and keyboard. Repeat on Wayland with Desktop Icons NG enabled.
+  With several panes the sibling must stay in the tab. With only one pane
+  the original tab must leave the main window. The same shell must remain
+  active, and inactive or already detached panes must hide the action.
+  Where the desktop accepts drops, also detach both kinds of pane by
+  dragging them there.
+- Verify that the detached pane has no title bar. Move it from the status text,
+  timer and empty area of its status bar. Check edge and corner resizing, the green outline
+  pulse, and the minimize, maximize/restore, and close controls in its status
+  bar. To re-dock, drag from the connection dot, hover a main-window tab, and
+  drop on its highlighted split edge. Verify the same shell and output move
+  into the tab, the detached window closes, and SCP or SFTP follows the pane.
   Check SFTP diagnostics and cancellation in the destination tab. Repeat
-  with Escape, a full target, and SSH add-ons disabled.
+  with Escape, a full target, and SSH add-ons disabled. On GNOME Wayland with
+  Desktop Icons NG, verify that detaching and reattaching through the menus
+  remain available regardless of whether the desktop accepts a drop.
 - In a detached window, activate Reattach to main window directly from the
   terminal context menu. For an individually detached split, also try the
   status-bar options menu. Reattaching through a menu returns the same live
@@ -1512,7 +1519,9 @@ Focused automation:
   band in System/Light/Dark.
 - Showing pane status bars must not enlarge either the thin separator line or
   the draggable area; narrow panes may ellipsize the connection name while
-  keeping the timer and actions usable.
+  keeping the connection dot, timer and actions usable. Compare status-bar
+  height, dot colors and dot/text tooltips across running, starting and
+  finished states in standard themes and Retron.
 - In Retron, status bars use the terminal's saved foreground/background
   with secondary labels and compact native buttons, a capsule outline at
   1px/35%-opacity cyan and no active-state fill or halo. Labels/buttons use

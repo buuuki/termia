@@ -52,7 +52,7 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   The shortcut does not detect password prompts. Storage follows Security
   preferences; see [storage compatibility](docs/STORAGE_MIGRATIONS.md) before upgrading.
 - Saved workspaces and optional restoration of the previous session.
-- Drag a terminal by any part of its status bar. Drop it on another pane in
+- Drag an attached terminal by its status bar. Drop it on another pane in
   the same tab to swap places, or pause over another tab until it opens and
   drop on the highlighted edge to move the terminal there as a split.
   Directional swap shortcuts can be assigned in keyboard preferences.
@@ -64,11 +64,11 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   Running sessions and nested splits move together. Drop on the tab strip
   to reorder tabs, or drop the tab on the desktop to open it in a separate
   window with its title bar.
-- Choose **Detach pane** in a live split's three-dot menu to open it in
-  its own window. You can also drop the split on the desktop if the desktop
-  accepts the drop. To dock it into an existing tab, drag from anywhere on
-  its status bar and drop on the highlighted split edge. Drag the window's
-  title bar to move the window.
+- Choose **Detach pane** in a live terminal's three-dot menu to move it to
+  its own window. If it is the only pane, its tab leaves the main window.
+  You can also drop the pane on the desktop if the desktop accepts the drop.
+  To dock it into an existing tab, drag the connection dot to the highlighted
+  split edge. Drag the status text or empty space in the bar to move the window.
 - Per-pane status bars show the connection name and a colored session-state
   indicator; process and error details are available in the tooltip.
   Local terminals show Starting, Running or Finished and use End terminal /
@@ -77,7 +77,8 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   Disconnecting a split still removes it; automatic tab closure is unchanged.
   The three-dot menu offers End terminal or Disconnect. The ↑ icon hides
   the bar and the circular arrow opens or reconnects a finished session.
-  In a detached split, × in the title bar closes its window. Tooltips name each action.
+  A detached pane has no title bar. Its status bar has window controls
+  to minimize, maximize or restore, and close. Tooltips name each action.
   When hidden, ↓ in the terminal's upper-right corner reveals that pane's bar.
   Terminal preferences contains default bar visibility and the reveal-button
   option (enabled by default).

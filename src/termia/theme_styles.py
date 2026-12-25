@@ -292,11 +292,11 @@ def build_interaction_css(
          f"background-color: {terminal_background}; color: {terminal_foreground}; "
          f"border: {retron.BORDER_WIDTH:g}px solid alpha({accent}, {retron.FRAME_OPACITY:.2f}); border-radius: 999px; "
          "box-shadow: none; padding: 3px 12px; margin-bottom: 8px; font-size: 0.9em;")
-    rule(".termia-pane-status > label:not(.termia-command-completion-badge)",
+    rule(".termia-pane-status .termia-status-summary label,.termia-pane-status .termia-status-timer",
          f"color: {terminal_foreground}; opacity: 1;")
     rule(".termia-status-reveal-container",
          f"margin: {3 + retron.BORDER_WIDTH:g}px {12 + retron.BORDER_WIDTH:g}px 0; font-size: 0.9em;")
-    rule(".termia-pane-status > label,.termia-pane-status button,button.termia-status-reveal",
+    rule(".termia-status-summary label,.termia-status-metadata label,.termia-pane-status button,button.termia-status-reveal",
          'font-family: "Ubuntu Mono", "DejaVu Sans Mono", monospace;')
     rule(".termia-pane-status button,button.termia-status-reveal",
          f"background-image: none; background-color: transparent; color: {terminal_foreground}; "

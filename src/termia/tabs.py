@@ -1194,7 +1194,9 @@ class TabsMixin:
         popover.popdown()
         self.tab_lifecycle_actions.duplicate_session(session)
 
-    def detach_tab(self, popover: Gtk.Popover | None, session: TerminalSession) -> None:
+    def detach_tab(
+        self, popover: Gtk.Popover | None, session: TerminalSession, *, detached_pane: bool = False,
+    ) -> None:
         if popover is not None:
             popover.popdown()
         if session.detached_window is not None:
@@ -1206,7 +1208,7 @@ class TabsMixin:
         previous_order = self.visible_sessions_in_tab_order()
         self.remove_session_from_main_view(session)
         self.focus_available_session_after_close(session.id, previous_order)
-        self.open_detached_session_window(session)
+        self.open_detached_session_window(session, detached_pane=detached_pane)
 
     def open_detached_session_window(self, session: TerminalSession, *, detached_pane: bool = False) -> None:
         window = Gtk.Window(
@@ -1215,12 +1217,14 @@ class TabsMixin:
         )
         if hasattr(window, "set_handle_menubar_accel"):
             window.set_handle_menubar_accel(False)
-        titlebar = Gtk.HeaderBar()
-        titlebar.set_title_widget(Gtk.Label(label=session.title))
         if detached_pane:
-            titlebar.set_decoration_layout(":minimize,maximize,close")
+            # Keep GTK's client-side frame for resizing with no titlebar space.
+            window.set_titlebar(Gtk.Box(visible=False))
             window.add_css_class(DETACHED_PANE_WINDOW_CLASS)
-        window.set_titlebar(titlebar)
+        else:
+            titlebar = Gtk.HeaderBar()
+            titlebar.set_title_widget(Gtk.Label(label=session.title))
+            window.set_titlebar(titlebar)
         window.set_default_size(860, 520)
         session.page.add_css_class("termia-detached-surface")
         window.set_child(session.page)
