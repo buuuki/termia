@@ -80,6 +80,9 @@
 
 ### Fixed
 
+- Set `TERM=xterm-256color` for embedded local and SSH terminals regardless of
+  the launcher's terminal type (#656).
+
 - Restore minimized terminal panes by dragging them to a split edge in the
   same or another tab. Update the dock preview as the pointer changes edges
   on GNOME Wayland.
