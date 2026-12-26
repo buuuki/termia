@@ -62,7 +62,7 @@ en [#613](https://github.com/buuuki/termia/issues/613).
 - Usa **Minimizar terminal** en la barra de estado para ocultar un split
   mientras la sesión sigue activa. Abre el menú con el icono de cuadrícula
   de su pestaña y selecciona el terminal para recuperarlo, o arrástralo
-  desde ese menú hasta el borde de un panel de otra pestaña.
+  desde ese menú hasta el borde de un panel de la misma pestaña o de otra.
 - Para fusionar pestañas, arrastra la de origen y mantén el puntero sobre la
   de destino. Baja al terminal y suelta en el borde resaltado. Las sesiones
   activas y sus paneles se trasladan juntos. Suelta en la barra para reordenar

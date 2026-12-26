@@ -858,7 +858,7 @@ class TabsMixin:
     def pane_split_destination(self, drop: Gdk.Drop, x: float, y: float):
         source = self.dragged_terminal_pane(drop)
         target = self.visible_drop_session()
-        if source is None or target is None or target is source[0]:
+        if source is None or target is None:
             return None
         location = self.split_drop_location(target, x, y)
         if location is not None:

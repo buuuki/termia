@@ -80,6 +80,10 @@
 
 ### Fixed
 
+- Restore minimized terminal panes by dragging them to a split edge in the
+  same or another tab. Update the dock preview as the pointer changes edges
+  on GNOME Wayland.
+
 - Detach live terminal panes, including the only pane in a tab, from their
   status menu on GNOME Wayland. The detached pane has window controls in
   its status bar and no visible title bar. Drag its connection dot to dock it
