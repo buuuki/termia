@@ -69,7 +69,7 @@ def build_terminal_environment(ls_colors: str) -> list[str]:
     env = dict(os.environ)
     env["LS_COLORS"] = ls_colors
     env.setdefault("COLORTERM", "truecolor")
-    env.setdefault("TERM", "xterm-256color")
+    env["TERM"] = "xterm-256color"
     return [f"{key}={value}" for key, value in env.items()]
 
 

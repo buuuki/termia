@@ -1,9 +1,12 @@
+import os
 import unittest
+from unittest.mock import patch
 
 from termia.models import TerminalSettings
 from termia.terminal_config import (
     build_bash_rcfile_shell_command,
     build_local_prompt_shell_command,
+    build_terminal_environment,
     normalize_split_layout,
     normalized_prompt_template,
     prompt_template_with_datetime,
@@ -14,6 +17,22 @@ from termia.terminal_config import (
 
 
 class TerminalConfigTests(unittest.TestCase):
+    def test_terminal_environment_sets_vte_term_independently_of_parent(self) -> None:
+        for inherited_term in (None, "dumb", "screen"):
+            with self.subTest(inherited_term=inherited_term):
+                parent = {"LANG": "C.UTF-8", "LS_COLORS": "old", "COLORTERM": "24bit"}
+                if inherited_term is not None:
+                    parent["TERM"] = inherited_term
+
+                with patch.dict(os.environ, parent, clear=True):
+                    environment = build_terminal_environment("di=34")
+                    self.assertEqual(dict(os.environ), parent)
+
+                self.assertCountEqual(
+                    environment,
+                    ["TERM=xterm-256color", "LS_COLORS=di=34", "COLORTERM=24bit", "LANG=C.UTF-8"],
+                )
+
     def test_custom_local_prompt_defaults_to_soft_white(self) -> None:
         settings = TerminalSettings()
 
