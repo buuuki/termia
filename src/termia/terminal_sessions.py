@@ -1822,6 +1822,17 @@ class TerminalSessionsMixin:
             preview = Gtk.WidgetPaintable.new(preview_widget).get_current_image()
             controller.set_icon(preview, preview_widget.get_width() // 2, preview_widget.get_height() // 2)
 
+            if popover is not None:
+                # The menu's input grab can obstruct the Wayland drop target.
+                # Take the drag icon snapshot before dismissing the menu.
+                def dismiss_drag_menu():
+                    active = self.split_pane_drag
+                    if active is not None and active.drag == drag:
+                        popover.popdown()
+                    return GLib.SOURCE_REMOVE
+
+                GLib.idle_add(dismiss_drag_menu)
+
         def end(_controller, drag, delete_data):
             active = self.finish_terminal_pane_drag(drag)
             if active is not None and not delete_data and not self.shutdown_in_progress:
@@ -1887,7 +1898,7 @@ class TerminalSessionsMixin:
         self.clear_pane_tab_hover()
         self.clear_tab_merge_preview()
         self.set_tab_drag_destination(None)
-        if active.popover is not None:
+        if active.popover is not None and active.popover.get_visible():
             active.popover.popdown()
         return active
 
@@ -1997,9 +2008,13 @@ class TerminalSessionsMixin:
         self, source: TerminalSession, pane: TerminalPane, target: TerminalSession | None,
         *, destination: TerminalPane | None = None,
     ) -> TerminalPane | None:
-        if (target is None or target is source or target.detached_window is not None
-                or self.session_registry.get(target.id) is not target or len(target.panes) >= MAX_TERMINAL_PANES
+        if (target is None or target.detached_window is not None
+                or self.session_registry.get(target.id) is not target
                 or not self.can_move_live_terminal_pane(source, pane)):
+            return None
+        if target is source and not pane.minimized:
+            return None
+        if target is not source and len(target.panes) >= MAX_TERMINAL_PANES:
             return None
         return next((candidate for candidate in target.active_panes()
                      if (destination is None or candidate is destination)
@@ -2036,10 +2051,15 @@ class TerminalSessionsMixin:
         if not self.replace_terminal_pane(container, split):
             return False
 
-        source_had_minimized = self.release_live_terminal_pane(source, pane)
-        self.adopt_live_split_pane(target, pane)
-        target.active_terminal_ids.add(id(terminal))
-        self.reassign_pane_transfers(pane, target)
+        if source is target:
+            self.remove_live_pane_from_layout(source, pane)
+            pane.minimized = False
+            pane.container.add_css_class("in-split")
+        else:
+            source_had_minimized = self.release_live_terminal_pane(source, pane)
+            self.adopt_live_split_pane(target, pane)
+            target.active_terminal_ids.add(id(terminal))
+            self.reassign_pane_transfers(pane, target)
 
         container.add_css_class("in-split")
         first, second = (pane.container, container) if direction in {"left", "up"} else (container, pane.container)
@@ -2049,18 +2069,17 @@ class TerminalSessionsMixin:
         SplitPaneController.restore_ancestor_positions(positions)
         GLib.idle_add(SplitPaneController.restore_ancestor_positions, positions)
 
-        self.refresh_source_after_pane_move(source, source_had_minimized)
-        self.update_terminal_minimize_buttons(target)
+        if source is target:
+            self.update_minimized_terminal_panes(target)
+        else:
+            self.refresh_source_after_pane_move(source, source_had_minimized)
+            self.update_terminal_minimize_buttons(target)
         self.update_tab_command_completion(target)
         self.set_active_session(target.id)
         terminal.grab_focus()
         return True
 
-    def release_live_terminal_pane(self, source: TerminalSession, pane: TerminalPane) -> bool:
-        terminal = pane.terminal
-        was_root = terminal is source.terminal
-        source_had_minimized = any(item.minimized for item in source.panes.values())
-        replacement = self.pane_to_promote(source, pane) if was_root else None
+    def remove_live_pane_from_layout(self, source: TerminalSession, pane: TerminalPane) -> None:
         if len(source.panes) == 1:
             source.page.remove(pane.container)
         else:
@@ -2070,6 +2089,13 @@ class TerminalSessionsMixin:
             self.replace_split_container(parent, sibling)
             if not isinstance(sibling, Gtk.Paned) and sibling.get_parent() is source.page:
                 sibling.remove_css_class("in-split")
+
+    def release_live_terminal_pane(self, source: TerminalSession, pane: TerminalPane) -> bool:
+        terminal = pane.terminal
+        was_root = terminal is source.terminal
+        source_had_minimized = any(item.minimized for item in source.panes.values())
+        replacement = self.pane_to_promote(source, pane) if was_root else None
+        self.remove_live_pane_from_layout(source, pane)
 
         if was_root:
             self.save_root_history_on_pane(source, pane)

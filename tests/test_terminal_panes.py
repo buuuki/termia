@@ -1256,6 +1256,60 @@ class TerminalPaneStateTests(unittest.TestCase):
                 host.cancel_file_transfers(target.id, close_dialog=True)
                 moving_transfer.cancel_active_transfer.assert_called_once_with(close_dialog=True)
 
+    def test_minimized_pane_can_move_within_its_tab_without_reassigning_the_live_session(self):
+        if not Gtk.init_check() or Gdk.Display.get_default() is None:
+            self.skipTest("GTK split layout requires a graphical display")
+
+        for minimize_root in (False, True):
+            with self.subTest(minimize_root=minimize_root):
+                root = make_pane(Mock(), "root", process=TerminalProcess(1, 1, 1, "1"))
+                child = make_pane(Mock(), "child", process=TerminalProcess(2, 2, 2, "2"))
+                root.container, child.container = Gtk.Box(), Gtk.Box()
+                old_split = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+                old_split.set_start_child(root.container)
+                old_split.set_end_child(child.container)
+                session = make_session(root.terminal, root)
+                session.child_process = root.child_process
+                session.panes[id(child.terminal)] = child
+                session.active_terminal_ids.add(id(child.terminal))
+                session.split_processes[id(child.terminal)] = child.child_process
+                session.page = Gtk.Box()
+                session.page.append(old_split)
+                root.session_ref = child.session_ref = ref(session)
+                moving, destination = (root, child) if minimize_root else (child, root)
+                moving.input_locked = True
+                moving.minimized = True
+                moving.container.set_visible(False)
+
+                host = TerminalSessionsMixin()
+                host.session_registry = SessionRegistry([session])
+                host.shutdown_in_progress = False
+                host.set_focus = Mock()
+                host.set_active_session = Mock()
+                host.update_minimized_panes_menu = Mock()
+                host.update_tab_command_completion = Mock()
+                host.reassign_pane_transfers = Mock()
+
+                self.assertTrue(host.move_terminal_pane_to_tab(
+                    session, moving, session.id, destination=destination, direction="right",
+                ))
+
+                split = session.page.get_first_child()
+                self.assertIsNot(split, old_split)
+                self.assertEqual(split.get_orientation(), Gtk.Orientation.HORIZONTAL)
+                self.assertIs(split.get_start_child(), destination.container)
+                self.assertIs(split.get_end_child(), moving.container)
+                self.assertIs(session.terminal, root.terminal)
+                self.assertIs(session.child_process, root.child_process)
+                self.assertIs(session.split_processes[id(child.terminal)], child.child_process)
+                self.assertIs(session.pane_for_terminal(moving.terminal), moving)
+                self.assertIs(moving.session_ref(), session)
+                self.assertFalse(moving.minimized)
+                self.assertTrue(moving.container.get_visible())
+                self.assertTrue(moving.input_locked)
+                host.reassign_pane_transfers.assert_not_called()
+                self.assertIsNone(host.pane_move_destination(session, moving, session))
+
     def test_detach_eligibility_requires_a_visible_movable_pane_in_the_main_window(self):
         pane = make_pane(Mock(), "moving")
         sibling = make_pane(Mock(), "remaining")

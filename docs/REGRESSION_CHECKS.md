@@ -584,12 +584,20 @@ Focused automation:
   same terminal and divider. Repeat with nested splits and two minimized
   panes. Verify the last visible pane cannot be minimized, and closing or
   moving the last visible pane restores a surviving minimized pane.
-- Drag a minimized row from the grid menu, hover a different tab, and drop
-  it on a green split edge. Confirm the same terminal appears visibly at
-  the target and the source count drops. Cancel with Escape and attempt a
-  drop on a full tab. The canceled terminal must remain minimized in its
-  source. Check this on Wayland, including keyboard activation of a row,
-  detaching a tab with minimized panes, and closing the owning tab.
+- Drag a minimized row from the grid menu to a visible pane in its own tab.
+  Repeat with another tab by hovering its label before moving over its panes.
+  The grid menu must close when dragging starts. Move across several edges
+  and panes before releasing. The green preview must follow the pointer, and
+  the same terminal must appear at the final edge with the minimized count
+  reduced. A full tab may receive its own minimized panes, but it must reject
+  a pane from another tab. After Escape or a rejected drop the original
+  terminal must remain minimized and the preview must clear. Immediately
+  reopen the grid and drag the same row again. Repeat several times, moving
+  across multiple edges before each cancellation. Each new drag must start
+  immediately, the final drop must move the same terminal, and the console
+  must remain free of GTK drop-target warnings and criticals. Check on GNOME
+  Wayland, including keyboard activation of a row, detaching a tab with
+  minimized panes, and closing the owning tab.
 - With at least twelve tabs overflowing a narrow window, drag one repeatedly
   across the visible tabs, pause at both strip edges to scroll, leave the header
   and return, then drop. Repeat in both directions without GTK aborts. Scrolling

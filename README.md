@@ -58,7 +58,8 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   Directional swap shortcuts can be assigned in keyboard preferences.
 - Use **Minimize terminal** in the status bar to hide a split while its
   session keeps running. Open the grid icon on its tab and select the terminal
-  to restore it, or drag it from that menu to a split edge in another tab.
+  to restore it, or drag it from that menu to a split edge in the same or
+  another tab.
 - Merge terminal tabs by dragging the source tab and pausing over the
   destination tab. Move into the terminal and drop on the highlighted edge.
   Running sessions and nested splits move together. Drop on the tab strip

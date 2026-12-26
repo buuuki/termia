@@ -399,6 +399,41 @@ class PaneStatusBarDragTests(unittest.TestCase):
             self.source, self.pane, "target", destination=destination, direction="up",
         )
 
+    def test_minimized_drag_dismisses_its_menu_after_capturing_the_icon(self):
+        row, popover, drag_source, drag = (MagicMock() for _ in range(4))
+        drag.get_formats().contain_mime_type.return_value = False
+        with (
+            patch("termia.terminal_sessions.Gtk.DragSource", return_value=drag_source),
+            patch("termia.terminal_sessions.Gtk.WidgetPaintable.new") as paintable,
+            patch("termia.terminal_sessions.GLib.idle_add") as schedule,
+        ):
+            self.host.install_terminal_pane_drag(row, self.pane, popover=popover)
+            begin = next(callback for (signal, callback), _ in drag_source.connect.call_args_list
+                         if signal == "drag-begin")
+            begin(drag_source, drag)
+
+        paintable.assert_called_once_with(row)
+        drag_source.set_icon.assert_called_once()
+        popover.popdown.assert_not_called()
+        self.assertIs(self.host.split_pane_drag.drag, drag)
+        schedule.call_args.args[0]()
+        popover.popdown.assert_called_once_with()
+
+    def test_minimized_pane_drop_can_use_a_split_edge_in_the_original_tab(self):
+        self.pane.minimized = True
+        self.host.visible_sessions_in_tab_order = lambda: [self.source]
+        destination = object()
+        self.host.split_drop_location = MagicMock(return_value=(destination, "right"))
+
+        with patch("termia.tabs.GLib.idle_add") as schedule:
+            self.assertTrue(self.host.on_pane_split_drop(None, self.drop, 1, 0))
+
+        self.drop.finish.assert_called_once_with(Gdk.DragAction.MOVE)
+        schedule.call_args.args[0]()
+        self.host.move_terminal_pane_to_tab.assert_called_once_with(
+            self.source, self.pane, self.source.id, destination=destination, direction="right",
+        )
+
     def test_pane_split_drop_rejects_foreign_drag_or_full_destination(self):
         self.host.visible_terminal_page.return_value = self.target.page
         self.host.split_drop_location = MagicMock(return_value=(object(), "left"))

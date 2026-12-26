@@ -62,7 +62,8 @@ a [#613](https://github.com/buuuki/termia/issues/613).
 - Fes servir **Minimitza el terminal** a la barra d’estat per amagar un
   panell dividit mentre la sessió continua activa. Obre el menú amb la icona
   de quadrícula de la seva pestanya i selecciona el terminal per recuperar-lo,
-  o arrossega’l des del menú fins a la vora d’un panell d’una altra pestanya.
+  o arrossega’l des del menú fins a la vora d’un panell de la mateixa pestanya
+  o d’una altra.
 - Per fusionar pestanyes, arrossega la d’origen i mantén el punter sobre la de
   destinació. Baixa al terminal i deixa anar la pestanya a la vora ressaltada.
   Les sessions actives i els seus panells es mouen junts. Deixa anar la pestanya
