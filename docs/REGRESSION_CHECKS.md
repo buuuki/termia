@@ -635,8 +635,21 @@ Focused automation:
   status-bar options menu. Reattaching through a menu returns the same live
   session to the main tab strip as a tab.
 - In GNOME Wayland, resize a floating detached split and fold its content using
-  the status-bar button. The window must shrink to its controls without a blank
-  terminal area. Restore by keyboard and verify the previous height, shell,
+  the status-bar button. With GTK animations enabled, the bottom edge should
+  rise smoothly toward the bar and descend smoothly when restoring. Reverse
+  both movements with the button and check for jumps. Change focus and try
+  restoring or re-docking before it ends. Verify the restored pane remains
+  visible at its original height when floating. With animations disabled,
+  folding and restoring should appear immediate. The window must shrink to its controls without a blank
+  terminal area. Try resizing the folded window from its bottom edge and a
+  corner. Its size must stay fixed while its status bar still allows moving
+  it. Compare the three control positions before and after folding in two
+  themes. Maximize should remain visible but disabled while folded, including
+  on double-clicking the window handle. Check minimize and close still work.
+  Unfold it, verify native maximize and restore, resize both dimensions and
+  repeat the fold/unfold cycle. Re-dock and verify the window controls disappear
+  from the attached pane.
+  Restore by keyboard and verify the previous height, shell,
   scrollback and input lock. Leave the first split folded, focus a second
   detached split, and fold it too. Both windows must stay compact when they
   lose focus, with no blank area below either status bar. Unfold both and

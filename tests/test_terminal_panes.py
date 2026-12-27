@@ -1376,7 +1376,7 @@ class TerminalPaneStateTests(unittest.TestCase):
                 )
                 terminal_host.wrap_terminal_in_scroller = lambda widget: widget
                 terminal_host.pane_visual_appearance = lambda _pane: None
-                pane.status_bar, label, *_ = terminal_host.build_session_status_bar()
+                pane.status_bar, label, _, hide_bar, _ = terminal_host.build_session_status_bar()
                 pane.container = terminal_host.build_terminal_pane(pane.status_bar, Gtk.Box())
                 session.page.append(pane.container)
                 dot = pane.status_bar._termia_connection_dot
@@ -1401,9 +1401,40 @@ class TerminalPaneStateTests(unittest.TestCase):
                     self.assertIs(metadata_handle.get_child(), metadata)
                     self.assertIs(dot.get_parent(), summary)
                     self.assertIs(controls.get_parent(), pane.status_bar)
-                    self.assertIsInstance(controls, Gtk.WindowControls)
-                    self.assertEqual(controls.get_decoration_layout(), ":minimize,maximize,close")
+                    self.assertIsInstance(controls, Gtk.Box)
+                    self.assertTrue(controls.get_homogeneous())
                     self.assertIs(fold_button.get_parent(), pane.status_bar)
+                    self.assertIs(controls.get_next_sibling(), hide_bar)
+                    self.assertIs(pane.status_bar.get_last_child(), hide_bar)
+                    minimize = controls.get_first_child()
+                    slot = minimize.get_next_sibling()
+                    close = slot.get_next_sibling()
+                    self.assertIsInstance(slot, Gtk.Stack)
+                    native = slot.get_child_by_name("native")
+                    maximize = slot.get_child_by_name("disabled")
+                    self.assertIsInstance(native, Gtk.WindowControls)
+                    self.assertEqual(native.get_decoration_layout(), ":maximize")
+                    self.assertIsInstance(minimize, Gtk.WindowControls)
+                    self.assertEqual(minimize.get_decoration_layout(), ":minimize")
+                    self.assertIsInstance(maximize, Gtk.Button)
+                    self.assertFalse(maximize.get_sensitive())
+                    self.assertIsInstance(close, Gtk.WindowControls)
+                    self.assertEqual(close.get_decoration_layout(), ":close")
+                    centers = []
+                    for resizable in (True, False, True):
+                        window.set_resizable(resizable)
+                        self.assertIs(slot.get_visible_child(), native if resizable else maximize)
+                        self.assertTrue(minimize.get_visible())
+                        self.assertTrue(close.get_visible())
+                        self.assertTrue(fold_button.get_visible())
+                        _, width, *_ = controls.measure(Gtk.Orientation.HORIZONTAL, -1)
+                        _, height, *_ = controls.measure(Gtk.Orientation.VERTICAL, width)
+                        controls.allocate(width, height, -1, None)
+                        allocations = [widget.get_allocation() for widget in (minimize, slot, close)]
+                        self.assertTrue(all(rect.width > 0 for rect in allocations))
+                        centers.append([rect.x + rect.width / 2 for rect in allocations])
+                    self.assertEqual(centers[0], centers[1])
+                    self.assertEqual(centers[1], centers[2])
 
                     session.detached_window = None
                     host.update_terminal_minimize_buttons(session)
@@ -1412,6 +1443,7 @@ class TerminalPaneStateTests(unittest.TestCase):
                     self.assertIsNone(text_handle.get_parent())
                     self.assertIsNone(metadata_handle.get_parent())
                     self.assertIsNone(controls.get_parent())
+                    self.assertIs(pane.status_bar.get_last_child(), hide_bar)
                     self.assertFalse(fold_button.get_visible())
                 else:
                     self.assertIsInstance(window.get_titlebar(), Gtk.HeaderBar)
@@ -1420,30 +1452,42 @@ class TerminalPaneStateTests(unittest.TestCase):
                     self.assertIs(metadata.get_parent(), pane.status_bar)
                     self.assertIsNone(getattr(pane.status_bar, "_termia_detached_pane_controls", None))
 
-    def test_wayland_fold_preserves_scrollbar_policy_across_completion_and_cancellation(self):
-        for cancel in (False, True):
-            with self.subTest(cancel=cancel):
-                surface = Mock(spec=Gdk.Toplevel)
-                surface.get_state.return_value = Gdk.ToplevelState(0)
-                window = Mock()
-                window.get_surface.return_value = surface
-                window.get_mapped.return_value = True
-                window.get_default_size.return_value = (860, 367)
-                window.add_tick_callback.return_value = 5
-                scroller = Mock(spec=Gtk.ScrolledWindow)
-                scroller.get_policy.return_value = (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-                content = Mock(spec=Gtk.Overlay)
-                content.get_child.return_value = scroller
-                pane = make_pane(Mock(), "terminal")
-                pane.container = Mock()
-                pane.container.get_last_child.return_value = content
-                pane.status_bar = Mock()
-                pane.status_bar.get_visible.return_value = True
-                session = make_session(pane.terminal, pane)
-                session.detached_window = window
-                host = TabsMixin()
-                host.update_detached_pane_fold_button = Mock()
-                host.set_pane_status_bar_visibility = Mock()
+    def make_detached_fold_fixture(self, animate):
+        surface = Mock(spec=Gdk.Toplevel)
+        surface.get_state.return_value = Gdk.ToplevelState(0)
+        window = Mock()
+        window.termia_expanded_size = None
+        window.termia_fold_preparation = None
+        window.termia_unfolding = False
+        window.get_surface.return_value = surface
+        window.get_mapped.return_value = True
+        window.get_default_size.return_value = (860, 367)
+        window.get_resizable.return_value = True
+        window.termia_unfolded_resizable = True
+        window.get_height.return_value = 367
+        window.add_tick_callback.return_value = 5
+        window.get_settings.return_value.get_property.return_value = animate
+        scroller = Mock(spec=Gtk.ScrolledWindow)
+        scroller.get_policy.return_value = (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        content = Mock(spec=Gtk.Overlay)
+        content.get_child.return_value = scroller
+        pane = make_pane(Mock(), "terminal")
+        pane.container = Mock()
+        pane.container.get_last_child.return_value = content
+        pane.status_bar = Mock()
+        pane.status_bar.get_visible.return_value = True
+        pane.status_bar.measure.return_value = (38, 38, -1, -1)
+        session = make_session(pane.terminal, pane)
+        session.detached_window = window
+        host = TabsMixin()
+        host.update_detached_pane_fold_button = Mock()
+        host.set_pane_status_bar_visibility = Mock()
+        return host, session, pane, window, content, scroller
+
+    def test_wayland_fold_preserves_geometry_and_scrollbar_policy(self):
+        for animate, cancel in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(animate=animate, cancel=cancel):
+                host, session, pane, window, content, scroller = self.make_detached_fold_fixture(animate)
                 events = Mock()
                 events.attach_mock(content.set_visible, "visible")
                 events.attach_mock(scroller.set_policy, "policy")
@@ -1455,30 +1499,111 @@ class TerminalPaneStateTests(unittest.TestCase):
                 ):
                     host.fold_detached_pane_content(session, pane)
                     frame = window.add_tick_callback.call_args.args[0]
-                    self.assertTrue(frame(window, None))
+                    clock = Mock()
+                    clock.get_frame_time.return_value = 1_000_000
+                    self.assertTrue(frame(window, clock))
                     self.assertEqual(events.mock_calls, [
                         call.policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.EXTERNAL),
                     ])
 
+                    if animate:
+                        self.assertTrue(frame(window, clock))
+                        clock.get_frame_time.return_value += 50_000
+                        self.assertTrue(frame(window, clock))
+                        width, first_height = window.set_default_size.call_args.args
+                        self.assertEqual(width, 860)
+                        self.assertLess(first_height, 367)
+                        clock.get_frame_time.return_value += 50_000
+                        self.assertTrue(frame(window, clock))
+                        width, next_height = window.set_default_size.call_args.args
+                        self.assertEqual(width, 860)
+                        self.assertLess(next_height, first_height)
+                        self.assertGreater(next_height, 38)
+                        content.set_visible.assert_not_called()
+                        verify.assert_not_called()
+
+                    events.reset_mock()
                     if cancel:
                         host.restore_detached_pane_content(window, pane)
                         window.remove_tick_callback.assert_called_once_with(5)
-                        self.assertEqual(events.mock_calls[1:], [
+                        self.assertEqual(events.mock_calls, [
                             call.policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC),
                             call.visible(True),
                             call.resize(860, 367),
                         ])
                         verify.assert_not_called()
                     else:
-                        self.assertFalse(frame(window, None))
-                        self.assertEqual(events.mock_calls[1:], [
+                        clock.get_frame_time.return_value += 1_000_000
+                        self.assertFalse(frame(window, clock))
+                        self.assertEqual(events.mock_calls, [
                             call.visible(False),
                             call.policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC),
                             call.resize(860, -1),
                         ])
                         verify.assert_called_once()
+                        window.set_resizable.assert_called_once_with(False)
+                        if animate:
+                            window.get_height.return_value = 38
+                            host.fold_detached_pane_content(session, pane, unfold=True)
+                            window.set_resizable.assert_called_with(True)
+                            stale_check = verify.call_args.args[1]
+                            self.assertFalse(stale_check())
+                            unfold = window.add_tick_callback.call_args.args[0]
+                            self.assertTrue(unfold(window, clock))
+                            self.assertTrue(unfold(window, clock))
+                            clock.get_frame_time.return_value += 50_000
+                            self.assertTrue(unfold(window, clock))
+                            _, growing_height = window.set_default_size.call_args.args
+                            self.assertTrue(38 < growing_height < 367)
+                            clock.get_frame_time.return_value += 500_000
+                            self.assertFalse(unfold(window, clock))
+                            window.set_default_size.assert_called_with(860, 367)
+                            content.set_visible.assert_called_with(True)
+                            pane.terminal.grab_focus.assert_called_once()
 
                 self.assertIsNone(window.termia_fold_preparation)
+
+    def test_unfold_can_reverse_a_partial_fold_from_the_current_height(self):
+        host, session, pane, window, content, _scroller = self.make_detached_fold_fixture(True)
+        clock = Mock()
+        clock.get_frame_time.return_value = 1_000_000
+        with patch("termia.tabs.GdkWayland", None), patch("termia.tabs.GLib.timeout_add"):
+            host.fold_detached_pane_content(session, pane)
+            fold = window.add_tick_callback.call_args.args[0]
+            self.assertTrue(fold(window, clock))
+            clock.get_frame_time.return_value += 70_000
+            self.assertTrue(fold(window, clock))
+            _, partial_height = window.set_default_size.call_args.args
+            self.assertTrue(38 < partial_height < 367)
+
+            window.get_height.return_value = partial_height
+            window.set_default_size.reset_mock()
+            host.fold_detached_pane_content(session, pane, unfold=True)
+            window.remove_tick_callback.assert_called_with(5)
+            self.assertFalse(fold(window, clock))
+            unfold = window.add_tick_callback.call_args.args[0]
+            self.assertTrue(unfold(window, clock))
+            window.set_default_size.assert_called_with(860, partial_height)
+            clock.get_frame_time.return_value += 50_000
+            self.assertTrue(unfold(window, clock))
+            _, growing_height = window.set_default_size.call_args.args
+            self.assertTrue(partial_height < growing_height < 367)
+            clock.get_frame_time.return_value += 500_000
+            self.assertFalse(unfold(window, clock))
+            window.set_default_size.assert_called_with(860, 367)
+            content.set_visible.assert_called_with(True)
+            self.assertIsNone(window.termia_expanded_size)
+
+    def test_unfold_with_animations_disabled_restores_immediately(self):
+        host, session, pane, window, content, _scroller = self.make_detached_fold_fixture(False)
+        window.termia_expanded_size = (860, 367)
+        window.termia_unfolded_bar_visible = True
+        window.get_height.return_value = 38
+        host.fold_detached_pane_content(session, pane, unfold=True)
+        window.add_tick_callback.assert_not_called()
+        content.set_visible.assert_called_with(True)
+        window.set_default_size.assert_called_with(860, 367)
+        self.assertIsNone(window.termia_expanded_size)
 
     def test_independently_detached_pane_can_redock_as_a_live_split(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
