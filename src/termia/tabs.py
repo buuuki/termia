@@ -19,10 +19,21 @@ from .menu_selection import clear_initial_menu_selection
 from .styles import TERMINAL_NOTICE_DURATION_MS
 from .ui_state import SignalConnections, TerminalPane, TerminalSession
 
+try:
+    gi.require_version("GdkWayland", "4.0")
+    from gi.repository import GdkWayland
+except (ImportError, ValueError):
+    GdkWayland = None
+
 TERMINAL_TAB_DND_MIME_TYPE = "application/x-termia-terminal-tab-id"
 TERMINAL_PANE_DND_MIME_TYPE = "application/x-termia-terminal-pane"
 DESKTOP_DROP_MIME_TYPE = "application/x-rootwindow-drop"
 DETACHED_PANE_WINDOW_CLASS = "termia-detached-pane-window"
+DETACHED_PANE_CONSTRAINED_STATES = (
+    Gdk.ToplevelState.MAXIMIZED | Gdk.ToplevelState.FULLSCREEN | Gdk.ToplevelState.TILED
+    | Gdk.ToplevelState.TOP_TILED | Gdk.ToplevelState.BOTTOM_TILED
+    | Gdk.ToplevelState.LEFT_TILED | Gdk.ToplevelState.RIGHT_TILED
+)
 
 
 def is_unclaimed_desktop_drop(drag: Gdk.Drag, reason: Gdk.DragCancelReason) -> bool:
@@ -1235,10 +1246,133 @@ class TabsMixin:
         self.update_session_tab_bar_visibility()
         self.sync_window_title_with_visible_session()
         window.connect("close-request", self.on_detached_window_close, session)
+        if detached_pane:
+            window.connect("realize", self.watch_detached_pane_geometry, session)
         window.present()
         if detached_pane and window.get_settings().get_property("gtk-enable-animations"):
             self.highlight_detached_pane_window(window)
         log_event("tab.detached", session_id=session.id)
+
+    def watch_detached_pane_geometry(self, window: Gtk.Window, session: TerminalSession) -> None:
+        surface = window.get_surface()
+        if isinstance(surface, Gdk.Toplevel):
+            surface.connect("notify::state", self.update_detached_pane_fold_availability, session)
+            self.update_detached_pane_fold_availability(surface, None, session)
+
+    def update_detached_pane_fold_availability(self, surface, _property, session: TerminalSession) -> None:
+        window = session.detached_window
+        if window is None or window.get_surface() != surface:
+            return
+        pane = session.pane_for_terminal(session.terminal)
+        if pane is None or pane.retired:
+            return
+        button = getattr(pane.status_bar, "_termia_fold_button", None)
+        if button is None:
+            return
+        state = surface.get_state()
+        floating = not bool(state & DETACHED_PANE_CONSTRAINED_STATES)
+        preparing = getattr(window, "termia_fold_preparation", None) is not None
+        if not floating or (preparing and state & Gdk.ToplevelState.MINIMIZED):
+            self.restore_detached_pane_content(window, pane)
+        button.set_sensitive(floating)
+
+    def fold_detached_pane_content(self, session: TerminalSession, pane: TerminalPane) -> None:
+        window = session.detached_window
+        if window is None:
+            return
+        surface = window.get_surface()
+        if not isinstance(surface, Gdk.Toplevel) or surface.get_state() & DETACHED_PANE_CONSTRAINED_STATES:
+            return
+        content = pane.container.get_last_child()
+        if not isinstance(content, Gtk.Overlay):
+            return
+
+        expanded_size = tuple(window.get_default_size())
+        window.termia_expanded_size = expanded_size
+        window.termia_unfolded_bar_visible = pane.status_bar.get_visible()
+        pane.status_bar.set_visible(True)
+        self.update_detached_pane_fold_button(pane, folded=True)
+        pane.status_bar._termia_fold_button.grab_focus()
+
+        def verify_compact_height() -> bool:
+            if (session.detached_window is window and not pane.retired and window.get_mapped()
+                    and getattr(window, "termia_expanded_size", None) is expanded_size):
+                _minimum, natural, *_ = session.page.measure(
+                    Gtk.Orientation.VERTICAL, session.page.get_width(),
+                )
+                if session.page.get_height() > natural + 2:
+                    self.restore_detached_pane_content(window, pane, focus=True)
+            return GLib.SOURCE_REMOVE
+
+        def compact() -> None:
+            content.set_visible(False)
+            self.finish_detached_pane_fold_preparation(window)
+            window.set_default_size(expanded_size[0], -1)
+            GLib.timeout_add(500, verify_compact_height)
+
+        scroller = content.get_child()
+        if (GdkWayland is None or not isinstance(surface, GdkWayland.WaylandToplevel)
+                or not isinstance(scroller, Gtk.ScrolledWindow)):
+            compact()
+            return
+        policies = scroller.get_policy()
+        if policies[1] not in (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.ALWAYS):
+            compact()
+            return
+
+        # Advertise the smaller minimum while the terminal is still visible.
+        # Request the compact geometry in the following frame so Mutter
+        # processes the new minimum before constraining the new size.
+        scroller.set_policy(policies[0], Gtk.PolicyType.EXTERNAL)
+        content.queue_draw()
+        preparation_frame_seen = False
+
+        def compact_after_preparation(_widget, _clock) -> bool:
+            nonlocal preparation_frame_seen
+            if getattr(window, "termia_expanded_size", None) is not expanded_size:
+                return GLib.SOURCE_REMOVE
+            if session.detached_window is not window or pane.retired:
+                self.finish_detached_pane_fold_preparation(window)
+                return GLib.SOURCE_REMOVE
+            if (not window.get_mapped() or window.get_surface() != surface
+                    or surface.get_state() & (DETACHED_PANE_CONSTRAINED_STATES | Gdk.ToplevelState.MINIMIZED)):
+                self.finish_detached_pane_fold_preparation(window)
+                self.restore_detached_pane_content(window, pane)
+                return GLib.SOURCE_REMOVE
+            if not preparation_frame_seen:
+                preparation_frame_seen = True
+                return GLib.SOURCE_CONTINUE
+            compact()
+            return GLib.SOURCE_REMOVE
+
+        tick_id = window.add_tick_callback(compact_after_preparation)
+        window.termia_fold_preparation = (tick_id, scroller, policies)
+
+    @staticmethod
+    def finish_detached_pane_fold_preparation(window: Gtk.Window, *, cancel_tick: bool = False) -> None:
+        preparation = getattr(window, "termia_fold_preparation", None)
+        if preparation is None:
+            return
+        window.termia_fold_preparation = None
+        tick_id, scroller, policies = preparation
+        if cancel_tick:
+            window.remove_tick_callback(tick_id)
+        scroller.set_policy(*policies)
+
+    def restore_detached_pane_content(
+        self, window: Gtk.Window | None, pane: TerminalPane, *, focus: bool = False,
+    ) -> None:
+        expanded_size = getattr(window, "termia_expanded_size", None)
+        if expanded_size is None:
+            return
+        window.termia_expanded_size = None
+        self.finish_detached_pane_fold_preparation(window, cancel_tick=True)
+        pane.container.get_last_child().set_visible(True)
+        self.set_pane_status_bar_visibility(pane, window.termia_unfolded_bar_visible)
+        self.update_detached_pane_fold_button(pane, folded=False)
+        window.set_default_size(*expanded_size)
+        if focus:
+            pane.terminal.grab_focus()
 
     @staticmethod
     def highlight_detached_pane_window(window: Gtk.Window) -> None:
@@ -1259,6 +1393,10 @@ class TabsMixin:
             return False
         if not getattr(window, "termia_close_pending", False):
             window.termia_close_pending = True
+            if getattr(window, "termia_fold_preparation", None) is not None:
+                pane = session.pane_for_terminal(session.terminal)
+                if pane is not None:
+                    self.restore_detached_pane_content(window, pane)
             GLib.idle_add(self.finish_detached_window_close, window, session)
         return True
 
@@ -1280,6 +1418,8 @@ class TabsMixin:
         window = session.detached_window
         if window is None or not self.session_registry.contains(session.id):
             return
+        if getattr(window, "termia_expanded_size", None) is not None:
+            self.restore_detached_pane_content(window, session.pane_for_terminal(session.terminal))
         window.set_child(None)
         session.page.remove_css_class("termia-detached-surface")
         session.detached_window = None

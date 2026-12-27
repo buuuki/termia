@@ -356,12 +356,18 @@ class TerminalSessionsMixin:
         host_ref, terminal_ref = weakref.ref(self), terminal.weak_ref()
         minimize_button.connect("clicked", TerminalSessionsMixin.on_minimize_terminal, host_ref, terminal_ref)
         toolbar._termia_minimize_button = minimize_button
+        fold_button = Gtk.Button(visible=False)
+        fold_button.add_css_class("termia-status-hide")
+        fold_button.set_size_request(-1, 18)
+        fold_button.connect("clicked", TerminalSessionsMixin.on_toggle_detached_pane_content, host_ref, terminal_ref)
+        toolbar._termia_fold_button = fold_button
         popover = Gtk.PopoverMenu.new_from_model(Gio.Menu())
         toolbar._termia_terminal_options_popover = popover
         options.set_popover(popover)
         toolbar.insert_child_after(options, toolbar.get_first_child())
         toolbar.insert_child_after(lock_button, hide_bar_button.get_prev_sibling())
         toolbar.insert_child_after(minimize_button, hide_bar_button.get_prev_sibling())
+        toolbar.insert_child_after(fold_button, minimize_button)
         reveal = Gtk.Button()
         reveal.add_css_class("termia-status-reveal")
         reveal.set_size_request(-1, 18)
@@ -464,6 +470,38 @@ class TerminalSessionsMixin:
             self.update_detached_pane_controls(
                 pane.status_bar, detached_pane and pane.terminal is session.terminal and not pane.retired,
             )
+            fold_button = getattr(pane.status_bar, "_termia_fold_button", None)
+            if isinstance(fold_button, Gtk.Button):
+                was_detached_pane = fold_button.get_visible()
+                fold_button.set_visible(detached_pane and not pane.retired)
+                self.update_detached_pane_fold_button(
+                    pane, folded=getattr(window, "termia_expanded_size", None) is not None,
+                )
+                if detached_pane or was_detached_pane:
+                    self.update_pane_status_bar_reveal(pane, self.pane_visual_appearance(pane))
+
+    def update_detached_pane_fold_button(self, pane: TerminalPane, *, folded: bool) -> None:
+        key = "restore_detached_pane_content" if folded else "fold_detached_pane_content"
+        icon = "view-restore-symbolic" if folded else "go-top-symbolic"
+        self.set_status_button_action(pane.status_bar._termia_fold_button, self.t(key), icon)
+
+    @staticmethod
+    def on_toggle_detached_pane_content(_button, host_ref, terminal_ref) -> None:
+        host, terminal = host_ref(), terminal_ref()
+        if host is None or terminal is None or host.shutdown_in_progress:
+            return
+        for session in host.session_registry.sessions():
+            if not is_detached_pane_session(session):
+                continue
+            pane = session.pane_for_terminal(terminal)
+            if pane is None or pane.retired:
+                continue
+            window = session.detached_window
+            if getattr(window, "termia_expanded_size", None) is None:
+                host.fold_detached_pane_content(session, pane)
+            else:
+                host.restore_detached_pane_content(window, pane, focus=True)
+            return
 
     @staticmethod
     def update_detached_pane_controls(toolbar: Gtk.Box, enabled: bool) -> None:
@@ -2056,6 +2094,8 @@ class TerminalSessionsMixin:
             pane.minimized = False
             pane.container.add_css_class("in-split")
         else:
+            if getattr(source.detached_window, "termia_expanded_size", None) is not None:
+                self.restore_detached_pane_content(source.detached_window, pane)
             source_had_minimized = self.release_live_terminal_pane(source, pane)
             self.adopt_live_split_pane(target, pane)
             target.active_terminal_ids.add(id(terminal))
@@ -2366,6 +2406,8 @@ class TerminalSessionsMixin:
         terminal: Vte.Terminal,
     ) -> None:
         pane = self.pane_state(session, terminal)
+        if getattr(session.detached_window, "termia_expanded_size", None) is not None:
+            self.restore_detached_pane_content(session.detached_window, pane)
         self.set_pane_status_bar_visibility(pane, False)
         terminal.grab_focus()
 
@@ -2375,6 +2417,12 @@ class TerminalSessionsMixin:
         if isinstance(pane, TerminalPane) and pane.status_bar_visibility_before_completion is not None:
             pane.status_bar_visibility_before_completion = visible
             visible = True
+
+        if isinstance(pane.container, Gtk.Widget):
+            window = pane.container.get_root()
+            if getattr(window, "termia_expanded_size", None) is not None:
+                window.termia_unfolded_bar_visible = visible
+                return
 
         parent_getter = getattr(pane.container, "get_parent", None)
         parent = parent_getter() if callable(parent_getter) else None
@@ -2405,6 +2453,9 @@ class TerminalSessionsMixin:
             pane.appearance_status_bar_visible = show_bar
             self.set_pane_status_bar_visibility(pane, show_bar)
 
+        self.update_pane_status_bar_reveal(pane, appearance)
+
+    def update_pane_status_bar_reveal(self, pane: TerminalPane, appearance: TerminalAppearance | None) -> None:
         show_button = appearance.show_status_bar_button if appearance is not None else None
         if show_button is None:
             show_button = self.store.data.terminal.show_status_bar_button
@@ -2412,7 +2463,9 @@ class TerminalSessionsMixin:
         if isinstance(overlay, Gtk.Overlay):
             container = overlay.get_last_child()
             if container is not None and container.has_css_class("termia-status-reveal-container"):
-                container.set_visible(show_button)
+                root = pane.container.get_root()
+                detached_pane = isinstance(root, Gtk.Window) and root.has_css_class(DETACHED_PANE_WINDOW_CLASS)
+                container.set_visible(show_button or detached_pane)
 
     def change_terminal_font_size(self, pane: TerminalPane, delta: int) -> None:
         if pane.retired:
