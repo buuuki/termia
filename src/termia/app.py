@@ -161,7 +161,7 @@ class TermiaWindow(
         # Recovery must complete before registering a window or loading add-ons.
         store = ConnectionStore(DATA_FILE)
         super().__init__(application=app, title="Termia")
-        self.set_default_size(1000, 620)
+        self.set_default_size(744, 416)
         if hasattr(self, "set_handle_menubar_accel"):
             self.set_handle_menubar_accel(False)
 

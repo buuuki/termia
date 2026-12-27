@@ -63,6 +63,8 @@
 
 ### Changed
 
+- Open the main window at 744 × 416 logical pixels by default (#657).
+
 - Use a title-bar gray for the Tools and Minimized Terminals menus in Dark
   mode. Share the lighter highlight across Termia menus, including Notes
   and SFTP, and selected options in dropdowns.
