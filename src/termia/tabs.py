@@ -29,6 +29,7 @@ TERMINAL_TAB_DND_MIME_TYPE = "application/x-termia-terminal-tab-id"
 TERMINAL_PANE_DND_MIME_TYPE = "application/x-termia-terminal-pane"
 DESKTOP_DROP_MIME_TYPE = "application/x-rootwindow-drop"
 DETACHED_PANE_WINDOW_CLASS = "termia-detached-pane-window"
+DETACHED_FOLD_DURATION_US = 320_000
 DETACHED_PANE_CONSTRAINED_STATES = (
     Gdk.ToplevelState.MAXIMIZED | Gdk.ToplevelState.FULLSCREEN | Gdk.ToplevelState.TILED
     | Gdk.ToplevelState.TOP_TILED | Gdk.ToplevelState.BOTTOM_TILED
@@ -1276,7 +1277,9 @@ class TabsMixin:
             self.restore_detached_pane_content(window, pane)
         button.set_sensitive(floating)
 
-    def fold_detached_pane_content(self, session: TerminalSession, pane: TerminalPane) -> None:
+    def fold_detached_pane_content(
+        self, session: TerminalSession, pane: TerminalPane, *, unfold: bool = False,
+    ) -> None:
         window = session.detached_window
         if window is None:
             return
@@ -1287,11 +1290,27 @@ class TabsMixin:
         if not isinstance(content, Gtk.Overlay):
             return
 
-        expanded_size = tuple(window.get_default_size())
+        animate = window.get_settings().get_property("gtk-enable-animations")
+        if unfold and not animate:
+            self.restore_detached_pane_content(window, pane, focus=True)
+            return
+
+        saved = getattr(window, "termia_expanded_size", None)
+        if saved is None:
+            width, height = window.get_default_size()
+            start_height = height
+            window.termia_unfolded_bar_visible = pane.status_bar.get_visible()
+            window.termia_unfolded_resizable = window.get_resizable()
+        else:
+            width, height = saved
+            start_height = window.get_height()
+            self.finish_detached_pane_fold_preparation(window, cancel_tick=True)
+        # A fresh identity invalidates delayed compact checks from earlier toggles.
+        expanded_size = (width, height)
         window.termia_expanded_size = expanded_size
-        window.termia_unfolded_bar_visible = pane.status_bar.get_visible()
+        window.termia_unfolding = unfold
         pane.status_bar.set_visible(True)
-        self.update_detached_pane_fold_button(pane, folded=True)
+        self.update_detached_pane_fold_button(pane, folded=not unfold)
         pane.status_bar._termia_fold_button.grab_focus()
 
         def verify_compact_height() -> bool:
@@ -1308,27 +1327,39 @@ class TabsMixin:
             content.set_visible(False)
             self.finish_detached_pane_fold_preparation(window)
             window.set_default_size(expanded_size[0], -1)
+            window.set_resizable(False)
             GLib.timeout_add(500, verify_compact_height)
 
         scroller = content.get_child()
-        if (GdkWayland is None or not isinstance(surface, GdkWayland.WaylandToplevel)
-                or not isinstance(scroller, Gtk.ScrolledWindow)):
-            compact()
-            return
-        policies = scroller.get_policy()
-        if policies[1] not in (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.ALWAYS):
+        policies = None
+        if (GdkWayland is not None and isinstance(surface, GdkWayland.WaylandToplevel)
+                and isinstance(scroller, Gtk.ScrolledWindow)):
+            original = scroller.get_policy()
+            if original[1] in (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.ALWAYS):
+                policies = original
+
+        if not animate and policies is None:
             compact()
             return
 
         # Advertise the smaller minimum while the terminal is still visible.
         # Request the compact geometry in the following frame so Mutter
         # processes the new minimum before constraining the new size.
-        scroller.set_policy(policies[0], Gtk.PolicyType.EXTERNAL)
-        content.queue_draw()
-        preparation_frame_seen = False
+        if policies is not None:
+            scroller.set_policy(policies[0], Gtk.PolicyType.EXTERNAL)
+            content.queue_draw()
+        if unfold:
+            window.set_resizable(window.termia_unfolded_resizable)
+            window.set_default_size(width, start_height)
+            content.set_visible(True)
+        prepare_minimum = policies is not None
+        start_time = None
+        target_height = height
+        if animate and not unfold:
+            _, target_height, *_ = pane.status_bar.measure(Gtk.Orientation.VERTICAL, width)
 
-        def compact_after_preparation(_widget, _clock) -> bool:
-            nonlocal preparation_frame_seen
+        def advance_fold(_widget, clock) -> bool:
+            nonlocal prepare_minimum, start_time
             if getattr(window, "termia_expanded_size", None) is not expanded_size:
                 return GLib.SOURCE_REMOVE
             if session.detached_window is not window or pane.retired:
@@ -1339,13 +1370,27 @@ class TabsMixin:
                 self.finish_detached_pane_fold_preparation(window)
                 self.restore_detached_pane_content(window, pane)
                 return GLib.SOURCE_REMOVE
-            if not preparation_frame_seen:
-                preparation_frame_seen = True
+            if prepare_minimum:
+                prepare_minimum = False
                 return GLib.SOURCE_CONTINUE
-            compact()
+            if animate and start_height != target_height:
+                now = clock.get_frame_time()
+                if start_time is None:
+                    start_time = now
+                progress = (now - start_time) / DETACHED_FOLD_DURATION_US
+                if progress < 1:
+                    eased = progress * progress * (3 - 2 * progress)
+                    next_height = start_height + round((target_height - start_height) * eased)
+                    window.set_default_size(width, next_height)
+                    return GLib.SOURCE_CONTINUE
+            if unfold:
+                self.finish_detached_pane_fold_preparation(window)
+                self.restore_detached_pane_content(window, pane, focus=True)
+            else:
+                compact()
             return GLib.SOURCE_REMOVE
 
-        tick_id = window.add_tick_callback(compact_after_preparation)
+        tick_id = window.add_tick_callback(advance_fold)
         window.termia_fold_preparation = (tick_id, scroller, policies)
 
     @staticmethod
@@ -1357,7 +1402,8 @@ class TabsMixin:
         tick_id, scroller, policies = preparation
         if cancel_tick:
             window.remove_tick_callback(tick_id)
-        scroller.set_policy(*policies)
+        if policies is not None:
+            scroller.set_policy(*policies)
 
     def restore_detached_pane_content(
         self, window: Gtk.Window | None, pane: TerminalPane, *, focus: bool = False,
@@ -1366,7 +1412,9 @@ class TabsMixin:
         if expanded_size is None:
             return
         window.termia_expanded_size = None
+        window.termia_unfolding = False
         self.finish_detached_pane_fold_preparation(window, cancel_tick=True)
+        window.set_resizable(getattr(window, "termia_unfolded_resizable", True))
         pane.container.get_last_child().set_visible(True)
         self.set_pane_status_bar_visibility(pane, window.termia_unfolded_bar_visible)
         self.update_detached_pane_fold_button(pane, folded=False)

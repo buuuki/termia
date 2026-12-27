@@ -4,6 +4,14 @@
 
 ### Added
 
+- Animate detached panes folding into the status bar and expanding back to
+  their previous height with a gentle start and stop over 320 ms.
+  Press the button during motion to reverse direction
+  when GTK animations are enabled. Lock the folded window size while keeping
+  the status bar draggable. Dim the maximize icon on a transparent background
+  while preserving all three window controls' positions. Keep
+  the status bar hide button at the trailing edge when detaching a pane (#662).
+
 - Fold the terminal content of a detached split from its status bar while
   keeping the session live. Restore the previous height or re-dock the
   same terminal from the compact window. Keep folded windows compact when

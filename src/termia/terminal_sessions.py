@@ -242,6 +242,7 @@ class TerminalSessionsMixin:
         timer_label = Gtk.Label(label="00:00:00")
         timer_label.add_css_class("termia-status-timer")
         focus_button = Gtk.Button()
+        toolbar._termia_hide_bar_button = focus_button
         self.set_status_button_action(focus_button, self.t("hide_status_bar"), "pan-up-symbolic")
         focus_button.add_css_class("termia-status-hide")
         focus_button.set_size_request(-1, 18)
@@ -475,7 +476,8 @@ class TerminalSessionsMixin:
                 was_detached_pane = fold_button.get_visible()
                 fold_button.set_visible(detached_pane and not pane.retired)
                 self.update_detached_pane_fold_button(
-                    pane, folded=getattr(window, "termia_expanded_size", None) is not None,
+                    pane, folded=(getattr(window, "termia_expanded_size", None) is not None
+                                  and not getattr(window, "termia_unfolding", False)),
                 )
                 if detached_pane or was_detached_pane:
                     self.update_pane_status_bar_reveal(pane, self.pane_visual_appearance(pane))
@@ -497,10 +499,9 @@ class TerminalSessionsMixin:
             if pane is None or pane.retired:
                 continue
             window = session.detached_window
-            if getattr(window, "termia_expanded_size", None) is None:
-                host.fold_detached_pane_content(session, pane)
-            else:
-                host.restore_detached_pane_content(window, pane, focus=True)
+            unfold = (getattr(window, "termia_expanded_size", None) is not None
+                      and not getattr(window, "termia_unfolding", False))
+            host.fold_detached_pane_content(session, pane, unfold=unfold)
             return
 
     @staticmethod
@@ -521,8 +522,41 @@ class TerminalSessionsMixin:
                 handle.set_child(content)
                 parent.insert_child_after(handle, previous)
                 handles.append(handle)
-            buttons = Gtk.WindowControls(side=Gtk.PackType.END, decoration_layout=":minimize,maximize,close")
-            toolbar.append(buttons)
+            buttons = Gtk.Box(css_name="windowcontrols", homogeneous=True)
+            buttons.add_css_class("end")
+            hide_bar_button = toolbar._termia_hide_bar_button
+            toolbar.insert_child_after(buttons, hide_bar_button.get_prev_sibling())
+            # The outer row owns the theme's spacing and end margin. Each
+            # action keeps its slot when GTK removes native maximize on fold.
+            slot_style = Gtk.CssProvider()
+            slot_style.load_from_string("windowcontrols { margin: 0; padding: 0; }")
+
+            def native_control(action: str) -> Gtk.WindowControls:
+                group = Gtk.WindowControls(side=Gtk.PackType.END, decoration_layout=f":{action}")
+                group.get_style_context().add_provider(slot_style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+                return group
+
+            buttons.append(native_control("minimize"))
+            slot = Gtk.Stack()
+            buttons.append(slot)
+            slot.add_named(native_control("maximize"), "native")
+            maximize = Gtk.Button(icon_name="window-maximize-symbolic", sensitive=False, valign=Gtk.Align.CENTER)
+            maximize.set_tooltip_text(GLib.dgettext("gtk40", "Maximize"))
+            maximize.add_css_class("titlebutton")
+            maximize.add_css_class("maximize")
+            maximize.add_css_class("termia-folded-maximize")
+            provider = Gtk.CssProvider()
+            provider.load_from_string(
+                ".termia-folded-maximize { min-width: 0; min-height: 0; padding: 0; "
+                "border: 0; box-shadow: none; background: transparent; }"
+            )
+            maximize.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            slot.add_named(maximize, "disabled")
+            buttons.append(native_control("close"))
+            window = toolbar.get_root()
+            if isinstance(window, Gtk.Window):
+                window.bind_property("resizable", slot, "visible-child-name", GObject.BindingFlags.SYNC_CREATE,
+                                     lambda _binding, allowed: "native" if allowed else "disabled")
             toolbar._termia_detached_pane_controls = (*handles, buttons)
         else:
             text_handle, metadata_handle, buttons = controls
