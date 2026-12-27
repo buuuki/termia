@@ -5,7 +5,7 @@ import unittest
 from functools import partial
 from types import SimpleNamespace
 from typing import ClassVar
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from weakref import ref
 
 import gi
@@ -1371,11 +1371,18 @@ class TerminalPaneStateTests(unittest.TestCase):
                 terminal_host = TerminalSessionsMixin()
                 terminal_host.t = lambda key: key
                 terminal_host.should_show_session_status_bar = lambda: True
+                terminal_host.store = SimpleNamespace(
+                    data=SimpleNamespace(terminal=SimpleNamespace(show_status_bar_button=False)),
+                )
+                terminal_host.wrap_terminal_in_scroller = lambda widget: widget
+                terminal_host.pane_visual_appearance = lambda _pane: None
                 pane.status_bar, label, *_ = terminal_host.build_session_status_bar()
-                session.page.append(pane.status_bar)
+                pane.container = terminal_host.build_terminal_pane(pane.status_bar, Gtk.Box())
+                session.page.append(pane.container)
                 dot = pane.status_bar._termia_connection_dot
                 summary = dot.get_parent()
                 metadata = pane.status_bar._termia_status_metadata
+                fold_button = pane.status_bar._termia_fold_button
                 host = Mock()
                 host.get_application.return_value = None
                 host.update_terminal_minimize_buttons = terminal_host.update_terminal_minimize_buttons
@@ -1384,6 +1391,7 @@ class TerminalPaneStateTests(unittest.TestCase):
                 window = session.detached_window
                 self.addCleanup(window.destroy)
                 self.assertEqual(window.has_css_class(DETACHED_PANE_WINDOW_CLASS), detached_pane)
+                self.assertEqual(fold_button.get_visible(), detached_pane)
                 if detached_pane:
                     self.assertFalse(window.get_titlebar().get_visible())
                     text_handle, metadata_handle, controls = pane.status_bar._termia_detached_pane_controls
@@ -1395,6 +1403,7 @@ class TerminalPaneStateTests(unittest.TestCase):
                     self.assertIs(controls.get_parent(), pane.status_bar)
                     self.assertIsInstance(controls, Gtk.WindowControls)
                     self.assertEqual(controls.get_decoration_layout(), ":minimize,maximize,close")
+                    self.assertIs(fold_button.get_parent(), pane.status_bar)
 
                     session.detached_window = None
                     host.update_terminal_minimize_buttons(session)
@@ -1403,12 +1412,73 @@ class TerminalPaneStateTests(unittest.TestCase):
                     self.assertIsNone(text_handle.get_parent())
                     self.assertIsNone(metadata_handle.get_parent())
                     self.assertIsNone(controls.get_parent())
+                    self.assertFalse(fold_button.get_visible())
                 else:
                     self.assertIsInstance(window.get_titlebar(), Gtk.HeaderBar)
                     self.assertTrue(window.get_titlebar().get_visible())
                     self.assertIs(label.get_parent(), summary)
                     self.assertIs(metadata.get_parent(), pane.status_bar)
                     self.assertIsNone(getattr(pane.status_bar, "_termia_detached_pane_controls", None))
+
+    def test_wayland_fold_preserves_scrollbar_policy_across_completion_and_cancellation(self):
+        for cancel in (False, True):
+            with self.subTest(cancel=cancel):
+                surface = Mock(spec=Gdk.Toplevel)
+                surface.get_state.return_value = Gdk.ToplevelState(0)
+                window = Mock()
+                window.get_surface.return_value = surface
+                window.get_mapped.return_value = True
+                window.get_default_size.return_value = (860, 367)
+                window.add_tick_callback.return_value = 5
+                scroller = Mock(spec=Gtk.ScrolledWindow)
+                scroller.get_policy.return_value = (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+                content = Mock(spec=Gtk.Overlay)
+                content.get_child.return_value = scroller
+                pane = make_pane(Mock(), "terminal")
+                pane.container = Mock()
+                pane.container.get_last_child.return_value = content
+                pane.status_bar = Mock()
+                pane.status_bar.get_visible.return_value = True
+                session = make_session(pane.terminal, pane)
+                session.detached_window = window
+                host = TabsMixin()
+                host.update_detached_pane_fold_button = Mock()
+                host.set_pane_status_bar_visibility = Mock()
+                events = Mock()
+                events.attach_mock(content.set_visible, "visible")
+                events.attach_mock(scroller.set_policy, "policy")
+                events.attach_mock(window.set_default_size, "resize")
+
+                with (
+                    patch("termia.tabs.GdkWayland", SimpleNamespace(WaylandToplevel=Gdk.Toplevel)),
+                    patch("termia.tabs.GLib.timeout_add") as verify,
+                ):
+                    host.fold_detached_pane_content(session, pane)
+                    frame = window.add_tick_callback.call_args.args[0]
+                    self.assertTrue(frame(window, None))
+                    self.assertEqual(events.mock_calls, [
+                        call.policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.EXTERNAL),
+                    ])
+
+                    if cancel:
+                        host.restore_detached_pane_content(window, pane)
+                        window.remove_tick_callback.assert_called_once_with(5)
+                        self.assertEqual(events.mock_calls[1:], [
+                            call.policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC),
+                            call.visible(True),
+                            call.resize(860, 367),
+                        ])
+                        verify.assert_not_called()
+                    else:
+                        self.assertFalse(frame(window, None))
+                        self.assertEqual(events.mock_calls[1:], [
+                            call.visible(False),
+                            call.policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC),
+                            call.resize(860, -1),
+                        ])
+                        verify.assert_called_once()
+
+                self.assertIsNone(window.termia_fold_preparation)
 
     def test_independently_detached_pane_can_redock_as_a_live_split(self):
         if not Gtk.init_check() or Gdk.Display.get_default() is None:
@@ -1421,6 +1491,11 @@ class TerminalPaneStateTests(unittest.TestCase):
         destination = make_pane(Mock(), "target", process=TerminalProcess(2, 2, 2, "2"))
         for pane in (moving, destination):
             pane.container = Gtk.Box()
+        moving.status_bar = Gtk.Box()
+        moving.status_bar._termia_fold_button = Gtk.Button(visible=False)
+        moving.container.append(moving.status_bar)
+        content = Gtk.Overlay(visible=False)
+        moving.container.append(content)
         source = make_session(moving.terminal, moving)
         source.id = "detached"
         source.child_process = moving.child_process
@@ -1438,8 +1513,11 @@ class TerminalPaneStateTests(unittest.TestCase):
         self.addCleanup(window.destroy)
         window.set_child(source.page)
         source.detached_window = window
+        window.termia_expanded_size = (860, 520)
+        window.termia_unfolded_bar_visible = False
 
         host = Host()
+        host.t = lambda key: key
         host.session_registry = SessionRegistry([source, target])
         host.shutdown_in_progress = False
         host.visible_sessions_in_tab_order = lambda: [target]
@@ -1462,6 +1540,9 @@ class TerminalPaneStateTests(unittest.TestCase):
         self.assertTrue(formats.contain_mime_type(TERMINAL_PANE_DND_MIME_TYPE))
         self.assertFalse(formats.contain_mime_type(DESKTOP_DROP_MIME_TYPE))
         process = moving.child_process
+        host.toast_label = Mock()
+        self.assertFalse(host.move_terminal_pane_to_tab(source, moving, "missing"))
+        self.assertFalse(content.get_visible())
         self.assertTrue(host.move_terminal_pane_to_tab(
             source, moving, target.id, destination=destination, direction="left",
         ))
@@ -1473,6 +1554,8 @@ class TerminalPaneStateTests(unittest.TestCase):
         self.assertIs(target.split_processes[id(moving.terminal)], process)
         self.assertTrue(moving.history_start_recorded)
         self.assertTrue(moving.input_locked)
+        self.assertTrue(content.get_visible())
+        self.assertFalse(moving.status_bar.get_visible())
         self.assertIsNone(host.session_registry.get(source.id))
         self.assertIsNone(source.detached_window)
         self.assertIsNone(window.get_child())

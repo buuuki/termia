@@ -73,6 +73,10 @@ en [#613](https://github.com/buuuki/termia/issues/613).
   si este acepta la suelta. Para volver a acoplarlo a una pestaña, arrastra
   el punto de conexión al borde resaltado. Arrastra el texto de estado o la
   zona vacía de la barra para mover la ventana.
+- Usa **Plegar contenido del terminal** en la barra de estado de un split
+  desacoplado flotante para mantener la sesión activa en una ventana compacta.
+  Usa **Restaurar contenido del terminal** para recuperar la altura anterior.
+  También puedes volver a acoplar el split mientras está plegado.
 - Cada barra de estado muestra el nombre de la conexión y un indicador de
   estado con color; al pasar el ratón se ven los detalles del proceso o error.
   Los terminales locales muestran Iniciando, En ejecución o Finalizado y usan

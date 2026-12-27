@@ -70,6 +70,10 @@ in [#613](https://github.com/buuuki/termia/issues/613).
   You can also drop the pane on the desktop if the desktop accepts the drop.
   To dock it into an existing tab, drag the connection dot to the highlighted
   split edge. Drag the status text or empty space in the bar to move the window.
+- Use **Fold terminal content** in the status bar of a floating detached
+  split to keep the session running in a compact window. Use **Restore
+  terminal content** to recover its previous height. You can also re-dock
+  the split while folded.
 - Per-pane status bars show the connection name and a colored session-state
   indicator; process and error details are available in the tooltip.
   Local terminals show Starting, Running or Finished and use End terminal /

@@ -4,6 +4,11 @@
 
 ### Added
 
+- Fold the terminal content of a detached split from its status bar while
+  keeping the session live. Restore the previous height or re-dock the
+  same terminal from the compact window. Keep folded windows compact when
+  focus moves to another window on GNOME Wayland (#655).
+
 - Drag an attached live terminal pane by its status bar, hover another tab, and pick
   a destination pane and split edge to move it.
   SCP transfers and SFTP windows opened from that pane follow it.

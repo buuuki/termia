@@ -50,6 +50,16 @@ def translate_key(key: str, language: str | None) -> str:
 
 
 PANE_MOVE_MESSAGES = {
+    "fold_detached_pane_content": {
+        "en": "Fold terminal content",
+        "es": "Plegar contenido del terminal",
+        "ca": "Plega el contingut del terminal",
+    },
+    "restore_detached_pane_content": {
+        "en": "Restore terminal content",
+        "es": "Restaurar contenido del terminal",
+        "ca": "Restaura el contingut del terminal",
+    },
     "detach_terminal_pane": {
         "en": "Detach pane",
         "es": "Desacoplar panel",

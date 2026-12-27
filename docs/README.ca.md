@@ -75,6 +75,10 @@ a [#613](https://github.com/buuuki/termia/issues/613).
   aquest accepta l’acció. Per tornar-lo a acoblar a una pestanya, arrossega
   el punt de connexió fins a la vora ressaltada.
   Arrossega el text d’estat o la zona buida de la barra per moure la finestra.
+- Fes servir **Plega el contingut del terminal** a la barra d’estat d’un
+  panell desacoblat flotant per mantenir la sessió activa en una finestra
+  compacta. Fes servir **Restaura el contingut del terminal** per recuperar
+  l’alçada anterior. També pots tornar a acoblar el panell plegat.
 - Cada barra d'estat mostra el nom de la connexió i un indicador d'estat amb
   color; en passar-hi el ratolí es veuen els detalls del procés o error.
   Els terminals locals mostren Iniciant, En execució o Finalitzat i fan servir

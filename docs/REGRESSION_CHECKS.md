@@ -634,6 +634,20 @@ Focused automation:
   terminal context menu. For an individually detached split, also try the
   status-bar options menu. Reattaching through a menu returns the same live
   session to the main tab strip as a tab.
+- In GNOME Wayland, resize a floating detached split and fold its content using
+  the status-bar button. The window must shrink to its controls without a blank
+  terminal area. Restore by keyboard and verify the previous height, shell,
+  scrollback and input lock. Leave the first split folded, focus a second
+  detached split, and fold it too. Both windows must stay compact when they
+  lose focus, with no blank area below either status bar. Unfold both and
+  check their original heights, including a height set by dragging a window
+  edge. With status-bar visibility
+  and its reveal preference disabled, verify the detached bar can still be
+  revealed and the folded content can always be restored. Try maximizing and
+  tiling before and after folding. Re-dock a folded split by menu and by drag,
+  and verify it arrives visible with any active transfers. Cancel a drag and
+  try a full destination. Both must leave the source folded and recoverable.
+  Check native minimize, maximize and close, including canceling close.
 - The close button must only close the intended tab and must not make accidental closure too easy.
 - Closing a tab must focus the terminal in the next active tab when one exists.
 - Closing a detached window follows the terminal-close flow. Confirming it
