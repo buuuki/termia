@@ -2206,6 +2206,36 @@ the list must reflect the latest values. Check small window sizes and
 light/dark appearance. Start an isolated instance with
 `scripts/run_test_instance.sh --fresh`.
 
+### What’s new
+
+- Launch `scripts/run_test_instance.sh --demo` from the checkout. The launcher
+  copies the official synthetic profile and starts the full application with
+  its usual add-ons. Dismiss the development preview and reopen it from
+  **Help → What’s new**.
+- In English, Spanish and Catalan, read all eleven feature descriptions and
+  the four fixes by scrolling. Only minimizing, moving and the two detaching
+  entries offer **Watch demo**. Initially all four are collapsed.
+- Expand a demo. Check that the gesture is legible across the content width,
+  including after resizing the window. Collapse it and check that the same
+  feature stays in view. Reopen it and verify playback starts from the beginning.
+  Check keyboard operation and Close, Escape and title-bar dismissal.
+- With GTK media playback, verify that each clip plays on demand. Without a
+  decoder, check its packaged still image. With both assets missing, the
+  description remains readable without a disclosure. Repeat offline.
+- Using a release candidate with the exact announcement version configured for
+  that build, exercise a fresh profile and an upgrade from the previous release
+  through the source and Debian entry points. Verify that unlocking and the
+  workspace restore prompt take priority. Dismiss with Close, Escape or the
+  window close action. Relaunch the **same** profile and confirm the dialog
+  stays closed. Open it again from Help. Check that an independent profile
+  and a newer announced version each get their own initial notice. A read-only
+  profile can open the dialog from Help without saving acknowledgement.
+- Repeat offline and with the local summary absent. The dialog must remain
+  usable with the installed version and official release notes link. Verify
+  the link targets the exact release and opens only when activated. Check that
+  the built Debian package contains the same WebMs, still images and compiled
+  catalogs as the source distribution.
+
 ## Automated Checks
 
 ### Setup and upgrade compatibility

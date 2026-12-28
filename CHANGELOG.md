@@ -4,6 +4,12 @@
 
 ### Added
 
+- Add a localized What’s new dialog for announced releases, available from
+  Help. Bundle optional demonstrations and keep acknowledgement per version
+  and profile. List features with descriptions and let readers expand four
+  pane gesture demos in place. Summarize terminal, configuration and add-on
+  changes in text, including fixes for redrawing, sidebar actions and exports (#650).
+
 - Animate detached panes folding into the status bar and expanding back to
   their previous height with a gentle start and stop over 320 ms.
   Press the button during motion to reverse direction

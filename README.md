@@ -309,6 +309,10 @@ then restart Termia; it does not update Debian-only rebuilds of the same app ver
 ## Help and isolated testing
 
 Open **Help** from the main menu for workflows and your configured shortcuts.
+Choose **What’s new** in Help to see the installed version, feature and fix
+summaries, and the release notes link. An announced release opens the dialog
+once per writable profile after you install or upgrade. Summaries and bundled
+demonstrations work offline. The full release notes link opens the browser.
 Manage Statistics and SFTP in **Add-ons**. Activation changes apply on **Save**.
 Install the SFTP explorer through **Add-ons** as described above. The explorer follows
 your previous SFTP preference until you save a plugin choice. Disabling SFTP

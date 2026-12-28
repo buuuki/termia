@@ -332,6 +332,11 @@ Debian de la mateixa versió de l'aplicació.
 ## Ajuda i proves aïllades
 
 Obre **Ajuda** des del menú principal per consultar els fluxos d'ús i les dreceres.
+Tria **Novetats** a Ajuda per veure la versió instal·lada, els resums de
+funcions i correccions i l’enllaç a les notes de la versió. Una versió anunciada
+obre el diàleg un cop per perfil amb permisos d’escriptura en instal·lar o
+actualitzar. Els resums i les demostracions incloses funcionen sense connexió.
+L’enllaç a les notes completes obre el navegador.
 Gestiona Estadístiques i SFTP des de **Complements**. Els canvis d’activació
 s’apliquen en prémer **Desa**. Instal·la el navegador des de la mateixa finestra. SFTP
 respecta la preferència anterior fins que desis una tria per al plugin.

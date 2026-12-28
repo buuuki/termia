@@ -84,6 +84,7 @@ from .theme_styles import DARK_GLOW_CLASS, DARK_GLOW_THEME
 from .tool_launcher import Tool, ToolLauncher, ToolRegistry
 from .transfer_lifecycle import ManagedTransfer
 from .ui_state import RowObject, TerminalPane, TerminalSession
+from .whats_new import WhatsNew, build_dialog as build_whats_new_dialog
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +167,8 @@ class TermiaWindow(
             self.set_handle_menubar_accel(False)
 
         self.store = store
+        self.whats_new = WhatsNew.installed(preview=getattr(app, "whats_new_preview", False))
+        self.whats_new_startup_checked = False
         self.connect_system_theme_changes()
         self.session_snapshot_store = SessionSnapshotStore(
             SESSION_SNAPSHOT_FILE,
@@ -294,7 +297,7 @@ class TermiaWindow(
             import_config=self.on_import_config,
             import_asbru_config=self.on_import_asbru_config,
             clear_config=self.on_request_clear_config,
-            help=lambda: self.on_help(None),
+            help=lambda: self.on_help(None, show_whats_new=self.show_whats_new),
             about=lambda: self.on_about(None),
         )
         self.terminal_menu_actions = TerminalMenuActions(
@@ -365,6 +368,22 @@ class TermiaWindow(
     def schedule_startup_local_terminal(self) -> None:
         if self.store.data.app.open_local_terminal_on_startup:
             GLib.idle_add(self.open_startup_local_terminal)
+        GLib.idle_add(self.maybe_show_whats_new)
+
+    def maybe_show_whats_new(self) -> bool:
+        if self.whats_new_startup_checked or not self.get_mapped() or self.shutdown_in_progress:
+            return GLib.SOURCE_REMOVE
+        self.whats_new_startup_checked = True
+        if self.whats_new.should_show(self.store.path.parent, writable=not self.store.read_only):
+            self.show_whats_new()
+        return GLib.SOURCE_REMOVE
+
+    def show_whats_new(self) -> None:
+        def acknowledge() -> None:
+            if not self.store.read_only:
+                self.whats_new.acknowledge(self.store.path.parent)
+
+        build_whats_new_dialog(self, self.t, self.whats_new, acknowledge).present()
 
     def schedule_startup_restore_or_local(self) -> None:
         if self.store.data.app.restore_sessions_on_startup and self.pending_session_snapshot:
@@ -399,6 +418,7 @@ class TermiaWindow(
         self.session_snapshot_store.clear()
         if response == 1:
             self.restore_session_snapshot(snapshot)
+            GLib.idle_add(self.maybe_show_whats_new)
         else:
             self.schedule_startup_local_terminal()
 
@@ -1545,8 +1565,9 @@ class WindowThemeScope:
 
 
 class TermiaApp(Gtk.Application):
-    def __init__(self) -> None:
+    def __init__(self, *, whats_new_preview: bool = False) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.whats_new_preview = whats_new_preview
 
     def initialize_plugins(
         self, store, *, notes_ensure_writable=None, notes_show_error=None, notes_show_toast=None,
@@ -1721,9 +1742,10 @@ class TermiaApp(Gtk.Application):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Termia")
     parser.add_argument("--debug", action="store_true", help="enable diagnostic logging")
+    parser.add_argument("--whats-new-preview", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     configure_debug_logging(args.debug)
-    app = TermiaApp()
+    app = TermiaApp(whats_new_preview=args.whats_new_preview)
     return app.run([])
 
 

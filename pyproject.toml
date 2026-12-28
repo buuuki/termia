@@ -26,7 +26,7 @@ package-dir = { "" = "src" }
 version = { attr = "termia.__version__" }
 
 [tool.setuptools.package-data]
-termia = ["assets/*", "locale/*/LC_MESSAGES/*.mo"]
+termia = ["assets/*", "assets/whats-new/*.png", "assets/whats-new/*.webm", "locale/*/LC_MESSAGES/*.mo"]
 
 [tool.coverage.run]
 branch = true

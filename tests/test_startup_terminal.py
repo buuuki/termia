@@ -85,6 +85,7 @@ class StartupTerminalTests(unittest.TestCase):
             toast_label=SimpleNamespace(set_label=Mock()),
             t=lambda key: key,
             open_startup_local_terminal=Mock(),
+            maybe_show_whats_new=Mock(),
             apply_app_theme=Mock(),
             refresh_translated_chrome=Mock(),
             refresh_list=Mock(),
@@ -143,7 +144,9 @@ class StartupTerminalTests(unittest.TestCase):
         window.new_tab_button.set_sensitive.assert_called_once_with(True)
         window.main_menu_button.set_sensitive.assert_called_once_with(True)
         window.toast_label.set_label.assert_called_once_with("connections_locked")
-        idle_add.assert_called_once_with(window.open_startup_local_terminal)
+        self.assertEqual(idle_add.call_args_list, [
+            call(window.open_startup_local_terminal), call(window.maybe_show_whats_new),
+        ])
 
     def test_cancel_does_not_schedule_disabled_startup_terminal(self) -> None:
         window = self.window(open_on_startup=False, read_only=True)
@@ -151,7 +154,7 @@ class StartupTerminalTests(unittest.TestCase):
         with patch("termia.app.GLib.idle_add") as idle_add:
             self.TermiaWindow.on_unlock_connections_cancelled(window)
 
-        idle_add.assert_not_called()
+        idle_add.assert_called_once_with(window.maybe_show_whats_new)
 
     def test_successful_unlock_schedules_one_startup_terminal(self) -> None:
         window = self.window(open_on_startup=True, unlock_succeeds=True)
@@ -166,7 +169,9 @@ class StartupTerminalTests(unittest.TestCase):
         window.apply_app_theme.assert_called_once_with()
         window.refresh_translated_chrome.assert_called_once_with()
         window.refresh_list.assert_called_once_with()
-        idle_add.assert_called_once_with(window.open_startup_local_terminal)
+        self.assertEqual(idle_add.call_args_list, [
+            call(window.open_startup_local_terminal), call(window.maybe_show_whats_new),
+        ])
         window.unlock_password_entry.set_text.assert_not_called()
 
     def test_failed_unlock_keeps_panel_open_and_clears_password(self) -> None:

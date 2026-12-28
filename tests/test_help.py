@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import gi
 
@@ -28,13 +29,22 @@ class HelpWindowTests(unittest.TestCase):
         )))
         self.addCleanup(self.host.destroy)
 
-    def open_help(self):
-        self.host.on_help(None)
+    def open_help(self, **kwargs):
+        self.host.on_help(None, **kwargs)
         windows = Gtk.Window.get_toplevels()
         dialog = next(windows.get_item(i) for i in range(windows.get_n_items())
                       if windows.get_item(i).get_transient_for() is self.host)
         self.addCleanup(dialog.destroy)
         return dialog
+
+    def test_whats_new_is_reachable_from_help(self):
+        callback = Mock()
+        dialog = self.open_help(show_whats_new=callback)
+        button = dialog.get_widget_for_response(Gtk.ResponseType.APPLY)
+        self.assertEqual(button.get_label(), translate_key("whats_new", "en"))
+        callback.assert_not_called()
+        button.emit("clicked")
+        callback.assert_called_once_with()
 
     @staticmethod
     def labels(widget):

@@ -330,6 +330,11 @@ Debian de la misma versión de la aplicación.
 ## Ayuda y pruebas aisladas
 
 Abre **Ayuda** desde el menú principal para consultar los flujos de uso y tus atajos.
+Elige **Novedades** en Ayuda para ver la versión instalada, los resúmenes de
+funciones y correcciones y el enlace a las notas de la versión. Una versión
+anunciada abre el diálogo una vez por perfil con permisos de escritura al
+instalar o actualizar. Los resúmenes y las demostraciones incluidas funcionan
+sin conexión. El enlace a las notas completas abre el navegador.
 Gestiona Estadísticas y SFTP en **Complementos**. Los cambios de activación se
 aplican al pulsar **Guardar**. Instala el explorador desde la misma ventana. SFTP
 respeta tu preferencia anterior hasta que guardes una elección para el plugin.
