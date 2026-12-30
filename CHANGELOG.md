@@ -21,6 +21,8 @@
   screenshots, without adding playback controls. Keep What’s new in an
   non-modal window in front of Termia so users can try features while watching a demo.
   Wait briefly for the main window's monitor assignment at startup on multi-monitor desktops.
+  Release the native media and close the viewer when its owner closes, without
+  acknowledging an undisplayed release.
 
 - Animate detached panes folding into the status bar and expanding back to
   their previous height with a gentle start and stop over 320 ms.

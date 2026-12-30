@@ -232,6 +232,16 @@ def build_dialog(
     dialog = DialogWindow(title=title.format(version=announcement.version),
                           application=parent.get_application(), transient_for=parent,
                           modal=False, destroy_with_parent=True)
+    # Match the independent keybindings window lifecycle: Gtk's transient
+    # destruction can wait for the owner object to be finalized, even after
+    # its native surface has disappeared.
+    owner_unrealize = parent.connect("unrealize", lambda *_: dialog.destroy())
+
+    def release_owner_handler(*_args) -> None:
+        if parent.handler_is_connected(owner_unrealize):
+            parent.disconnect(owner_unrealize)
+
+    dialog.connect("unrealize", release_owner_handler)
     dialog.set_default_size(870, 565)
     close = add_dialog_action_button(dialog, t("close"), Gtk.ResponseType.CLOSE)
     dialog.set_default_response(Gtk.ResponseType.CLOSE)
@@ -391,6 +401,14 @@ def build_dialog(
         elif (screenshot := screenshot_viewer(feature, t)) is not None:
             detail.append(screenshot)
 
-    listing.connect("row-selected", show_selection)
+    selection_handler = listing.connect("row-selected", show_selection)
+
+    def release_selection_handler(*_args) -> None:
+        # Removing the selected row during GTK disposal must not rebuild the
+        # detail pane or touch an already released media stream.
+        if listing.handler_is_connected(selection_handler):
+            listing.disconnect(selection_handler)
+
+    dialog.connect("unrealize", release_selection_handler)
     listing.select_row(listing.get_row_at_index(0))
     return dialog
