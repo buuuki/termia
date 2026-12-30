@@ -4,6 +4,26 @@
 
 ### Added
 
+- Add a localized What’s new dialog for announced releases, available from
+  Help. Bundle optional demonstrations and keep acknowledgement per version
+  and profile. Present a compact lateral list with the five gesture
+  demonstrations first. Show details and demonstrations alongside the list in
+  the same window, with the feature description above its demonstration.
+  Summarize terminal, configuration and add-on
+  changes in text, including fixes for redrawing, sidebar actions and exports (#650).
+  Record all five demonstrations with compact native Termia panes at
+  1120 × 660, showing the actual gestures and status-bar reveal without
+  enlarging the dialog. Give the videos contrasting outlines to distinguish
+  their bounds, and document the reproducible developer renderers. Include the
+  detached-pane fold animation, terminal actions, and the remaining user-facing
+  refinements identified in the release review. Explain the changed behavior and
+  how to find each text-only feature; illustrate selected entries with native
+  screenshots, without adding playback controls. Keep What’s new in an
+  non-modal window in front of Termia so users can try features while watching a demo.
+  Wait briefly for the main window's monitor assignment at startup on multi-monitor desktops.
+  Release the native media and close the viewer when its owner closes, without
+  acknowledging an undisplayed release.
+
 - Animate detached panes folding into the status bar and expanding back to
   their previous height with a gentle start and stop over 320 ms.
   Press the button during motion to reverse direction
@@ -63,6 +83,9 @@
 
 ### Changed
 
+- Place the main menu before the new-tab button in the header, so the new-tab
+  action is closer to the session tabs.
+
 - Open the main window at 744 × 416 logical pixels by default (#657).
 
 - Use a title-bar gray for the Tools and Minimized Terminals menus in Dark
@@ -94,6 +117,10 @@
 - Update the roadmap for the published 0.6.6-beta and active 0.6.7-dev branch (#622).
 
 ### Fixed
+
+- Show matching SSH connections directly in the tunnel manager's native list.
+  Search by name, user, host, port and group path; keep the selected connection
+  when it still matches, and show a clear empty state without enabling Start.
 
 - Set `TERM=xterm-256color` for embedded local and SSH terminals regardless of
   the launcher's terminal type (#656).

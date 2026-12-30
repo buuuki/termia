@@ -237,11 +237,22 @@ class MainMenuMixin:
         confirm = self.add_dialog_action_button(dialog, confirm_label, confirm_response)
         return cancel, confirm
 
-    def on_help(self, _button: Gtk.Button) -> None:
+    def on_help(
+        self, _button: Gtk.Button | None, *, show_whats_new: Callable[[], None] | None = None,
+    ) -> None:
         dialog = DialogWindow(title=self.t("help_title"), transient_for=self, modal=True)
         dialog.set_default_size(760, 620)
         self.add_dialog_action_button(dialog, self.t("close"), Gtk.ResponseType.CLOSE)
-        dialog.connect("response", lambda source, _response: source.destroy())
+        whats_new_response = Gtk.ResponseType.APPLY
+
+        def respond(source: DialogWindow, response: int) -> None:
+            source.destroy()
+            if response == whats_new_response and show_whats_new is not None:
+                show_whats_new()
+
+        if show_whats_new is not None:
+            self.add_dialog_action_button(dialog, self.t("whats_new"), whats_new_response)
+        dialog.connect("response", respond)
 
         content = dialog.get_content_area()
         content.set_margin_top(16)

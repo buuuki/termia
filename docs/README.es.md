@@ -217,7 +217,9 @@ Estadísticas conserva su preferencia e historial al desactivarlo o eliminarlo.
 
 Abre **Herramientas → Túneles SSH** o haz clic derecho en una conexión SSH
 guardada y elige **Crear túnel SSH** para preseleccionarla. Busca por nombre
-de conexión, usuario o servidor. Indica un puerto local libre y el servidor y
+de conexión, usuario, host, puerto SSH o grupo. Las coincidencias aparecen
+en la lista con su destino y grupo; selecciona una conexión si hay varias.
+Indica un puerto local libre y el servidor y
 puerto de destino, y pulsa **Iniciar túnel**. Si un servicio web escucha en el
 puerto 80 del propio servidor SSH, usa `127.0.0.1` y `80` como destino y
 `8080` como puerto local. Cuando esté activo, abre `http://127.0.0.1:8080`
@@ -329,7 +331,13 @@ Debian de la misma versión de la aplicación.
 
 ## Ayuda y pruebas aisladas
 
-Abre **Ayuda** desde el menú principal para consultar los flujos de uso y tus atajos.
+En el lado izquierdo de la cabecera principal aparecen, por este orden, los botones de barra lateral, menú principal y nueva pestaña. Abre **Ayuda** desde el menú principal para consultar los flujos de uso y tus atajos.
+Elige **Novedades** en Ayuda para ver la versión instalada, los resúmenes de
+funciones y correcciones y el enlace a las notas de la versión. Selecciona una
+función en la lista lateral para saber qué ha cambiado y cómo acceder a ella, y ver su demostración o captura en la misma ventana independiente, si está disponible, mientras sigues utilizando Termia. Una versión
+anunciada abre el diálogo una vez por perfil con permisos de escritura al
+instalar o actualizar. Los resúmenes y las demostraciones incluidas funcionan
+sin conexión. El enlace a las notas completas abre el navegador.
 Gestiona Estadísticas y SFTP en **Complementos**. Los cambios de activación se
 aplican al pulsar **Guardar**. Instala el explorador desde la misma ventana. SFTP
 respeta tu preferencia anterior hasta que guardes una elección para el plugin.

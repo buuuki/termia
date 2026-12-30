@@ -64,6 +64,54 @@ class StartupTerminalTests(unittest.TestCase):
 
         self.assertEqual(window.method_calls, [call.present()])
 
+    def test_whats_new_waits_for_monitor_assignment_at_startup(self) -> None:
+        display = Mock()
+        display.get_monitors.return_value.get_n_items.return_value = 2
+        display.get_monitor_at_surface.return_value = None
+        window = SimpleNamespace(
+            whats_new_startup_checked=False,
+            whats_new_startup_deadline=None,
+            shutdown_in_progress=False,
+            whats_new=Mock(),
+            store=SimpleNamespace(read_only=False, path=Mock()),
+            get_surface=Mock(return_value=Mock()),
+            get_display=Mock(return_value=display),
+            get_mapped=Mock(return_value=True),
+            is_active=Mock(return_value=False),
+            show_whats_new=Mock(),
+            maybe_show_whats_new=Mock(),
+        )
+        with patch("termia.app.GLib.timeout_add") as retry:
+            self.TermiaWindow.maybe_show_whats_new(window)
+            retry.assert_called_once_with(75, window.maybe_show_whats_new)
+            window.show_whats_new.assert_not_called()
+            self.assertFalse(window.whats_new_startup_checked)
+            display.get_monitor_at_surface.return_value = Mock()
+            window.is_active.return_value = True
+            self.TermiaWindow.maybe_show_whats_new(window)
+        self.assertTrue(window.whats_new_startup_checked)
+        window.show_whats_new.assert_called_once_with()
+
+    def test_show_whats_new_reuses_the_independent_viewer(self) -> None:
+        window = SimpleNamespace(
+            shutdown_in_progress=False,
+            whats_new_window=None,
+            whats_new=Mock(),
+            store=SimpleNamespace(read_only=False, path=Mock()),
+            t=lambda key: key,
+        )
+        viewer = Mock()
+        with patch("termia.app.build_whats_new_dialog", return_value=viewer) as build:
+            self.TermiaWindow.show_whats_new(window)
+            self.TermiaWindow.show_whats_new(window)
+        build.assert_called_once()
+        self.assertEqual(viewer.present.call_count, 2)
+        self.assertIs(window.whats_new_window, viewer)
+        signal, retire = viewer.connect.call_args.args
+        self.assertEqual(signal, "unrealize")
+        retire(viewer)
+        self.assertIsNone(window.whats_new_window)
+
     def window(
         self,
         *,
@@ -85,6 +133,7 @@ class StartupTerminalTests(unittest.TestCase):
             toast_label=SimpleNamespace(set_label=Mock()),
             t=lambda key: key,
             open_startup_local_terminal=Mock(),
+            maybe_show_whats_new=Mock(),
             apply_app_theme=Mock(),
             refresh_translated_chrome=Mock(),
             refresh_list=Mock(),
@@ -143,7 +192,9 @@ class StartupTerminalTests(unittest.TestCase):
         window.new_tab_button.set_sensitive.assert_called_once_with(True)
         window.main_menu_button.set_sensitive.assert_called_once_with(True)
         window.toast_label.set_label.assert_called_once_with("connections_locked")
-        idle_add.assert_called_once_with(window.open_startup_local_terminal)
+        self.assertEqual(idle_add.call_args_list, [
+            call(window.open_startup_local_terminal), call(window.maybe_show_whats_new),
+        ])
 
     def test_cancel_does_not_schedule_disabled_startup_terminal(self) -> None:
         window = self.window(open_on_startup=False, read_only=True)
@@ -151,7 +202,7 @@ class StartupTerminalTests(unittest.TestCase):
         with patch("termia.app.GLib.idle_add") as idle_add:
             self.TermiaWindow.on_unlock_connections_cancelled(window)
 
-        idle_add.assert_not_called()
+        idle_add.assert_called_once_with(window.maybe_show_whats_new)
 
     def test_successful_unlock_schedules_one_startup_terminal(self) -> None:
         window = self.window(open_on_startup=True, unlock_succeeds=True)
@@ -166,7 +217,9 @@ class StartupTerminalTests(unittest.TestCase):
         window.apply_app_theme.assert_called_once_with()
         window.refresh_translated_chrome.assert_called_once_with()
         window.refresh_list.assert_called_once_with()
-        idle_add.assert_called_once_with(window.open_startup_local_terminal)
+        self.assertEqual(idle_add.call_args_list, [
+            call(window.open_startup_local_terminal), call(window.maybe_show_whats_new),
+        ])
         window.unlock_password_entry.set_text.assert_not_called()
 
     def test_failed_unlock_keeps_panel_open_and_clears_password(self) -> None:

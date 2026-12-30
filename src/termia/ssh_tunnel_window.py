@@ -2,26 +2,20 @@
 """Native controls for local SSH tunnels."""
 from __future__ import annotations
 
-from gi.repository import Gtk
+from gi.repository import Gdk, GLib, Gtk, Pango
 
-from .choice_widgets import (
-    append_choice,
-    choice_id,
-    clear_choices,
-    constrain_choice,
-    select_choice,
-    text_choice,
-)
 from .connection_utils import find_server
+from .split_connection_search import build_split_connection_choices
 from .ssh_tunnels import SshTunnels, TunnelError
 
 
 class SshTunnelWindow:
-    def __init__(self, application, servers, available, translate):
+    def __init__(self, application, servers, available, translate, *, group_labels=None):
         self.application = application
         self.servers = servers
         self.available = available
         self.translate = translate
+        self.group_labels = group_labels or dict
         self.service = SshTunnels()
         self.service.changed = self.refresh_tunnels
         self.window: Gtk.Window | None = None
@@ -33,32 +27,92 @@ class SshTunnelWindow:
             self.build_window()
         if server_id is not None:
             self.connection_search.set_text("")
-        self.refresh_connections(server_id or choice_id(self.connection))
+        self.refresh_connections(server_id or self.selected_server_id())
         self.window.unminimize()
         self.window.present()
         if server_id is None:
             self.connection_search.grab_focus()
+        elif (selected := self.connection_list.get_selected_row()) is not None:
+            selected.grab_focus()
+
+    def selected_server_id(self) -> str | None:
+        row = self.connection_list.get_selected_row()
+        return row._termia_server_id if row is not None else None
 
     def refresh_connections(self, server_id: str | None = None) -> None:
+        # Match the saved-connection picker used for adding a split, including
+        # its endpoint labels, but show SSH connections only. Keep the existing
+        # tunnel rule that ambiguous matches require an explicit choice.
+        selected_id = server_id or self.selected_server_id()
         query = self.connection_search.get_text().casefold().split()
+        servers = list(self.servers())
+        group_labels = self.group_labels()
+        by_id = {server.id: server for server in servers}
         matches = []
-        for server in self.servers():
-            label = f"{server.name} · {server.user}@{server.host}"
-            if all(word in label.casefold() for word in query):
-                matches.append((server.id, label))
-        clear_choices(self.connection)
-        if len(matches) > 1:
-            append_choice(self.connection, "", self.translate("select_server"))
-        for identifier, label in matches:
-            append_choice(self.connection, identifier, label)
-        if matches and (not server_id or not select_choice(self.connection, server_id)):
-            self.connection.set_selected(0)
+        for choice in build_split_connection_choices(servers, []):
+            identifier = choice.connection_id.removeprefix("server:")
+            group = group_labels.get(by_id[identifier].group_id, "")
+            detail = f"{choice.detail} · {group}" if group else choice.detail
+            if all(word in f"{choice.search_text} {detail.casefold()}" for word in query):
+                matches.append((identifier, choice.name, detail))
+        while (row := self.connection_list.get_row_at_index(0)) is not None:
+            self.connection_list.remove(row)
+
+        preferred = None
+        for identifier, name, detail in matches:
+            row = Gtk.ListBoxRow()
+            row._termia_server_id = identifier
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            for edge in ("top", "bottom", "start", "end"):
+                getattr(box, f"set_margin_{edge}")(6 if edge in ("top", "bottom") else 8)
+            title = Gtk.Label(label=name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            subtitle = Gtk.Label(label=detail, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            subtitle.add_css_class("dim-label")
+            box.append(title)
+            box.append(subtitle)
+            row.set_tooltip_text(f"{name}\n{detail}")
+            row.set_child(box)
+            self.connection_list.append(row)
+            if identifier == selected_id:
+                preferred = row
+
+        if preferred is not None:
+            self.connection_list.select_row(preferred)
+        elif len(matches) == 1:
+            self.connection_list.select_row(self.connection_list.get_row_at_index(0))
+        else:
+            self.connection_list.unselect_all()
         self.update_start_button()
+        if (row := self.connection_list.get_selected_row()) is not None:
+            GLib.idle_add(self.reveal_selected_row, row)
+
+    def reveal_selected_row(self, row: Gtk.ListBoxRow) -> bool:
+        if self.window is not None and row == self.connection_list.get_selected_row():
+            valid, bounds = row.compute_bounds(self.connection_list)
+            if valid:
+                self.connection_scroll.get_vadjustment().clamp_page(
+                    bounds.get_y(), bounds.get_y() + bounds.get_height(),
+                )
+        return GLib.SOURCE_REMOVE
+
+    def on_search_key_pressed(self, _controller, keyval, _keycode, _state) -> bool:
+        if keyval not in {Gdk.KEY_Up, Gdk.KEY_Down}:
+            return False
+        selected = self.connection_list.get_selected_row()
+        index = 0 if selected is None else selected.get_index() + (-1 if keyval == Gdk.KEY_Up else 1)
+        if index >= 0 and (row := self.connection_list.get_row_at_index(index)) is not None:
+            self.connection_list.select_row(row)
+            row.grab_focus()
+        return True
+
+    def focus_selected_connection(self, _entry) -> None:
+        if (row := self.connection_list.get_selected_row()) is not None:
+            row.grab_focus()
 
     def build_window(self) -> None:
         window = Gtk.Window(
             application=self.application, title=self.translate("ssh_tunnels"),
-            hide_on_close=True, default_width=620, default_height=420,
+            hide_on_close=True, default_width=620, default_height=520,
         )
         self.window = window
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
@@ -69,15 +123,25 @@ class SshTunnelWindow:
 
         form = Gtk.Grid(column_spacing=12, row_spacing=8)
         content.append(form)
-        self.connection = text_choice()
-        self.connection.set_hexpand(True)
-        constrain_choice(self.connection, 24, 45)
         self.connection_search = Gtk.SearchEntry(
             placeholder_text=self.translate("search_connections"), hexpand=True,
         )
-        connection_fields = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.connection_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.connection_list.add_css_class("boxed-list")
+        empty_results = Gtk.Label(
+            label=self.translate("no_matching_connections"), wrap=True,
+            margin_top=12, margin_bottom=12, margin_start=8, margin_end=8,
+        )
+        empty_results.add_css_class("dim-label")
+        self.connection_list.set_placeholder(empty_results)
+        self.connection_scroll = Gtk.ScrolledWindow(
+            hscrollbar_policy=Gtk.PolicyType.NEVER, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+            min_content_height=164, hexpand=True, overlay_scrolling=False,
+        )
+        self.connection_scroll.set_child(self.connection_list)
+        connection_fields = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
         connection_fields.append(self.connection_search)
-        connection_fields.append(self.connection)
+        connection_fields.append(self.connection_scroll)
         self.local_port = Gtk.SpinButton.new_with_range(1, 65535, 1)
         self.local_port.set_value(8080)
         self.destination_host = Gtk.Entry(placeholder_text="127.0.0.1")
@@ -93,6 +157,8 @@ class SshTunnelWindow:
         )):
             label = Gtk.Label(label=self.translate(key), xalign=0, wrap=True)
             label.set_mnemonic_widget(self.connection_search if control is connection_fields else control)
+            if control is connection_fields:
+                label.set_valign(Gtk.Align.START)
             form.attach(label, 0, index, 1, 1)
             form.attach(control, 1, index, 1, 1)
 
@@ -103,7 +169,11 @@ class SshTunnelWindow:
         self.start_button.add_css_class("suggested-action")
         self.start_button.connect("clicked", self.start_tunnel)
         self.connection_search.connect("changed", lambda _entry: self.refresh_connections())
-        self.connection.connect("notify::selected", self.update_start_button)
+        self.connection_search.connect("activate", self.focus_selected_connection)
+        search_keys = Gtk.EventControllerKey()
+        search_keys.connect("key-pressed", self.on_search_key_pressed)
+        self.connection_search.add_controller(search_keys)
+        self.connection_list.connect("row-selected", self.update_start_button)
         self.destination_host.connect("changed", self.update_start_button)
         content.append(self.start_button)
         self.form_error = Gtk.Label(xalign=0, wrap=True, visible=False)
@@ -122,14 +192,14 @@ class SshTunnelWindow:
 
     def update_start_button(self, *_args) -> None:
         self.start_button.set_sensitive(
-            self.available() and bool(choice_id(self.connection))
+            self.available() and bool(self.selected_server_id())
             and bool(self.destination_host.get_text().strip())
         )
 
     def start_tunnel(self, _button: Gtk.Button) -> None:
         if not self.available():
             return
-        server_id = choice_id(self.connection)
+        server_id = self.selected_server_id()
         server = find_server(self.servers(), server_id) if server_id else None
         if server is None:
             self.show()

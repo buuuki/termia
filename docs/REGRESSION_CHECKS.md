@@ -280,6 +280,8 @@ selection; repeat when old rows expire at the 60-sample limit. Current metrics
 continue refreshing with history collapsed. Close during sampling and reopen: timers/workers must stop with
 no late UI updates. Closing diagnostics must preserve terminals and main windows.
 Recheck header controls, VTE focus, menus, tabs and splits. No remote host is needed.
+Verify the header left actions: sidebar, main menu, new tab. Open the menu and
+check that the new-tab button still opens a local terminal.
 Run the host checks with
 `python3 scripts/run_sandbox_tests.py tests.test_tool_launcher tests.test_diagnostics_contract tests.test_plugin_runtime`.
 Run the plugin's window, sampling, translation and packaging checks separately:
@@ -1781,11 +1783,14 @@ already staged and verify that the uninstall cannot be scheduled.
 ### Local SSH tunnels
 
 - Open **Tools → SSH Tunnels** and filter several saved connections by name,
-  user and host. Check that a unique match is selected, multiple matches
-  require a choice, and **Create SSH tunnel** preselects the connection from
-  the sidebar. Replace a search with no results with one that matches several
-  connections and verify that **Start tunnel** stays disabled until you choose
-  a connection.
+  user, host, SSH port and group path, including multiple search terms. Results
+  are immediately visible in a scrollable native list. Check that a unique
+  match is selected, ambiguous matches require a choice, and a still-matching
+  selection survives refining or clearing the search. **Create SSH tunnel**
+  preselects the connection from the sidebar and clears the previous filter.
+  With no results, check the empty-state message and disabled **Start tunnel**;
+  replace it with a query matching several rows and choose explicitly. Use
+  Down/Up and Enter to navigate from the search without starting a tunnel.
 - With a trusted test SSH server and an HTTP service available from it, forward
   a free local port and request the service through `127.0.0.1`. Verify that
   the listener binds only to that address. Repeat with the port occupied and
@@ -2205,6 +2210,49 @@ English, Spanish and Catalan. Reopen after editing keyboard preferences;
 the list must reflect the latest values. Check small window sizes and
 light/dark appearance. Start an isolated instance with
 `scripts/run_test_instance.sh --fresh`.
+
+### What’s new
+
+- Launch `scripts/run_test_instance.sh --demo` from the checkout. The launcher
+  copies the official synthetic profile and starts the full application with
+  its usual add-ons. Dismiss the development preview and reopen it from
+  **Help → What’s new**.
+- In English, Spanish and Catalan, check the lateral list and displayed
+  version. The five demos appear first, then Input lock and Reusable
+  profiles, followed by the other six features and a row listing fixes.
+- Select a feature: its description appears above the optional demo in the fixed
+  right-hand viewer in the same window. Check previous/next navigation,
+  keyboard selection, native player controls and resizable panes. Switch
+  video → text-only → a different video: the old stream must stop, the new
+  one begins at the start, and the window size and list remain unchanged.
+  On a smaller monitor, verify that both panes can scroll. Selection must
+  not acknowledge the release. At startup, check that What’s new appears in
+  front of the main window without blocking it. On a multi-monitor desktop,
+  launch Termia on each monitor and verify placement relative to the main
+  window. With What’s new open, focus the main window,
+  open and use a local terminal without closing the viewer, and return to it.
+  Help → What’s new raises the existing viewer instead of creating duplicates.
+  Closing the main application disposes of the viewer and its media. Select Input lock, Reusable profiles, Improved
+  paste preview, Import and export data and Manage add-ons: their screenshots
+  appear below the localized
+  instructions, without any playback controls. Missing screenshots leave the
+  instructions readable. Check Close, Escape and title-bar dismissal.
+- With GTK media playback, verify that each clip plays on selection. Without a
+  decoder, check its packaged still image. With both assets missing, the
+  description remains readable without a player. Repeat offline.
+- Using a release candidate with the exact announcement version configured for
+  that build, exercise a fresh profile and an upgrade from the previous release
+  through the source and Debian entry points. Verify that unlocking and the
+  workspace restore prompt take priority. Dismiss with Close, Escape or the
+  window close action. Relaunch the **same** profile and confirm the dialog
+  stays closed. Open it again from Help. Check that an independent profile
+  and a newer announced version each get their own initial notice. A read-only
+  profile can open the dialog from Help without saving acknowledgement.
+- Repeat offline and with the local summary absent. The dialog must remain
+  usable with the installed version and official release notes link. Verify
+  the link targets the exact release and opens only when activated. Check that
+  the built Debian package contains the same WebMs, still images and compiled
+  catalogs as the source distribution.
 
 ## Automated Checks
 

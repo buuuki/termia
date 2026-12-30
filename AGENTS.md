@@ -189,6 +189,16 @@ scripts/run_test_instance.sh --fresh
 - Preserve the behavior of VTE, tabs, splits, and menus.
 - Avoid unnecessary visual changes or unsolicited redesigns.
 - Before modifying visual components, consult `docs/UI_STYLING.md`.
+- Before implementing a UI or demonstration, identify the closest existing
+  Termia component and its native GTK control, source location, layout metrics,
+  icons and styles. Reuse the implementation and visual conventions instead of
+  approximating them. If no equivalent exists, explain the proposed alternative
+  and obtain explicit confirmation before inventing a new design.
+- Before handing off visual changes for manual review, compare them with the
+  real reference and briefly identify what was reused and any approved
+  deviations. Do not rely on a claim of consistency without showing the
+  relevant reference. For demonstration media, follow
+  [the demo video guide](docs/DEMO_VIDEOS.md).
 
 ### Protected appearance selection
 

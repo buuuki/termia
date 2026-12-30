@@ -22,6 +22,7 @@ from .config_actions import ConfigActionsMixin
 from .connection_dialogs import ConnectionDialogsMixin
 from .connection_history_presenter import ConnectionHistoryPresenter
 from .connection_history_view import ConnectionHistoryDialog
+from .connection_utils import group_path_labels
 from .constants import (
     APP_ID,
     DATA_FILE,
@@ -84,6 +85,8 @@ from .theme_styles import DARK_GLOW_CLASS, DARK_GLOW_THEME
 from .tool_launcher import Tool, ToolLauncher, ToolRegistry
 from .transfer_lifecycle import ManagedTransfer
 from .ui_state import RowObject, TerminalPane, TerminalSession
+from .whats_new import WhatsNew
+from .whats_new import build_dialog as build_whats_new_dialog
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +169,10 @@ class TermiaWindow(
             self.set_handle_menubar_accel(False)
 
         self.store = store
+        self.whats_new = WhatsNew.installed(preview=getattr(app, "whats_new_preview", False))
+        self.whats_new_startup_checked = False
+        self.whats_new_startup_deadline: float | None = None
+        self.whats_new_window: Gtk.Window | None = None
         self.connect_system_theme_changes()
         self.session_snapshot_store = SessionSnapshotStore(
             SESSION_SNAPSHOT_FILE,
@@ -294,7 +301,7 @@ class TermiaWindow(
             import_config=self.on_import_config,
             import_asbru_config=self.on_import_asbru_config,
             clear_config=self.on_request_clear_config,
-            help=lambda: self.on_help(None),
+            help=lambda: self.on_help(None, show_whats_new=self.show_whats_new),
             about=lambda: self.on_about(None),
         )
         self.terminal_menu_actions = TerminalMenuActions(
@@ -330,6 +337,7 @@ class TermiaWindow(
             app, lambda: self.store.data.servers,
             lambda: not self.shutdown_in_progress and not self.store.encryption_locked,
             self.t,
+            group_labels=lambda: {group.id: path for group, path in group_path_labels(self.store.data.groups)},
         )
         self.connect("close-request", self.on_main_window_close_request)
         self.connect("destroy", lambda *_args: self.ssh_tunnels.shutdown())
@@ -365,6 +373,56 @@ class TermiaWindow(
     def schedule_startup_local_terminal(self) -> None:
         if self.store.data.app.open_local_terminal_on_startup:
             GLib.idle_add(self.open_startup_local_terminal)
+        GLib.idle_add(self.maybe_show_whats_new)
+
+    def maybe_show_whats_new(self) -> bool:
+        if self.whats_new_startup_checked or self.shutdown_in_progress:
+            return GLib.SOURCE_REMOVE
+        if not self.whats_new.should_show(self.store.path.parent, writable=not self.store.read_only):
+            self.whats_new_startup_checked = True
+            return GLib.SOURCE_REMOVE
+
+        # On multi-monitor desktops the initial mapped signal can precede
+        # monitor assignment and activation. Wait for the owner's actual
+        # placement before presenting its transient non-modal window.
+        if self.whats_new_startup_deadline is None:
+            self.whats_new_startup_deadline = monotonic() + 2.0
+        surface = self.get_surface()
+        display = self.get_display()
+        mapped = self.get_mapped()
+        placement_pending = not mapped or surface is None
+        if not placement_pending and display.get_monitors().get_n_items() > 1:
+            placement_pending = (
+                display.get_monitor_at_surface(surface) is None or not self.is_active()
+            )
+        if placement_pending and monotonic() < self.whats_new_startup_deadline:
+            GLib.timeout_add(75, self.maybe_show_whats_new)
+            return GLib.SOURCE_REMOVE
+        if mapped:
+            self.whats_new_startup_checked = True
+            self.show_whats_new()
+        return GLib.SOURCE_REMOVE
+
+    def show_whats_new(self) -> None:
+        if self.shutdown_in_progress:
+            return
+        if self.whats_new_window is not None:
+            self.whats_new_window.present()
+            return
+
+        def acknowledge() -> None:
+            if not self.store.read_only:
+                self.whats_new.acknowledge(self.store.path.parent)
+
+        window = build_whats_new_dialog(self, self.t, self.whats_new, acknowledge)
+        self.whats_new_window = window
+
+        def retire(source: Gtk.Window) -> None:
+            if self.whats_new_window is source:
+                self.whats_new_window = None
+
+        window.connect("unrealize", retire)
+        window.present()
 
     def schedule_startup_restore_or_local(self) -> None:
         if self.store.data.app.restore_sessions_on_startup and self.pending_session_snapshot:
@@ -399,6 +457,7 @@ class TermiaWindow(
         self.session_snapshot_store.clear()
         if response == 1:
             self.restore_session_snapshot(snapshot)
+            GLib.idle_add(self.maybe_show_whats_new)
         else:
             self.schedule_startup_local_terminal()
 
@@ -977,7 +1036,6 @@ class TermiaWindow(
         self.new_tab_button = new_tab_button
         new_tab_button.set_tooltip_text(self.t("open_local_terminal_tooltip"))
         new_tab_button.connect("clicked", self.on_open_local_terminal)
-        header_actions.append(new_tab_button)
 
         menu_button = Gtk.MenuButton()
         self.main_menu_button = menu_button
@@ -988,6 +1046,7 @@ class TermiaWindow(
         ))
         menu_button.set_child(Gtk.Image.new_from_icon_name("open-menu-symbolic"))
         header_actions.append(menu_button)
+        header_actions.append(new_tab_button)
         header.pack_start(header_actions)
 
         self.read_only_badge = Gtk.Label(label=self.t("read_only_badge"))
@@ -1545,8 +1604,9 @@ class WindowThemeScope:
 
 
 class TermiaApp(Gtk.Application):
-    def __init__(self) -> None:
+    def __init__(self, *, whats_new_preview: bool = False) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.whats_new_preview = whats_new_preview
 
     def initialize_plugins(
         self, store, *, notes_ensure_writable=None, notes_show_error=None, notes_show_toast=None,
@@ -1721,9 +1781,10 @@ class TermiaApp(Gtk.Application):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Termia")
     parser.add_argument("--debug", action="store_true", help="enable diagnostic logging")
+    parser.add_argument("--whats-new-preview", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     configure_debug_logging(args.debug)
-    app = TermiaApp()
+    app = TermiaApp(whats_new_preview=args.whats_new_preview)
     return app.run([])
 
 

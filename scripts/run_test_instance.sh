@@ -9,6 +9,7 @@ COPY_CURRENT_CONFIG=0
 FRESH_INSTANCE=0
 DEMO_INSTANCE=0
 PROFILE_NAME="test-instance"
+TERMIA_ARGS=()
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -52,6 +53,18 @@ if [ "${DEMO_INSTANCE}" -eq 1 ]; then
     DEMO_PLUGINS="${REPO_ROOT}/../termia-plugins"
     DEMO_TMP="${REPO_ROOT}/.local/tmp"
     if [ ! -d "${DEMO_TEMPLATE}" ] || [ ! -d "${DEMO_PLUGINS}" ]; then
+        if common_git_dir="$(git -C "${REPO_ROOT}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" &&
+            [ "${common_git_dir##*/}" = .git ]; then
+            checkout_dir="${common_git_dir%/*}"
+            if [ ! -d "${DEMO_TEMPLATE}" ]; then
+                DEMO_TEMPLATE="${checkout_dir}/.local/config-demo/config/termia"
+            fi
+            if [ ! -d "${DEMO_PLUGINS}" ]; then
+                DEMO_PLUGINS="${checkout_dir}/../termia-plugins"
+            fi
+        fi
+    fi
+    if [ ! -d "${DEMO_TEMPLATE}" ] || [ ! -d "${DEMO_PLUGINS}" ]; then
         echo "Demo requires .local/config-demo/config/termia and ../termia-plugins." >&2
         exit 1
     fi
@@ -75,6 +88,7 @@ if [ "${DEMO_INSTANCE}" -eq 1 ]; then
     export XDG_CACHE_HOME="${DATA_ROOT}/cache"
     export TERMIA_PLUGINS_DIR="${DEMO_PLUGINS}"
     unset TERMIA_DISABLE_PLUGINS
+    TERMIA_ARGS+=(--whats-new-preview)
 elif [ "${COPY_CURRENT_CONFIG}" -eq 1 ]; then
     # A previous test profile may contain credentials, links or recovery journals.
     # Never populate an existing destination, including TERMIA_TEST_DATA_DIR.
@@ -197,5 +211,5 @@ exec env \
     PYTHONUNBUFFERED="${PYTHONUNBUFFERED:-1}" \
     G_ENABLE_DIAGNOSTIC="${G_ENABLE_DIAGNOSTIC:-1}" \
     G_MESSAGES_DEBUG="${G_MESSAGES_DEBUG:-all}" \
-    python3 run_termia.py > >(grep --line-buffered -v -E \
+    python3 run_termia.py "${TERMIA_ARGS[@]}" > >(grep --line-buffered -v -E \
         '^(\([^)]*\):[[:space:]]*)?Gtk-DEBUG:[[:space:]]+([0-9:.]+:[[:space:]]+)?snapshot symbolic icon using mask$')

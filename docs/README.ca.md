@@ -219,7 +219,9 @@ o eliminar-lo.
 
 Obre **Eines → Túnels SSH** o fes clic dret en una connexió SSH desada i
 tria **Crea un túnel SSH** per preseleccionar-la. Cerca pel nom de la connexió,
-usuari o servidor. Indica un port local lliure i el servidor i port de
+usuari, host, port SSH o grup. Les coincidències apareixen a la llista amb
+la destinació i el grup; selecciona una connexió si n'hi ha diverses.
+Indica un port local lliure i el servidor i port de
 destinació, i prem **Inicia el túnel**. Si un servei web escolta al port 80
 del mateix servidor SSH, usa `127.0.0.1` i `80` com a destinació i `8080`
 com a port local. Quan estigui actiu, obre `http://127.0.0.1:8080` al teu
@@ -331,7 +333,13 @@ Debian de la mateixa versió de l'aplicació.
 
 ## Ajuda i proves aïllades
 
-Obre **Ajuda** des del menú principal per consultar els fluxos d'ús i les dreceres.
+Al costat esquerre de la capçalera principal hi ha, en aquest ordre, els botons de barra lateral, menú principal i pestanya nova. Obre **Ajuda** des del menú principal per consultar els fluxos d'ús i les dreceres.
+Tria **Novetats** a Ajuda per veure la versió instal·lada, els resums de
+funcions i correccions i l’enllaç a les notes de la versió. Selecciona una
+funció a la llista lateral per saber què ha canviat i com accedir-hi, i veure'n la demostració o la captura a la mateixa finestra independent, si n'hi ha, mentre continues utilitzant Termia. Una versió anunciada
+obre el diàleg un cop per perfil amb permisos d’escriptura en instal·lar o
+actualitzar. Els resums i les demostracions incloses funcionen sense connexió.
+L’enllaç a les notes completes obre el navegador.
 Gestiona Estadístiques i SFTP des de **Complements**. Els canvis d’activació
 s’apliquen en prémer **Desa**. Instal·la el navegador des de la mateixa finestra. SFTP
 respecta la preferència anterior fins que desis una tria per al plugin.

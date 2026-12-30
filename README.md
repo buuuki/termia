@@ -200,8 +200,9 @@ its saved preference and history when disabled or removed.
 ### SSH tunnels
 
 Open **Tools → SSH Tunnels**, or right-click a saved SSH connection and choose
-**Create SSH tunnel** to preselect it. Search by connection name, user, or
-host. Enter a free local port and the destination host and port, then select
+**Create SSH tunnel** to preselect it. Search by connection name, user, host, SSH port or group. Matching connections
+appear directly in the list, with their endpoint and group path. Select one
+when several match. Enter a free local port and the destination host and port, then select
 **Start tunnel**. If a web service is listening on port 80 on the SSH server
 itself, enter destination `127.0.0.1:80` in the two destination fields and
 local port `8080`. Once active, open `http://127.0.0.1:8080` on your computer.
@@ -308,7 +309,12 @@ then restart Termia; it does not update Debian-only rebuilds of the same app ver
 
 ## Help and isolated testing
 
-Open **Help** from the main menu for workflows and your configured shortcuts.
+In the left side of the main header, the sidebar, main menu and new tab buttons appear in that order. Open **Help** from the main menu for workflows and your configured shortcuts.
+Choose **What’s new** in Help to see the installed version, feature and fix
+summaries, and the release notes link. Select a feature in the lateral list
+to read what changed and how to find it, and view an available demonstration or screenshot in the same independent window, while continuing to use Termia. An announced release opens the dialog
+once per writable profile after you install or upgrade. Summaries and bundled
+demonstrations work offline. The full release notes link opens the browser.
 Manage Statistics and SFTP in **Add-ons**. Activation changes apply on **Save**.
 Install the SFTP explorer through **Add-ons** as described above. The explorer follows
 your previous SFTP preference until you save a plugin choice. Disabling SFTP

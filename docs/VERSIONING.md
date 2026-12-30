@@ -348,6 +348,15 @@ outdated instructions, requirements, features, limitations, screenshots and
 links where needed. Reviewing is mandatory even when no edits are necessary.
 Changing version numbers and download links alone does not satisfy this review.
 
+During approved release preparation, set `ANNOUNCED_RELEASE` in
+`src/termia/whats_new.py` to the exact application version going into the
+official source and Debian artifacts. Review and register the localized feature
+and fix summaries under that version in `RELEASE_SUMMARIES`. Promote material
+from the development preview only for changes included in the release. Verify
+the bundled media and the [What’s new checks](REGRESSION_CHECKS.md#whats-new).
+Clear `ANNOUNCED_RELEASE` on the next development line, including when its
+application metadata still carries the previous release version.
+
 Complete the review during release preparation, before the release PR is ready:
 
 1. Read `README.md`, `docs/README.es.md` and `docs/README.ca.md`. Check feature
