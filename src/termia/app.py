@@ -22,6 +22,7 @@ from .config_actions import ConfigActionsMixin
 from .connection_dialogs import ConnectionDialogsMixin
 from .connection_history_presenter import ConnectionHistoryPresenter
 from .connection_history_view import ConnectionHistoryDialog
+from .connection_utils import group_path_labels
 from .constants import (
     APP_ID,
     DATA_FILE,
@@ -336,6 +337,7 @@ class TermiaWindow(
             app, lambda: self.store.data.servers,
             lambda: not self.shutdown_in_progress and not self.store.encryption_locked,
             self.t,
+            group_labels=lambda: {group.id: path for group, path in group_path_labels(self.store.data.groups)},
         )
         self.connect("close-request", self.on_main_window_close_request)
         self.connect("destroy", lambda *_args: self.ssh_tunnels.shutdown())

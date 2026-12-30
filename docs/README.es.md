@@ -217,7 +217,9 @@ Estadísticas conserva su preferencia e historial al desactivarlo o eliminarlo.
 
 Abre **Herramientas → Túneles SSH** o haz clic derecho en una conexión SSH
 guardada y elige **Crear túnel SSH** para preseleccionarla. Busca por nombre
-de conexión, usuario o servidor. Indica un puerto local libre y el servidor y
+de conexión, usuario, host, puerto SSH o grupo. Las coincidencias aparecen
+en la lista con su destino y grupo; selecciona una conexión si hay varias.
+Indica un puerto local libre y el servidor y
 puerto de destino, y pulsa **Iniciar túnel**. Si un servicio web escucha en el
 puerto 80 del propio servidor SSH, usa `127.0.0.1` y `80` como destino y
 `8080` como puerto local. Cuando esté activo, abre `http://127.0.0.1:8080`

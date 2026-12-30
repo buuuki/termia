@@ -116,6 +116,10 @@
 
 ### Fixed
 
+- Show matching SSH connections directly in the tunnel manager's native list.
+  Search by name, user, host, port and group path; keep the selected connection
+  when it still matches, and show a clear empty state without enabling Start.
+
 - Set `TERM=xterm-256color` for embedded local and SSH terminals regardless of
   the launcher's terminal type (#656).
 

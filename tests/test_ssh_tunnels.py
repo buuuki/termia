@@ -12,7 +12,6 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk
 
-from termia.choice_widgets import choice_id
 from termia.models import Server
 from termia.ssh_tunnel_window import SshTunnelWindow
 from termia.ssh_tunnels import SshTunnels, TunnelAskpass, TunnelError, forwarding_host
@@ -22,28 +21,62 @@ from termia.ssh_tunnels import SshTunnels, TunnelAskpass, TunnelError, forwardin
 class SshTunnelWindowTests(unittest.TestCase):
     def test_requires_a_choice_after_searching_for_multiple_matches(self):
         servers = [
-            Server("alpha", "Shared Alpha", "alpha.invalid", "alice"),
-            Server("beta", "Shared Beta", "beta.invalid", "bob"),
+            Server("alpha", "Shared Alpha", "alpha.invalid", "alice", 22, "prod"),
+            Server("beta", "Shared Beta", "beta.invalid", "bob", 2222, "stage"),
         ]
-        dialog = SshTunnelWindow(None, lambda: servers, lambda: True, str)
+        dialog = SshTunnelWindow(
+            None, lambda: servers, lambda: True, str,
+            group_labels=lambda: {"prod": "Infrastructure / Production", "stage": "Infrastructure / Staging"},
+        )
         self.addCleanup(dialog.shutdown)
         dialog.show("beta")
-        self.assertEqual(choice_id(dialog.connection), "beta")
+        self.assertEqual(dialog.selected_server_id(), "beta")
 
         dialog.connection_search.set_text("no-such-fixture")
+        self.assertIsNone(dialog.connection_list.get_row_at_index(0))
         self.assertFalse(dialog.start_button.get_sensitive())
         dialog.connection_search.set_text("shared")
-        self.assertEqual(dialog.connection.get_model().get_n_items(), 3)
-        self.assertEqual(dialog.connection.get_selected_item().get_string(), "select_server")
-        self.assertFalse(choice_id(dialog.connection))
+        self.assertIsNotNone(dialog.connection_list.get_row_at_index(1))
+        self.assertIsNone(dialog.connection_list.get_row_at_index(2))
+        self.assertIsNone(dialog.selected_server_id())
         self.assertFalse(dialog.start_button.get_sensitive())
 
-        dialog.connection.set_selected(2)
+        dialog.connection_list.select_row(dialog.connection_list.get_row_at_index(1))
         dialog.show()
-        self.assertEqual(choice_id(dialog.connection), "beta")
+        self.assertEqual(dialog.selected_server_id(), "beta")
         self.assertTrue(dialog.start_button.get_sensitive())
+        dialog.connection_search.set_text("shared infrastructure")
+        self.assertEqual(dialog.selected_server_id(), "beta")
+
+        dialog.connection_search.set_text("2222 STAGING")
+        self.assertEqual(dialog.selected_server_id(), "beta")
+        row = dialog.connection_list.get_selected_row()
+        self.assertIn("bob@beta.invalid:2222", row.get_child().get_last_child().get_label())
+        self.assertIn("Infrastructure / Staging", row.get_child().get_last_child().get_label())
+
         dialog.connection_search.set_text("alice alpha.invalid")
-        self.assertEqual(choice_id(dialog.connection), "alpha")
+        self.assertEqual(dialog.selected_server_id(), "alpha")
+
+        dialog.show("beta")
+        self.assertEqual(dialog.connection_search.get_text(), "")
+        self.assertEqual(dialog.selected_server_id(), "beta")
+
+    def test_selected_id_is_resolved_when_starting_and_unavailable_blocks_start(self):
+        servers = [Server("first", "First", "first.invalid", "tester")]
+        available = Mock(return_value=True)
+        dialog = SshTunnelWindow(None, lambda: servers, available, str)
+        self.addCleanup(dialog.shutdown)
+        dialog.show()
+        self.assertEqual(dialog.selected_server_id(), "first")
+        with patch.object(dialog.service, "start") as start:
+            dialog.start_tunnel(dialog.start_button)
+            start.assert_called_once_with(servers[0], 8080, "127.0.0.1", 80)
+            available.return_value = False
+            dialog.update_start_button()
+            self.assertFalse(dialog.start_button.get_sensitive())
+            dialog.start_tunnel(dialog.start_button)
+            start.assert_called_once()
+
 
 
 class SshTunnelTests(unittest.TestCase):

@@ -1783,11 +1783,14 @@ already staged and verify that the uninstall cannot be scheduled.
 ### Local SSH tunnels
 
 - Open **Tools → SSH Tunnels** and filter several saved connections by name,
-  user and host. Check that a unique match is selected, multiple matches
-  require a choice, and **Create SSH tunnel** preselects the connection from
-  the sidebar. Replace a search with no results with one that matches several
-  connections and verify that **Start tunnel** stays disabled until you choose
-  a connection.
+  user, host, SSH port and group path, including multiple search terms. Results
+  are immediately visible in a scrollable native list. Check that a unique
+  match is selected, ambiguous matches require a choice, and a still-matching
+  selection survives refining or clearing the search. **Create SSH tunnel**
+  preselects the connection from the sidebar and clears the previous filter.
+  With no results, check the empty-state message and disabled **Start tunnel**;
+  replace it with a query matching several rows and choose explicitly. Use
+  Down/Up and Enter to navigate from the search without starting a tunnel.
 - With a trusted test SSH server and an HTTP service available from it, forward
   a free local port and request the service through `127.0.0.1`. Verify that
   the listener binds only to that address. Repeat with the port occupied and

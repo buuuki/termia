@@ -219,7 +219,9 @@ o eliminar-lo.
 
 Obre **Eines → Túnels SSH** o fes clic dret en una connexió SSH desada i
 tria **Crea un túnel SSH** per preseleccionar-la. Cerca pel nom de la connexió,
-usuari o servidor. Indica un port local lliure i el servidor i port de
+usuari, host, port SSH o grup. Les coincidències apareixen a la llista amb
+la destinació i el grup; selecciona una connexió si n'hi ha diverses.
+Indica un port local lliure i el servidor i port de
 destinació, i prem **Inicia el túnel**. Si un servei web escolta al port 80
 del mateix servidor SSH, usa `127.0.0.1` i `80` com a destinació i `8080`
 com a port local. Quan estigui actiu, obre `http://127.0.0.1:8080` al teu

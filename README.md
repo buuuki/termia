@@ -200,8 +200,9 @@ its saved preference and history when disabled or removed.
 ### SSH tunnels
 
 Open **Tools → SSH Tunnels**, or right-click a saved SSH connection and choose
-**Create SSH tunnel** to preselect it. Search by connection name, user, or
-host. Enter a free local port and the destination host and port, then select
+**Create SSH tunnel** to preselect it. Search by connection name, user, host, SSH port or group. Matching connections
+appear directly in the list, with their endpoint and group path. Select one
+when several match. Enter a free local port and the destination host and port, then select
 **Start tunnel**. If a web service is listening on port 80 on the SSH server
 itself, enter destination `127.0.0.1:80` in the two destination fields and
 local port `8080`. Once active, open `http://127.0.0.1:8080` on your computer.
