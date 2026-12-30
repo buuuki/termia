@@ -84,7 +84,8 @@ from .theme_styles import DARK_GLOW_CLASS, DARK_GLOW_THEME
 from .tool_launcher import Tool, ToolLauncher, ToolRegistry
 from .transfer_lifecycle import ManagedTransfer
 from .ui_state import RowObject, TerminalPane, TerminalSession
-from .whats_new import WhatsNew, build_dialog as build_whats_new_dialog
+from .whats_new import WhatsNew
+from .whats_new import build_dialog as build_whats_new_dialog
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +170,8 @@ class TermiaWindow(
         self.store = store
         self.whats_new = WhatsNew.installed(preview=getattr(app, "whats_new_preview", False))
         self.whats_new_startup_checked = False
+        self.whats_new_startup_deadline: float | None = None
+        self.whats_new_window: Gtk.Window | None = None
         self.connect_system_theme_changes()
         self.session_snapshot_store = SessionSnapshotStore(
             SESSION_SNAPSHOT_FILE,
@@ -371,19 +374,53 @@ class TermiaWindow(
         GLib.idle_add(self.maybe_show_whats_new)
 
     def maybe_show_whats_new(self) -> bool:
-        if self.whats_new_startup_checked or not self.get_mapped() or self.shutdown_in_progress:
+        if self.whats_new_startup_checked or self.shutdown_in_progress:
             return GLib.SOURCE_REMOVE
-        self.whats_new_startup_checked = True
-        if self.whats_new.should_show(self.store.path.parent, writable=not self.store.read_only):
+        if not self.whats_new.should_show(self.store.path.parent, writable=not self.store.read_only):
+            self.whats_new_startup_checked = True
+            return GLib.SOURCE_REMOVE
+
+        # On multi-monitor desktops the initial mapped signal can precede
+        # monitor assignment and activation. Wait for the owner's actual
+        # placement before presenting its transient non-modal window.
+        if self.whats_new_startup_deadline is None:
+            self.whats_new_startup_deadline = monotonic() + 2.0
+        surface = self.get_surface()
+        display = self.get_display()
+        mapped = self.get_mapped()
+        placement_pending = not mapped or surface is None
+        if not placement_pending and display.get_monitors().get_n_items() > 1:
+            placement_pending = (
+                display.get_monitor_at_surface(surface) is None or not self.is_active()
+            )
+        if placement_pending and monotonic() < self.whats_new_startup_deadline:
+            GLib.timeout_add(75, self.maybe_show_whats_new)
+            return GLib.SOURCE_REMOVE
+        if mapped:
+            self.whats_new_startup_checked = True
             self.show_whats_new()
         return GLib.SOURCE_REMOVE
 
     def show_whats_new(self) -> None:
+        if self.shutdown_in_progress:
+            return
+        if self.whats_new_window is not None:
+            self.whats_new_window.present()
+            return
+
         def acknowledge() -> None:
             if not self.store.read_only:
                 self.whats_new.acknowledge(self.store.path.parent)
 
-        build_whats_new_dialog(self, self.t, self.whats_new, acknowledge).present()
+        window = build_whats_new_dialog(self, self.t, self.whats_new, acknowledge)
+        self.whats_new_window = window
+
+        def retire(source: Gtk.Window) -> None:
+            if self.whats_new_window is source:
+                self.whats_new_window = None
+
+        window.connect("unrealize", retire)
+        window.present()
 
     def schedule_startup_restore_or_local(self) -> None:
         if self.store.data.app.restore_sessions_on_startup and self.pending_session_snapshot:
@@ -997,7 +1034,6 @@ class TermiaWindow(
         self.new_tab_button = new_tab_button
         new_tab_button.set_tooltip_text(self.t("open_local_terminal_tooltip"))
         new_tab_button.connect("clicked", self.on_open_local_terminal)
-        header_actions.append(new_tab_button)
 
         menu_button = Gtk.MenuButton()
         self.main_menu_button = menu_button
@@ -1008,6 +1044,7 @@ class TermiaWindow(
         ))
         menu_button.set_child(Gtk.Image.new_from_icon_name("open-menu-symbolic"))
         header_actions.append(menu_button)
+        header_actions.append(new_tab_button)
         header.pack_start(header_actions)
 
         self.read_only_badge = Gtk.Label(label=self.t("read_only_badge"))

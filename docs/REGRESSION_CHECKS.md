@@ -280,6 +280,8 @@ selection; repeat when old rows expire at the 60-sample limit. Current metrics
 continue refreshing with history collapsed. Close during sampling and reopen: timers/workers must stop with
 no late UI updates. Closing diagnostics must preserve terminals and main windows.
 Recheck header controls, VTE focus, menus, tabs and splits. No remote host is needed.
+Verify the header left actions: sidebar, main menu, new tab. Open the menu and
+check that the new-tab button still opens a local terminal.
 Run the host checks with
 `python3 scripts/run_sandbox_tests.py tests.test_tool_launcher tests.test_diagnostics_contract tests.test_plugin_runtime`.
 Run the plugin's window, sampling, translation and packaging checks separately:
@@ -2212,16 +2214,29 @@ light/dark appearance. Start an isolated instance with
   copies the official synthetic profile and starts the full application with
   its usual add-ons. Dismiss the development preview and reopen it from
   **Help → What’s new**.
-- In English, Spanish and Catalan, read all eleven feature descriptions and
-  the four fixes by scrolling. Only minimizing, moving and the two detaching
-  entries offer **Watch demo**. Initially all four are collapsed.
-- Expand a demo. Check that the gesture is legible across the content width,
-  including after resizing the window. Collapse it and check that the same
-  feature stays in view. Reopen it and verify playback starts from the beginning.
-  Check keyboard operation and Close, Escape and title-bar dismissal.
-- With GTK media playback, verify that each clip plays on demand. Without a
+- In English, Spanish and Catalan, check the lateral list and displayed
+  version. The five demos appear first, then Input lock and Reusable
+  profiles, followed by the other six features and a row listing fixes.
+- Select a feature: its description appears above the optional demo in the fixed
+  right-hand viewer in the same window. Check previous/next navigation,
+  keyboard selection, native player controls and resizable panes. Switch
+  video → text-only → a different video: the old stream must stop, the new
+  one begins at the start, and the window size and list remain unchanged.
+  On a smaller monitor, verify that both panes can scroll. Selection must
+  not acknowledge the release. At startup, check that What’s new appears in
+  front of the main window without blocking it. On a multi-monitor desktop,
+  launch Termia on each monitor and verify placement relative to the main
+  window. With What’s new open, focus the main window,
+  open and use a local terminal without closing the viewer, and return to it.
+  Help → What’s new raises the existing viewer instead of creating duplicates.
+  Closing the main application disposes of the viewer and its media. Select Input lock, Reusable profiles, Improved
+  paste preview, Import and export data and Manage add-ons: their screenshots
+  appear below the localized
+  instructions, without any playback controls. Missing screenshots leave the
+  instructions readable. Check Close, Escape and title-bar dismissal.
+- With GTK media playback, verify that each clip plays on selection. Without a
   decoder, check its packaged still image. With both assets missing, the
-  description remains readable without a disclosure. Repeat offline.
+  description remains readable without a player. Repeat offline.
 - Using a release candidate with the exact announcement version configured for
   that build, exercise a fresh profile and an upgrade from the previous release
   through the source and Debian entry points. Verify that unlocking and the

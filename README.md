@@ -308,9 +308,10 @@ then restart Termia; it does not update Debian-only rebuilds of the same app ver
 
 ## Help and isolated testing
 
-Open **Help** from the main menu for workflows and your configured shortcuts.
+In the left side of the main header, the sidebar, main menu and new tab buttons appear in that order. Open **Help** from the main menu for workflows and your configured shortcuts.
 Choose **What’s new** in Help to see the installed version, feature and fix
-summaries, and the release notes link. An announced release opens the dialog
+summaries, and the release notes link. Select a feature in the lateral list
+to read what changed and how to find it, and view an available demonstration or screenshot in the same independent window, while continuing to use Termia. An announced release opens the dialog
 once per writable profile after you install or upgrade. Summaries and bundled
 demonstrations work offline. The full release notes link opens the browser.
 Manage Statistics and SFTP in **Add-ons**. Activation changes apply on **Save**.

@@ -331,9 +331,10 @@ Debian de la mateixa versió de l'aplicació.
 
 ## Ajuda i proves aïllades
 
-Obre **Ajuda** des del menú principal per consultar els fluxos d'ús i les dreceres.
+Al costat esquerre de la capçalera principal hi ha, en aquest ordre, els botons de barra lateral, menú principal i pestanya nova. Obre **Ajuda** des del menú principal per consultar els fluxos d'ús i les dreceres.
 Tria **Novetats** a Ajuda per veure la versió instal·lada, els resums de
-funcions i correccions i l’enllaç a les notes de la versió. Una versió anunciada
+funcions i correccions i l’enllaç a les notes de la versió. Selecciona una
+funció a la llista lateral per saber què ha canviat i com accedir-hi, i veure'n la demostració o la captura a la mateixa finestra independent, si n'hi ha, mentre continues utilitzant Termia. Una versió anunciada
 obre el diàleg un cop per perfil amb permisos d’escriptura en instal·lar o
 actualitzar. Els resums i les demostracions incloses funcionen sense connexió.
 L’enllaç a les notes completes obre el navegador.

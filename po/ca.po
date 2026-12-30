@@ -23,8 +23,32 @@ msgid "New features"
 msgstr "Funcions noves"
 
 #: src/termia/i18n.py:whats_new_fixes
-msgid "Fixes"
-msgstr "Correccions"
+msgid "Fixes and improvements"
+msgstr "Correccions i millores"
+
+#: src/termia/i18n.py:whats_new_counts
+msgid "{features} features · {fixes} improvements"
+msgstr "{features} novetats · {fixes} millores"
+
+#: src/termia/i18n.py:whats_new_select_hint
+msgid "Select a feature to see its description or demonstration."
+msgstr "Selecciona una novetat per veure'n la descripció o demostració."
+
+#: src/termia/i18n.py:whats_new_fix_count
+msgid "{count} fixes and improvements"
+msgstr "{count} correccions i millores"
+
+#: src/termia/i18n.py:whats_new_hide_detail
+msgid "Hide details"
+msgstr "Amaga els detalls"
+
+#: src/termia/i18n.py:whats_new_previous
+msgid "Previous feature"
+msgstr "Novetat anterior"
+
+#: src/termia/i18n.py:whats_new_next
+msgid "Next feature"
+msgstr "Novetat següent"
 
 #: src/termia/i18n.py:whats_new_missing
 msgid "No summary is available for this version."
@@ -35,24 +59,24 @@ msgid "Minimize splits"
 msgstr "Minimitza panells"
 
 #: src/termia/i18n.py:whats_new_minimize_detail
-msgid "Minimize a split from its status bar and restore it from the tab’s grid menu. The terminal keeps running."
-msgstr "Minimitza un panell des de la seva barra d’estat i restaura’l des del menú de quadrícula de la pestanya. El terminal continua funcionant."
+msgid "Minimize a split from its status bar. Restore it from the tab grid, or drag it to a split edge in any tab. The session stays live."
+msgstr "Minimitza un panell des de la barra. Restaura’l des de la quadrícula o arrossega’l a una vora de qualsevol pestanya. La sessió continua activa."
 
 #: src/termia/i18n.py:whats_new_lock
 msgid "Input lock"
 msgstr "Bloca l’entrada"
 
 #: src/termia/i18n.py:whats_new_lock_detail
-msgid "Use the lock in a split’s status bar to block typing and pasting. Output continues, and other terminals stay interactive."
-msgstr "Fes servir el cadenat de la barra d’estat del panell per blocar l’escriptura i l’enganxament. El panell continua mostrant la sortida i els altres terminals continuen admetent entrada."
+msgid "Reveal the status bar and click the open padlock (green) to block input. A closed padlock (ochre) means typing and pasting are blocked. Click again to unlock; output continues."
+msgstr "Mostra la barra d’estat i prem el cadenat obert (verd) per blocar l’entrada. El cadenat tancat (ocre) indica que no pots escriure ni enganxar text. Torna’l a prémer per desblocar; la sortida continua."
 
 #: src/termia/i18n.py:whats_new_move
 msgid "Move split"
 msgstr "Mou un panell"
 
 #: src/termia/i18n.py:whats_new_move_detail
-msgid "Drag the split by its status bar, hover the destination tab, then drop on a highlighted edge. The live split moves with its session."
-msgstr "Arrossega el panell per la barra d’estat, passa per sobre de la pestanya de destinació i deixa’l anar en una vora ressaltada. El panell conserva la sessió activa."
+msgid "Drag the status bar, hover the target tab and drop on a highlighted edge. The live session, SCP transfers and SFTP windows follow it."
+msgstr "Arrossega per la barra d’estat, passa per la pestanya de destinació i deixa anar en una vora ressaltada. La sessió i les transferències SCP/SFTP l’acompanyen."
 
 #: src/termia/i18n.py:whats_new_detach_tab
 msgid "Detach tab"
@@ -67,56 +91,56 @@ msgid "Detach split"
 msgstr "Separa un panell"
 
 #: src/termia/i18n.py:whats_new_detach_split_detail
-msgid "On desktops that accept the drop, drag a split onto the desktop. To reattach it, drag the connection dot in its status bar to a highlighted pane edge, or choose Reattach from the status-bar menu."
-msgstr "Si l’escriptori admet aquesta acció, arrossega un panell i deixa’l anar a l’escriptori. Per tornar-lo a acoblar, arrossega el punt de connexió de la barra d’estat fins a la vora ressaltada d’un altre panell o tria Torna a acoblar al menú de la barra."
+msgid "Detach via the desktop (if supported) or the status-bar menu. Reattach via the menu or drag the connection dot to a highlighted edge."
+msgstr "Desacobla arrossegant a l’escriptori (si ho admet) o des del menú. Acobla des del menú o arrossega el punt de connexió a una vora ressaltada."
 
 #: src/termia/i18n.py:whats_new_profiles
 msgid "Reusable profiles"
 msgstr "Perfils reutilitzables"
 
 #: src/termia/i18n.py:whats_new_profiles_detail
-msgid "Save terminal colors, font and status bar settings in a profile. Apply it to saved SSH connections or local terminals."
-msgstr "Desa els colors, el tipus de lletra i els ajustos de la barra d’estat en un perfil. Aplica’l a connexions SSH desades o a terminals locals."
+msgid "Main menu → Terminal → + creates reusable profiles for colors, font and status bar. Assign a profile when editing an SSH connection or local terminal. Its status bar follows the profile’s colors."
+msgstr "Menú principal → Terminal → + crea perfils reutilitzables de colors, tipus de lletra i barra d’estat. Assigna un perfil en editar una connexió SSH o un terminal local. La seva barra d’estat adopta els colors del perfil."
 
 #: src/termia/i18n.py:whats_new_paste
-msgid "Preview a paste"
-msgstr "Previsualitzar el text"
+msgid "Improved paste preview"
+msgstr "Previsualització millorada"
 
 #: src/termia/i18n.py:whats_new_paste_detail
-msgid "Before pasting several lines, check the destination terminal and edit the text. The line count updates as you type."
-msgstr "Abans d’enganxar diverses línies, comprova el terminal de destinació i edita el text. El nombre de línies s’actualitza mentre escrius."
+msgid "When pasting multiple lines, the existing confirmation now identifies the destination, counts lines as you edit and uses that terminal’s font and colors. Setting: main menu → General → Confirm before pasting multiple lines."
+msgstr "En enganxar diverses línies, la confirmació existent ara identifica la destinació, compta les línies en editar i usa el tipus de lletra i els colors del terminal. Ajust: menú principal → General → Confirmar abans d’enganxar diverses línies."
 
 #: src/termia/i18n.py:whats_new_transfer
-msgid "Transfer settings and notes"
-msgstr "Transferir ajustos i notes"
+msgid "Import and export data"
+msgstr "Importa i exporta dades"
 
 #: src/termia/i18n.py:whats_new_transfer_detail
-msgid "Choose the configuration categories to export and whether to include notes in the same file. Review which local data will be replaced before importing."
-msgstr "Tria les categories de configuració que vols exportar i si vols incloure les notes al mateix fitxer. Abans d’importar-lo, revisa quines dades locals se substituiran."
+msgid "Main menu → Import/Export → Export configuration now exports selected data, including notes if Notes is installed, to a JSON file. Import configuration previews and replaces only selected categories. This is not a full profile backup."
+msgstr "Menú principal → Importar/Exportar → Exportar configuració ara exporta les dades seleccionades, incloses les notes si Notes està instal·lat, a un fitxer JSON. Importar configuració revisa i substitueix només les categories triades. No és una còpia de seguretat completa."
 
 #: src/termia/i18n.py:whats_new_snippets
 msgid "Snippet window"
 msgstr "Finestra de snippets"
 
 #: src/termia/i18n.py:whats_new_snippets_detail
-msgid "Open Run snippet in its own window. The preview stays linked to the terminal where you opened it."
-msgstr "Obre la finestra d’execució de snippets. La previsualització continua vinculada al terminal des del qual l’has oberta."
+msgid "Right-click a terminal or open its status-bar menu → Run snippet…. The new independent window leaves that terminal accessible and sends the snippet only to the original live terminal."
+msgstr "Fes clic dret al terminal o obre el menú de la seva barra d’estat → Executa snippet…. La finestra independent nova deixa el terminal accessible i envia l’snippet només al terminal original actiu."
 
 #: src/termia/i18n.py:whats_new_addons
-msgid "Remove add-ons"
-msgstr "Eliminar complements"
+msgid "Manage add-ons"
+msgstr "Gestiona els complements"
 
 #: src/termia/i18n.py:whats_new_addons_detail
-msgid "In Add-ons, choose an installed add-on to uninstall the next time Termia starts. Its data and preferences are kept."
-msgstr "A Complements, tria un complement instal·lat per desinstal·lar-lo el pròxim cop que iniciïs Termia. Se’n conserven les dades i les preferències."
+msgid "Main menu → Add-ons now displays add-ons as cards. Use the trash button to uninstall an installed add-on on restart, keeping its data and activation preferences."
+msgstr "Menú principal → Complements ara mostra els complements en targetes. Fes servir el botó de paperera per desinstal·lar un complement en reiniciar, conservant-ne les dades i les preferències d’activació."
 
 #: src/termia/i18n.py:whats_new_delete
 msgid "Confirm deletions"
 msgstr "Confirmar supressions"
 
 #: src/termia/i18n.py:whats_new_delete_detail
-msgid "Termia asks for confirmation before deleting a saved SSH connection or a local terminal profile."
-msgstr "Termia demana confirmació abans de suprimir una connexió SSH desada o un perfil de terminal local."
+msgid "Right-click a saved SSH connection or local terminal in the sidebar and choose Delete connection or Delete local terminal. Termia now asks for confirmation, with Cancel selected by default."
+msgstr "Fes clic dret en una connexió SSH desada o un terminal local de la barra lateral i tria Eliminar connexió o Elimina el terminal local. Termia ara demana confirmació, amb Cancel·la per defecte."
 
 #: src/termia/i18n.py:whats_new_redraw
 msgid "Embedded terminals now use xterm-256color so programs such as htop redraw correctly when resized."
@@ -133,6 +157,30 @@ msgstr "Si el perfil de connexions és incomplet, l’exportació conserva el fi
 #: src/termia/i18n.py:whats_new_failed_cleanup
 msgid "If Termia cannot stop a managed terminal process, it keeps its tab or detached window open."
 msgstr "Si Termia no pot aturar un procés de terminal gestionat, manté oberta la pestanya o la finestra desacoblada."
+
+#: src/termia/i18n.py:whats_new_fold
+msgid "Fold detached terminal"
+msgstr "Plega el terminal desacoblat"
+
+#: src/termia/i18n.py:whats_new_fold_detail
+msgid "Fold the detached terminal under its status bar, then unfold it with the same button. The session keeps running."
+msgstr "Plega el terminal desacoblat sota la barra d’estat i torna’l a desplegar amb el mateix botó. La sessió continua activa."
+
+#: src/termia/i18n.py:whats_new_status_actions
+msgid "Terminal actions"
+msgstr "Accions del terminal"
+
+#: src/termia/i18n.py:whats_new_status_actions_detail
+msgid "Reveal the status bar and open its three-dot menu. You can now end or reconnect a session, run snippets, change terminal appearance, minimize or detach a pane when available."
+msgstr "Mostra la barra d’estat i obre’n el menú de tres punts. Ara pots acabar o reconnectar la sessió, executar snippets, canviar l’aparença, minimitzar o desacoblar el panell quan correspongui."
+
+#: src/termia/i18n.py:whats_new_visual_refinements
+msgid "The main window starts at 744 × 416. Dark menu and split highlights are clearer, and the new-tab button follows the menu."
+msgstr "La finestra principal s’obre a 744 × 416. S’han millorat els ressaltats dels menús foscos i dels panells, i Pestanya nova queda després del menú."
+
+#: src/termia/i18n.py:whats_new_security
+msgid "Stronger credential and profile protection, including SSH tunnel authentication and recovery after interrupted changes."
+msgstr "Més protecció de credencials i perfils, incloent-hi l’autenticació dels túnels SSH i la recuperació després de canvis interromputs."
 
 #: src/termia/i18n.py:tools
 msgid "Tools"

@@ -133,6 +133,8 @@ def build_application_css(
         ".termia-server-item.dragging { opacity: 0.65; } "
         ".prompt-preset-button { padding: 1px 6px; min-height: 24px; } "
         ".termia-add-icon-badge { background: @theme_bg_color; border-radius: 999px; } "
+        "frame.termia-whats-new-video-frame { border: 2px solid alpha(@theme_fg_color, 0.48); "
+        "border-radius: 5px; background-color: @theme_bg_color; } "
         "headerbar { background: @headerbar_backdrop_color; border-bottom-width: 0; box-shadow: none; } "
         "headerbar:backdrop { background: @headerbar_backdrop_color; } "
         f"{dark_dropdown_colors}"
